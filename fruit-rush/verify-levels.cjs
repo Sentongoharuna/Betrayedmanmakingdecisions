@@ -107,3 +107,16 @@ assert.equal(journal.streak, 1);
 assert.equal(journal.bestStreak, 2);
 assert.deepEqual(journalEngine.read(JSON.parse(JSON.stringify(journal))), journal);
 console.log('Verified a year of distinct daily puzzles, Nectar, extensions, streaks, and one-time rewards.');
+
+const melonLevel = engine.generate(engine.MELON_LEVEL);
+const melonGoal = melonLevel.goals.find(goal => goal.type === 'fruit' && goal.color === engine.MELON);
+assert.ok(melonGoal && melonGoal.amount > 0);
+assert.ok(melonLevel.board.some(tile => engine.color(tile) === engine.MELON));
+assert.equal(engine.generate(engine.MELON_LEVEL - 1).colors, engine.MELON);
+const melonState = engine.createState(melonLevel);
+for (const move of melonLevel.solution) {
+  assert.ok(engine.play(melonState, ...move));
+  if (engine.complete(melonState)) break;
+}
+assert.ok(engine.goalValue(melonState, melonGoal) >= melonGoal.amount);
+console.log('Verified the watermelon introduction and its collection goal.');

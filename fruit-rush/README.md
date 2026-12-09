@@ -25,3 +25,5 @@ The verifier checks that each starting board is distinct, has a legal swap, and 
 Golden Nectar tiles unlock at Level 14 and return every seventh level. Collect them by clearing fruit on or beside the golden tile. Daily Orchard offers a separate deterministic Nectar puzzle each day with the same layout on every retry. Daily puzzles use no boosters. The first win each day earns one +3 moves booster, and consecutive wins build a local streak.
 
 The Harvest Journal tracks campaign stars, daily wins, best streaks, and one-time milestone rewards. The +3 moves booster is usable once per campaign or practice attempt, including after running out of moves. Practice does not spend boosters. Scores, stars, rewards, and streaks are stored in the browser.
+
+Watermelon slices first appear in Level 16 and return every fourth campaign level. They match and make powers just like other fruit.

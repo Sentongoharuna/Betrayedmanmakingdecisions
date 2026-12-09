@@ -8,6 +8,8 @@ const FruitEngine = (() => {
   const BURST = 16;
   const PRISM = 24;
   const EMPTY = -1;
+  const MELON = 6;
+  const MELON_LEVEL = 16;
   const power = tile => tile & 24;
   const color = tile => tile & 7;
   const neighbors = Array.from({ length: CELLS }, (_, cell) =>
@@ -104,7 +106,7 @@ const FruitEngine = (() => {
       board: level.board.slice(), crates: new Set(level.crates),
       frost: new Map(level.frost), thawed: 0, nectar: new Set(level.nectar), collected: 0,
       colors: level.colors, extended: false,
-      moves: level.moves, score: 0, counts: Array(6).fill(0), broken: 0,
+      moves: level.moves, score: 0, counts: Array(level.colors).fill(0), broken: 0,
       pick: random(level.refill), goals: level.goals
     };
   }
@@ -289,9 +291,10 @@ const FruitEngine = (() => {
     }
     const orchard = Math.floor((levelNumber - 1) / 100) + 1;
     const rank = Math.min(4, Math.floor((orchard - 1) / 20));
-    const colors = levelNumber <= 12 ? 5 : 6;
-    const kind = levelNumber <= 3 ? levelNumber - 1 : (levelNumber - 1) % (levelNumber < 7 ? 4 : 6);
     const daily = day !== undefined;
+    const hasMelons = !daily && levelNumber >= MELON_LEVEL && levelNumber % 4 === 0;
+    const colors = levelNumber <= 12 ? 5 : hasMelons ? MELON + 1 : MELON;
+    const kind = levelNumber <= 3 ? levelNumber - 1 : (levelNumber - 1) % (levelNumber < 7 ? 4 : 6);
     const seed = daily ? Math.imul(day, 0x27d4eb2d) ^ 0x85ebca6b : Math.imul(levelNumber, 0x9e3779b1);
     const pick = random(seed);
     const board = freshBoard(pick, colors);
@@ -355,12 +358,15 @@ const FruitEngine = (() => {
       const nectarGoal = { type: 'nectar', amount: Math.max(1, Math.ceil(trial.collected * factor)) };
       level.goals = [nectarGoal, daily ? scoreGoal : level.goals[0]];
     }
+    if (trial.counts[MELON] && !level.goals.some(goal => goal.type === 'fruit' && goal.color === MELON)) {
+      level.goals = levelNumber === MELON_LEVEL ? [fruitGoal(MELON)] : [level.goals[0], fruitGoal(MELON)];
+    }
     if (levelNumber === 1) level.goals[0].amount = Math.min(level.goals[0].amount, 230);
     level.solution = solution;
     return level;
   }
 
-  return { WIDTH, CELLS, TOTAL, LINE, BURST, PRISM, power, color, adjacent, runs, legalMoves, createState, generate, generateDaily, play, tap, replant, extend, complete, goalValue };
+  return { WIDTH, CELLS, TOTAL, LINE, BURST, PRISM, MELON, MELON_LEVEL, power, color, adjacent, runs, legalMoves, createState, generate, generateDaily, play, tap, replant, extend, complete, goalValue };
 })();
 
 if (typeof module !== 'undefined') module.exports = FruitEngine;

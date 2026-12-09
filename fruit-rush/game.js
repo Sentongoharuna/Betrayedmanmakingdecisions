@@ -2,7 +2,7 @@
 
 const engine = FruitEngine;
 const $ = id => document.getElementById(id);
-const fruitNames = ['Berry', 'Mango', 'Guava', 'Plum', 'Blueberry', 'Peach'];
+const fruitNames = ['Berry', 'Mango', 'Guava', 'Plum', 'Blueberry', 'Peach', 'Watermelon'];
 const regions = ['Sunrise Grove', 'Mango Hills', 'Rainwater Valley', 'Plum Ridge', 'Azure Terraces',
   'Peach Highlands', 'Firefly Fields', 'Moonlit Canopy', 'Amber Coast', 'Starlight Orchard'];
 const stories = [
@@ -206,7 +206,8 @@ function start(id, isPractice = false, day = null) {
     2: 'Collect both fruits to clear the level.',
     3: 'Clear fruit over a crate to break it.',
     7: 'Clear fruit over frost to thaw it.',
-    14: 'Clear fruit on or beside golden Nectar tiles.'
+    14: 'Clear fruit on or beside golden Nectar tiles.',
+    [engine.MELON_LEVEL]: 'Match watermelon slices to fill the goal.'
   }[id] || 'Complete the goals within your moves.');
 }
 

@@ -321,6 +321,23 @@ progress::-webkit-progress-bar { background: #3a5a4b; }
   clip-path: polygon(50% 25%, 62% 0, 72% 33%, 100% 30%, 84% 58%, 92% 86%, 61% 76%, 42% 100%, 30% 70%, 4% 65%, 26% 45%, 16% 12%);
 }
 .fruit[data-color="5"] { --light: #ffae71; --dark: #df5f37; --shape: 45% 45% 54% 56%; }
+.fruit[data-color="6"] {
+  --rotation: -13deg;
+  border-radius: 0;
+  clip-path: polygon(48% 0, 54% 1%, 98% 73%, 97% 82%, 86% 93%, 65% 99%, 34% 99%, 13% 92%, 2% 81%, 2% 74%);
+  background:
+    radial-gradient(ellipse 5% 8% at 51% 31%, #391c34 76%, transparent 100%),
+    radial-gradient(ellipse 5% 8% at 39% 50%, #391c34 76%, transparent 100%),
+    radial-gradient(ellipse 5% 8% at 63% 51%, #391c34 76%, transparent 100%),
+    radial-gradient(ellipse 5% 8% at 27% 70%, #391c34 76%, transparent 100%),
+    radial-gradient(ellipse 5% 8% at 52% 68%, #391c34 76%, transparent 100%),
+    radial-gradient(ellipse 5% 8% at 75% 68%, #391c34 76%, transparent 100%),
+    radial-gradient(ellipse 63% 107% at 50% -4%, #ff9a96 0%, #ff6480 61%, #ea496b 72%,
+      #fff0ab 74% 81%, #80cd58 83% 92%, #2c793d 95%);
+  box-shadow: none;
+}
+.fruit[data-color="6"]::before, .fruit[data-color="6"]::after { display: none; }
+.cell.prism .fruit[data-color="6"] { clip-path: none; }
 .cell.burst::after { content: '✺'; color: #ffffb2; }
 .cell.prism::after { content: '◆'; color: white; }
 .cell.prism .fruit {
