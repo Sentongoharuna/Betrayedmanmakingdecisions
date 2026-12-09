@@ -5,7 +5,20 @@ const $ = id => document.getElementById(id);
 const fruitNames = ['Berry', 'Mango', 'Guava', 'Plum', 'Blueberry', 'Peach'];
 const regions = ['Sunrise Grove', 'Mango Hills', 'Rainwater Valley', 'Plum Ridge', 'Azure Terraces',
   'Peach Highlands', 'Firefly Fields', 'Moonlit Canopy', 'Amber Coast', 'Starlight Orchard'];
+const stories = [
+  'Bring the first harvest in before the morning mist lifts.',
+  'Gather golden mangos along the terraced hillside.',
+  'Free the valley crop after a night of heavy rain.',
+  'Pack the ridge harvest before the evening frost.',
+  'Climb the sea-facing terraces and open the market crates.',
+  'Pick ripe peaches as the sun warms the high fields.',
+  'Follow the lights to the orchard’s late harvest.',
+  'Clear frosted plots under the mountain moon.',
+  'Fill the baskets before the boats leave the coast.',
+  'Finish the final harvest beneath the starlit canopy.'
+];
 const saveKey = 'fruit-rush-campaign-v1';
+const supplyKey = 'fruit-rush-supplies-v2';
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const formatter = new Intl.NumberFormat('en');
 const number = value => formatter.format(value);
@@ -22,6 +35,20 @@ try {
 } catch {
   // Storage may be unavailable in a restricted browser session.
 }
+const supplies = { harvest: 3, replant: 2, last: '', sound: false };
+try {
+  const saved = JSON.parse(localStorage.getItem(supplyKey)) || {};
+  for (const key of ['harvest', 'replant']) {
+    if (Number.isSafeInteger(saved[key]) && saved[key] >= 0) supplies[key] = saved[key];
+  }
+  if (typeof saved.last === 'string') supplies.last = saved.last;
+  supplies.sound = saved.sound === true;
+} catch {
+  // Continue with the starting basket when storage is restricted.
+}
+
+let audio;
+let tool = '';
 let unlocked = firstUncleared();
 let level;
 let state;
@@ -60,19 +87,28 @@ const cells = Array.from({ length: engine.CELLS }, (_, i) => {
   return cell;
 });
 
-function renderBoard(values = state.board, crates = state.crates, hits = [], moved = []) {
+function renderBoard(values = state.board, crates = state.crates, hits = [], moved = [],
+                     frost = state.frost, blasts = []) {
   const boxed = new Set(crates);
   const popping = new Set(hits);
   const falling = new Set(moved);
+  const icy = new Map(frost);
+  const fired = new Set(blasts);
   cells.forEach((cell, index) => {
     const c = engine.color(values[index]);
-    const charged = (values[index] & engine.LINE) !== 0;
+    const power = engine.power(values[index]);
+    const powerName = power === engine.PRISM ? 'Prism ' : power === engine.BURST ? 'Sunburst ' : power ? 'Crossbeam ' : '';
     const row = Math.floor(index / engine.WIDTH);
     const col = index % engine.WIDTH;
     cell.className = 'cell';
     cell.classList.toggle('alt', (row + col) % 2 === 1);
     cell.classList.toggle('crate', boxed.has(index));
-    cell.classList.toggle('charged', charged);
+    cell.classList.toggle('charged', power !== 0);
+    cell.classList.toggle('burst', power === engine.BURST);
+    cell.classList.toggle('prism', power === engine.PRISM);
+    cell.classList.toggle('frost', icy.has(index));
+    cell.classList.toggle('deep-frost', icy.get(index) === 2);
+    cell.classList.toggle('blast', fired.has(index));
     cell.classList.toggle('selected', selected === index);
     cell.classList.toggle('hinted', hinted.includes(index));
     cell.classList.toggle('hit', popping.has(index));
@@ -80,7 +116,8 @@ function renderBoard(values = state.board, crates = state.crates, hits = [], mov
     cell.firstChild.dataset.color = c;
     cell.setAttribute('aria-pressed', String(selected === index));
     cell.setAttribute('aria-label',
-      (charged ? 'Charged ' : '') + fruitNames[c] + (boxed.has(index) ? ' on crate' : '') +
+      powerName + fruitNames[c] + (boxed.has(index) ? ' on crate' : '') +
+      (icy.has(index) ? ', ' + icy.get(index) + ' frost layers' : '') +
       ', row ' + (row + 1) + ', column ' + (col + 1));
   });
 }
@@ -95,8 +132,8 @@ function renderGoals(container) {
     icon.className = 'mini';
     icon.setAttribute('aria-hidden', 'true');
     if (goal.type === 'fruit') icon.append(fruit(goal.color));
-    else icon.textContent = goal.type === 'crate' ? '▧' : '✦';
-    const name = goal.type === 'fruit' ? fruitNames[goal.color] : goal.type === 'crate' ? 'Crates' : 'Score';
+    else icon.textContent = { crate: '▧', frost: '❄', score: '✦' }[goal.type];
+    const name = goal.type === 'fruit' ? fruitNames[goal.color] : { crate: 'Crates', frost: 'Frost', score: 'Score' }[goal.type];
     label.append(icon, name);
     const amount = document.createElement('b');
     const current = engine.goalValue(state, goal);
@@ -110,7 +147,17 @@ function renderStats() {
   $('world').textContent = 'Orchard ' + level.orchard;
   $('progress').textContent = number(Object.keys(progress).length);
   $('orchard-progress').value = clearedIn(level.orchard);
-  $('region').textContent = regions[Math.floor((level.orchard - 1) / 10)].toUpperCase();
+  const region = Math.floor((level.orchard - 1) / 10);
+  paintOrchard(region);
+  $('region').textContent = regions[region].toUpperCase();
+  $('chapter').textContent = 'Chapter ' + (region + 1);
+  $('chapter-title').textContent = regions[region];
+  $('chapter-note').textContent = stories[region];
+  const challenge = level.number % 10 === 0;
+  $('difficulty').textContent = challenge ? 'Challenge' : '';
+  $('difficulty').hidden = !challenge;
+  $('difficulty').classList.toggle('challenge', challenge);
+  $('best').textContent = progress[level.number] ? 'Best · ' + '★'.repeat(progress[level.number]) : '';
   $('level-title').textContent = 'Level ' + number(level.number);
   $('practice-badge').hidden = !practice;
   $('moves').textContent = state.moves;
@@ -138,7 +185,14 @@ function start(id, isPractice = false) {
   $('map-open').disabled = false;
   renderStats();
   renderBoard();
-  setMessage(id === 1 ? 'Swap fruits to match three.' : 'Meet the goals before moves run out.');
+  tool = '';
+  renderTools();
+  setMessage({
+    1: 'Swap neighbors to match three.',
+    2: 'Collect both fruits to clear the level.',
+    3: 'Clear fruit over a crate to break it.',
+    7: 'Clear fruit over frost to thaw it.'
+  }[id] || 'Complete the goals within your moves.');
 }
 
 function clearSelection() {
@@ -154,6 +208,14 @@ function focusCell(index) {
 
 function activate(index) {
   if (busy || finished) return;
+  if (tool === 'harvest') {
+    const result = engine.tap(state, index, true);
+    if (result) {
+      spend('harvest');
+      void showMove(result);
+    }
+    return;
+  }
   if (selected !== -1 && engine.adjacent(selected, index)) {
     void trySwap(selected, index);
     return;
@@ -163,38 +225,182 @@ function activate(index) {
   renderBoard();
 }
 
+function lock(locked) {
+  busy = locked;
+  $('hint').disabled = locked || finished;
+  $('retry').disabled = locked;
+  $('map-open').disabled = locked;
+  $('supplies').disabled = locked;
+  renderTools();
+}
+
+async function slide(a, b, failed = false) {
+  if (reducedMotion.matches || typeof cells[a].firstChild.animate !== 'function') return;
+  const from = cells[a].getBoundingClientRect();
+  const to = cells[b].getBoundingClientRect();
+  const x = to.x - from.x;
+  const y = to.y - from.y;
+  const duration = failed ? 225 : 125;
+  await Promise.all([a, b].map((index, order) => {
+    const direction = order === 0 ? 1 : -1;
+    const travel = 'translate(' + x * direction + 'px,' + y * direction + 'px)';
+    cells[index].style.zIndex = 2;
+    return cells[index].firstChild.animate(
+      failed ? [{ transform: 'none' }, { transform: travel }, { transform: 'none' }] :
+        [{ transform: 'none' }, { transform: travel }],
+      { duration, easing: 'ease-in-out' }
+    ).finished.catch(() => {}).finally(() => { cells[index].style.zIndex = ''; });
+  }));
+}
+
 async function trySwap(a, b) {
   if (busy || finished) return;
   clearSelection();
   const result = engine.play(state, a, b, true);
+  lock(true);
+  await slide(a, b, !result);
   if (!result) {
     renderBoard();
     setMessage('That swap needs a match.');
+    lock(false);
     return;
   }
-  busy = true;
+  await showMove(result);
+}
+
+async function showMove(result) {
+  clearSelection();
+  lock(true);
   $('moves').textContent = state.moves;
-  $('hint').disabled = true;
-  $('retry').disabled = true;
-  $('map-open').disabled = true;
-  setMessage(result.shuffled ? 'Fresh board' : result.combo > 1 ? result.combo + '× cascade!' : 'Good match!');
+  const message = result.shuffled ? 'Fresh board' : result.combo > 1 ? result.combo + '× cascade!' : 'Good match!';
+  setMessage(message);
+  if (result.combo > 1 && !reducedMotion.matches) {
+    const toast = document.createElement('span');
+    toast.className = 'combo-toast';
+    toast.textContent = message;
+    $('effects').replaceChildren(toast);
+    toast.addEventListener('animationend', () => toast.remove(), { once: true });
+  }
+  let beat = 0;
   for (const [index, frame] of result.frames.entries()) {
-    renderBoard(frame.board, frame.crates, frame.hits, frame.moved);
-    await delay(index === 0 ? 75 : frame.hits.length ? 146 : 166);
+    renderBoard(frame.board, frame.crates, frame.hits, frame.moved, frame.frost, frame.blasts);
+    if (frame.hits.length) note([392 + Math.min(beat++, 6) * 70, frame.blasts.length ? 880 : 660]);
+    await delay(index === 0 ? 42 : frame.hits.length ? 145 : 150);
   }
   renderBoard();
   renderStats();
-  busy = false;
-  $('hint').disabled = false;
-  $('retry').disabled = false;
-  $('map-open').disabled = false;
+  lock(false);
   if (engine.complete(state)) finish(true);
   else if (!state.moves) finish(false);
 }
 
+function note(tones) {
+  if (!supplies.sound) return;
+  try {
+    const Context = window.AudioContext || window.webkitAudioContext;
+    if (!Context) return;
+    audio ||= new Context();
+    if (audio.state === 'suspended') void audio.resume().catch(() => {});
+    tones.forEach((frequency, i) => {
+      const start = audio.currentTime + i * .05;
+      const oscillator = audio.createOscillator();
+      const envelope = audio.createGain();
+      oscillator.type = 'sine';
+      oscillator.frequency.value = frequency;
+      envelope.gain.setValueAtTime(.0001, start);
+      envelope.gain.exponentialRampToValueAtTime(.105, start + .018);
+      envelope.gain.exponentialRampToValueAtTime(.0001, start + .16);
+      oscillator.connect(envelope).connect(audio.destination);
+      oscillator.start(start);
+      oscillator.stop(start + .17);
+    });
+  } catch {
+    // Audio is optional.
+  }
+}
+
+function localDay() {
+  const now = new Date();
+  return [now.getFullYear(), now.getMonth() + 1, now.getDate()].join('-');
+}
+
+function persistSupplies() {
+  try {
+    localStorage.setItem(supplyKey, JSON.stringify(supplies));
+  } catch {
+    setMessage('Supplies are saved for this session.');
+  }
+}
+
+function renderTools() {
+  $('harvest-count').textContent = supplies.harvest;
+  $('replant-count').textContent = supplies.replant;
+  $('harvest').disabled = finished || busy || (supplies.harvest === 0 && !practice);
+  $('replant').disabled = finished || busy || (supplies.replant === 0 && !practice);
+  $('harvest').setAttribute('aria-pressed', String(tool === 'harvest'));
+  $('supplies').classList.toggle('ready', supplies.last !== localDay());
+  $('sound').setAttribute('aria-pressed', String(supplies.sound));
+  $('sound').textContent = supplies.sound ? 'Sound on' : 'Sound off';
+}
+
+function spend(name) {
+  tool = '';
+  if (!practice) {
+    supplies[name]--;
+    persistSupplies();
+  }
+  renderTools();
+}
+
+$('sound').addEventListener('click', () => {
+  supplies.sound = !supplies.sound;
+  renderTools();
+  persistSupplies();
+  note([440, 587]);
+});
+$('harvest').addEventListener('click', () => {
+  tool = tool ? '' : 'harvest';
+  clearSelection();
+  renderTools();
+  renderBoard();
+  setMessage(tool ? 'Choose one fruit to clear without using a move.' : 'Harvest cancelled.');
+});
+$('replant').addEventListener('click', () => {
+  if (!engine.replant(state)) return;
+  spend('replant');
+  clearSelection();
+  renderBoard();
+  setMessage('Fresh fruit planted. Your moves and goals stay in place.');
+  note([370, 554]);
+});
+
+function showBasket() {
+  const claimed = supplies.last === localDay();
+  const storage = $('basket-status');
+  storage.textContent = claimed ? 'Collected today. A new basket arrives tomorrow.' : 'Collect today’s free boosters.';
+  $('basket-claim').disabled = claimed;
+}
+$('supplies').addEventListener('click', () => {
+  showBasket();
+  $('basket').showModal();
+});
+$('basket-close').addEventListener('click', () => $('basket').close());
+$('basket-claim').addEventListener('click', () => {
+  if (supplies.last === localDay()) return;
+  supplies.last = localDay();
+  supplies.harvest++;
+  supplies.replant++;
+  persistSupplies();
+  showBasket();
+  renderTools();
+  note([392, 523, 784]);
+});
+
 function finish(won) {
   finished = true;
   $('hint').disabled = true;
+  renderTools();
+  note(won ? [392, 523, 659, 784] : [392, 294]);
   const stars = state.moves >= 6 ? 3 : state.moves >= 3 ? 2 : 1;
   if (won && !practice) {
     progress[level.number] = Math.max(progress[level.number] || 0, stars);
@@ -252,7 +458,8 @@ board.addEventListener('pointerup', event => {
   const end = index + (Math.abs(dx) >= Math.abs(dy) ? Math.sign(dx) : Math.sign(dy) * engine.WIDTH);
   if (end >= 0 && end < engine.CELLS && engine.adjacent(index, end)) {
     focusCell(end);
-    void trySwap(index, end);
+    if (tool === 'harvest') activate(end);
+    else void trySwap(index, end);
   }
 });
 board.addEventListener('pointercancel', () => { pointer = null; });
@@ -270,6 +477,8 @@ board.addEventListener('keydown', event => {
 $('hint').addEventListener('click', () => {
   if (finished || busy) return;
   selected = -1;
+  tool = '';
+  renderTools();
   hinted = engine.legalMoves(state.board)[0] || [];
   renderBoard();
   setMessage(hinted.length ? 'Swap the highlighted fruits.' : 'No swap is available.');
@@ -291,14 +500,16 @@ function showOrchard(id) {
   orchardSelect.value = id;
   $('prev-orchard').disabled = id === 1;
   $('next-orchard').disabled = id === 100;
-  $('map-status').textContent = clearedIn(id) + ' of 100 cleared';
+  $('map-region').textContent = regions[Math.floor((id - 1) / 10)];
+  $('map-status').textContent = 'Orchard ' + id + ' · ' + clearedIn(id) + ' of 100 cleared';
   const first = (id - 1) * 100 + 1;
   const grid = document.createDocumentFragment();
   for (let current = first; current < first + 100; current++) {
     const button = document.createElement('button');
     button.textContent = current;
     button.disabled = current > unlocked;
-    if (progress[current]) button.className = 'cleared';
+    if (progress[current]) button.classList.add('cleared');
+    if (current % 10 === 0) button.classList.add('milestone');
     if (current === level.number && !practice) button.setAttribute('aria-current', 'true');
     const label = progress[current] ? ', ' + progress[current] + ' stars' : current > unlocked ? ', locked' : '';
     button.setAttribute('aria-label', 'Level ' + number(current) + label);

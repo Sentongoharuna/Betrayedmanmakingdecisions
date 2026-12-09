@@ -5,7 +5,10 @@ const FruitEngine = (() => {
   const CELLS = WIDTH * WIDTH;
   const TOTAL = 10000;
   const LINE = 8;
+  const BURST = 16;
+  const PRISM = 24;
   const EMPTY = -1;
+  const power = tile => tile & 24;
   const color = tile => tile & 7;
 
   function random(seed) {
@@ -67,7 +70,7 @@ const FruitEngine = (() => {
     for (let a = 0; a < CELLS; a++) {
       for (const b of [a + 1, a + WIDTH]) {
         if (b >= CELLS || !adjacent(a, b)) continue;
-        if ((board[a] | board[b]) & LINE) {
+        if (power(board[a]) || power(board[b])) {
           moves.push([a, b]);
         } else if (board[a] !== board[b]) {
           swap(board, a, b);
@@ -95,7 +98,8 @@ const FruitEngine = (() => {
 
   function createState(level) {
     return {
-      board: level.board.slice(), crates: new Set(level.crates), colors: level.colors,
+      board: level.board.slice(), crates: new Set(level.crates),
+      frost: new Map(level.frost), thawed: 0, colors: level.colors,
       moves: level.moves, score: 0, counts: Array(6).fill(0), broken: 0,
       pick: random(level.refill), goals: level.goals
     };
@@ -104,6 +108,7 @@ const FruitEngine = (() => {
   function goalValue(state, goal) {
     if (goal.type === 'score') return state.score;
     if (goal.type === 'crate') return state.broken;
+    if (goal.type === 'frost') return state.thawed;
     return state.counts[goal.color];
   }
 
@@ -116,47 +121,112 @@ const FruitEngine = (() => {
         a < 0 || b < 0 || a >= CELLS || b >= CELLS || !adjacent(a, b)) return null;
     const board = state.board;
     swap(board, a, b);
-    const activated = [a, b].filter(index => board[index] & LINE);
-    let matched = runs(board);
-    if (!activated.length && !matched.length) {
+    const activated = [a, b].filter(index => power(board[index]));
+    if (!activated.length && !runs(board).length) {
       swap(board, a, b);
       return null;
     }
-
-    const frames = [];
+    const targets = new Map([[a, color(board[b])], [b, color(board[a])]]);
     state.moves--;
-    if (animate) frames.push({ board: board.slice(), crates: [...state.crates], hits: [], moved: [] });
+    return resolve(state, activated, animate, [b, a], targets);
+  }
+
+  function tap(state, index, animate = false) {
+    if (!Number.isInteger(index) || index < 0 || index >= CELLS || state.moves < 1 || complete(state)) return null;
+    return resolve(state, [index], animate);
+  }
+
+  function replant(state) {
+    if (state.moves < 1 || complete(state)) return false;
+    state.board = freshBoard(state.pick, state.colors);
+    return true;
+  }
+
+  function blastCells(board, index, targets) {
+    const row = Math.floor(index / WIDTH);
+    const col = index % WIDTH;
+    switch (power(board[index])) {
+      case PRISM: {
+        const target = targets.get(index) ?? color(board[index]);
+        return board.flatMap((tile, cell) => color(tile) === target ? [cell] : []);
+      }
+      case BURST: {
+        const area = [];
+        for (let y = Math.max(0, row - 1); y <= Math.min(WIDTH - 1, row + 1); y++) {
+          for (let x = Math.max(0, col - 1); x <= Math.min(WIDTH - 1, col + 1); x++) area.push(y * WIDTH + x);
+        }
+        return area;
+      }
+      default: return Array.from({ length: WIDTH }, (_, i) => [row * WIDTH + i, i * WIDTH + col]).flat();
+    }
+  }
+
+  function newPowers(matched, preferred, fired) {
+    const charges = new Map();
+    function charge(cells, type) {
+      const index = [...preferred, ...cells].find(cell =>
+        cells.includes(cell) && !fired.has(cell) && !charges.has(cell));
+      if (index !== undefined) charges.set(index, type);
+    }
+    const intersections = new Set();
+    const seen = new Set();
+    for (const line of matched) {
+      for (const cell of line) {
+        if (seen.has(cell)) intersections.add(cell);
+        seen.add(cell);
+      }
+    }
+    matched.filter(line => line.length >= 5).forEach(line => charge(line, PRISM));
+    for (const cell of intersections) charge([cell], BURST);
+    matched.filter(line => line.length === 4 && !line.some(cell => intersections.has(cell)))
+      .forEach(line => charge(line, LINE));
+    return charges;
+  }
+
+  function resolve(state, activated, animate, preferred = [], targets = new Map()) {
+    const board = state.board;
+    let matched = runs(board);
+    const frames = [];
+    function frame(hits = [], moved = [], blasts = []) {
+      if (animate) frames.push({
+        board: state.board.slice(), crates: [...state.crates], frost: [...state.frost], hits, moved, blasts
+      });
+    }
+    frame();
     let combo = 0;
     while (matched.length || (combo === 0 && activated.length)) {
       const hits = new Set(matched.flat());
       if (combo === 0) activated.forEach(index => hits.add(index));
-      const blasts = [...hits].filter(index => board[index] & LINE);
+      const blasts = [...hits].filter(index => power(board[index]));
       const fired = new Set();
       for (const index of blasts) {
         if (fired.has(index)) continue;
         fired.add(index);
-        const row = Math.floor(index / WIDTH) * WIDTH;
-        const column = index % WIDTH;
-        for (let offset = 0; offset < WIDTH; offset++) {
-          for (const cell of [row + offset, column + offset * WIDTH]) {
-            if (!hits.has(cell) && (board[cell] & LINE)) blasts.push(cell);
-            hits.add(cell);
-          }
+        for (const cell of blastCells(board, index, combo === 0 ? targets : new Map())) {
+          if (!hits.has(cell) && power(board[cell])) blasts.push(cell);
+          hits.add(cell);
         }
       }
 
-      const charged = new Set();
-      for (const line of matched.filter(line => line.length >= 4)) {
-        const candidates = combo === 0 ? [b, a, ...line] : line;
-        const index = candidates.find(cell => line.includes(cell) && !fired.has(cell) && !charged.has(cell));
-        if (index !== undefined) charged.add(index);
-      }
+      const charged = newPowers(matched, combo === 0 ? preferred : [], fired);
       combo++;
-      if (animate) frames.push({ board: board.slice(), crates: [...state.crates], hits: [...hits], moved: [] });
+      frame([...hits], [], [...fired]);
       for (const index of hits) {
-        state.counts[color(board[index])]++;
+        const tileColor = color(board[index]);
+        if (charged.has(index)) {
+          board[index] = tileColor | charged.get(index);
+          continue;
+        }
+        state.counts[tileColor]++;
         if (state.crates.delete(index)) state.broken++;
-        board[index] = charged.has(index) ? color(board[index]) | LINE : EMPTY;
+        const frost = state.frost.get(index);
+        if (frost === 1) {
+          state.frost.delete(index);
+          state.thawed++;
+        } else if (frost === 2) {
+          state.frost.set(index, 1);
+        }
+        board[index] = EMPTY;
       }
       state.score += hits.size * 10 * combo;
       const moved = [];
@@ -173,13 +243,13 @@ const FruitEngine = (() => {
           moved.push(dest);
         }
       }
-      if (animate) frames.push({ board: board.slice(), crates: [...state.crates], hits: [], moved });
+      frame([], moved);
       matched = runs(board);
     }
     const shuffled = legalMoves(board).length === 0 && state.moves > 0 && !complete(state);
     if (shuffled) {
       state.board = freshBoard(state.pick, state.colors);
-      if (animate) frames.push({ board: state.board.slice(), crates: [...state.crates], hits: [], moved: [] });
+      frame();
     }
     return { frames, combo, shuffled };
   }
@@ -191,19 +261,29 @@ const FruitEngine = (() => {
     const orchard = Math.floor((levelNumber - 1) / 100) + 1;
     const rank = Math.min(4, Math.floor((orchard - 1) / 20));
     const colors = levelNumber <= 12 ? 5 : 6;
-    const kind = levelNumber <= 3 ? levelNumber - 1 : (levelNumber - 1) % 4;
+    const kind = levelNumber <= 3 ? levelNumber - 1 : (levelNumber - 1) % (levelNumber < 7 ? 4 : 6);
     const pick = random(Math.imul(levelNumber, 0x9e3779b1));
     const board = freshBoard(pick, colors);
     const crates = new Set();
-    const crateLevel = levelNumber >= 3 && kind >= 2;
+    const crateLevel = levelNumber >= 3 && [2, 3, 5].includes(kind);
     if (crateLevel) {
       while (crates.size < 7 + rank * 2) crates.add(pick(CELLS));
     }
 
+    const frost = new Map();
+    if (levelNumber >= 7 && (levelNumber === 7 || kind >= 4)) {
+      while (frost.size < 8 + rank * 2) {
+        const cell = pick(CELLS);
+        if (!crates.has(cell)) frost.set(cell, orchard > 4 && pick(3) === 0 ? 2 : 1);
+      }
+    }
+
     const steps = 7 + rank + pick(3);
+    const challenge = levelNumber % 10 === 0;
+    const spareMoves = levelNumber <= 12 ? 10 : 8 - rank;
     const level = {
-      number: levelNumber, orchard, board, crates: [...crates], colors, goals: [],
-      moves: steps + (levelNumber <= 12 ? 10 : 8 - rank), refill: pick(4294967296)
+      number: levelNumber, orchard, board, crates: [...crates], frost: [...frost], colors, goals: [],
+      moves: steps + spareMoves - (challenge ? 2 : 0), refill: pick(4294967296)
     };
     // Derive objectives from one reproducible winning route through the actual engine.
     const trial = createState(level);
@@ -223,15 +303,20 @@ const FruitEngine = (() => {
     const crateGoal = trial.broken > 0
       ? { type: 'crate', amount: Math.max(1, Math.ceil(trial.broken * ratio)) }
       : scoreGoal;
-    level.goals = [
+    const frostGoal = trial.thawed > 0
+      ? { type: 'frost', amount: Math.max(1, Math.ceil(trial.thawed * ratio)) }
+      : scoreGoal;
+    level.goals = levelNumber === 7 ? [frostGoal] : [
       [scoreGoal], trial.counts[second] ? [fruitGoal(first), fruitGoal(second)] : [fruitGoal(first)],
-      [crateGoal, fruitGoal(first)], [crateGoal, fruitGoal(second)].filter(goal => goal.type !== 'fruit' || trial.counts[second])
+      [crateGoal, fruitGoal(first)], trial.counts[second] ? [crateGoal, fruitGoal(second)] : [crateGoal],
+      [frostGoal, fruitGoal(first)], [crateGoal, frostGoal].filter((goal, i, goals) => goals.indexOf(goal) === i)
     ][kind];
+    if (levelNumber === 1) level.goals[0].amount = Math.min(level.goals[0].amount, 230);
     level.solution = solution;
     return level;
   }
 
-  return { WIDTH, CELLS, TOTAL, LINE, color, adjacent, runs, legalMoves, createState, generate, play, complete, goalValue };
+  return { WIDTH, CELLS, TOTAL, LINE, BURST, PRISM, power, color, adjacent, runs, legalMoves, createState, generate, play, tap, replant, complete, goalValue };
 })();
 
 if (typeof module !== 'undefined') module.exports = FruitEngine;

@@ -3,17 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#12162c">
-  <title>Fruit Rush — Match 3</title>
+  <meta name="theme-color" content="#102728">
+  <title>Fruit Rush — Orchard Odyssey</title>
   <link rel="stylesheet" href="style.css">
   <script defer src="engine.js"></script>
+  <script defer src="scenery.js"></script>
   <script defer src="game.js"></script>
 </head>
 <body>
+  <canvas id="landscape" aria-hidden="true"></canvas>
   <main class="shell">
     <header class="top">
-      <div class="brand"><span class="brand-mark" aria-hidden="true">✦</span><h1>Fruit Rush</h1></div>
-      <button class="map-button" id="map-open">▦ <span>Level map</span></button>
+      <div class="brand"><span class="brand-mark" aria-hidden="true"><span class="fruit" data-color="0"></span></span><div><h1>Fruit Rush</h1><p>Orchard Odyssey</p></div></div>
+      <div class="navigation"><button id="sound" aria-pressed="false">Sound off</button><button class="map-button" id="map-open">▦ <span>Level map</span></button></div>
     </header>
     <section class="campaign" aria-label="Campaign progress">
       <div><strong id="world">Orchard 1</strong> <span> / 100</span></div>
@@ -24,27 +26,38 @@
       <div class="play-area">
         <header class="level-header">
           <div><p id="region">SUNRISE GROVE</p><h2 id="level-title">Level 1</h2></div>
-          <div id="practice-badge" hidden>Practice</div>
+          <div class="level-tags"><span id="difficulty"></span><span id="practice-badge" hidden>Practice</span></div>
           <div class="moves"><span>Moves</span><strong id="moves">--</strong></div>
         </header>
         <div class="mobile-goals" id="mobile-goals"></div>
         <div class="board-frame">
           <div id="board" class="board" role="group" aria-label="Fruit board, 8 by 8"></div>
+          <div class="effects" id="effects" aria-hidden="true"></div>
         </div>
         <div class="actions">
           <button id="hint">✦ Hint</button>
           <p id="message" role="status"></p>
           <button id="retry">↻ Restart</button>
         </div>
+        <div class="toolbelt" aria-label="Boosters">
+          <button id="harvest" aria-pressed="false"><span aria-hidden="true">✹</span> Harvest <b id="harvest-count">0</b></button>
+          <button id="replant"><span aria-hidden="true">⟳</span> Replant <b id="replant-count">0</b></button>
+          <button id="supplies"><span aria-hidden="true">✦</span> Daily basket</button>
+        </div>
       </div>
       <aside class="sidebar">
+        <section class="panel field-note"><p id="chapter"></p><h3 id="chapter-title"></h3><p id="chapter-note"></p></section>
         <section class="panel goals-panel"><h3>Goals</h3><div id="goals"></div></section>
-        <section class="panel score-panel"><h3>Score</h3><strong id="score">0</strong></section>
+        <section class="panel score-panel"><h3>Score</h3><strong id="score">0</strong><div id="best"></div></section>
         <details class="panel help-panel" open>
           <summary>How to play</summary>
           <p>Swipe two neighboring fruits or tap them in turn. Match three in a row or column to clear them.</p>
-          <p><span class="power-mark" aria-hidden="true">✦</span> Match four or more to charge a fruit. Swap it to clear its row and column.</p>
-          <p>Match fruit on a crate to break it.</p>
+          <ul class="power-guide">
+            <li><b>✦ Crossbeam</b><span>Match four in a line.</span></li>
+            <li><b>✺ Sunburst</b><span>Make a T or L to clear a 3 × 3 area.</span></li>
+            <li><b>◆ Prism</b><span>Match five, then swap to clear that color.</span></li>
+          </ul>
+          <p>Clear fruit over crates or frost to uncover the plot.</p>
         </details>
       </aside>
     </section>
@@ -58,12 +71,20 @@
       <select id="orchard"></select>
       <button id="next-orchard" aria-label="Next orchard">›</button>
     </div>
-    <p id="map-status"></p>
+    <div class="map-landmark"><b id="map-region"></b><p id="map-status"></p></div>
     <div id="levels" class="levels"></div>
     <form id="practice-form">
       <label for="practice-level">Practice any level</label>
       <div><input id="practice-level" type="number" min="1" max="10000" required inputmode="numeric"><button type="submit">Play</button></div>
     </form>
+  </dialog>
+
+  <dialog id="basket" aria-labelledby="basket-title">
+    <div class="dialog-head"><h2 id="basket-title">Daily basket</h2><button id="basket-close" aria-label="Close daily basket">×</button></div>
+    <div class="basket-art" aria-hidden="true">✦</div>
+    <p id="basket-status"></p>
+    <p class="basket-reward">1 Harvest · 1 Replant</p>
+    <button id="basket-claim">Collect basket</button>
   </dialog>
 
   <dialog id="result" aria-labelledby="result-title">
