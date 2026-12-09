@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#12162c">
+  <title>Fruit Rush — Match 3</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="engine.js"></script>
+  <script defer src="game.js"></script>
+</head>
+<body>
+  <main class="shell">
+    <header class="top">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">✦</span><h1>Fruit Rush</h1></div>
+      <button class="map-button" id="map-open">▦ <span>Level map</span></button>
+    </header>
+    <section class="campaign" aria-label="Campaign progress">
+      <div><strong id="world">Orchard 1</strong> <span> / 100</span></div>
+      <div><strong id="progress">0</strong> <span>/ 10,000 cleared</span></div>
+      <progress id="orchard-progress" max="100" value="0" aria-label="Current orchard progress"></progress>
+    </section>
+    <section class="game-layout">
+      <div class="play-area">
+        <header class="level-header">
+          <div><p id="region">SUNRISE GROVE</p><h2 id="level-title">Level 1</h2></div>
+          <div id="practice-badge" hidden>Practice</div>
+          <div class="moves"><span>Moves</span><strong id="moves">--</strong></div>
+        </header>
+        <div class="mobile-goals" id="mobile-goals"></div>
+        <div class="board-frame">
+          <div id="board" class="board" role="group" aria-label="Fruit board, 8 by 8"></div>
+        </div>
+        <div class="actions">
+          <button id="hint">✦ Hint</button>
+          <p id="message" role="status"></p>
+          <button id="retry">↻ Restart</button>
+        </div>
+      </div>
+      <aside class="sidebar">
+        <section class="panel goals-panel"><h3>Goals</h3><div id="goals"></div></section>
+        <section class="panel score-panel"><h3>Score</h3><strong id="score">0</strong></section>
+        <details class="panel help-panel" open>
+          <summary>How to play</summary>
+          <p>Swipe two neighboring fruits or tap them in turn. Match three in a row or column to clear them.</p>
+          <p><span class="power-mark" aria-hidden="true">✦</span> Match four or more to charge a fruit. Swap it to clear its row and column.</p>
+          <p>Match fruit on a crate to break it.</p>
+        </details>
+      </aside>
+    </section>
+  </main>
+
+  <dialog id="map" aria-labelledby="map-title">
+    <div class="dialog-head"><h2 id="map-title">Level map</h2><button id="map-close" aria-label="Close level map">×</button></div>
+    <div class="map-tools">
+      <button id="prev-orchard" aria-label="Previous orchard">‹</button>
+      <label for="orchard">Orchard</label>
+      <select id="orchard"></select>
+      <button id="next-orchard" aria-label="Next orchard">›</button>
+    </div>
+    <p id="map-status"></p>
+    <div id="levels" class="levels"></div>
+    <form id="practice-form">
+      <label for="practice-level">Practice any level</label>
+      <div><input id="practice-level" type="number" min="1" max="10000" required inputmode="numeric"><button type="submit">Play</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="result" aria-labelledby="result-title">
+    <div class="result-mark" id="result-mark" aria-hidden="true"></div>
+    <h2 id="result-title"></h2>
+    <p id="result-detail"></p>
+    <div class="result-actions">
+      <button id="result-map">Level map</button>
+      <button id="result-play"></button>
+    </div>
+  </dialog>
+</body>
+</html>
