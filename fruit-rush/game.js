@@ -2,7 +2,7 @@
 
 const engine = FruitEngine;
 const $ = id => document.getElementById(id);
-const fruitNames = ['Berry', 'Mango', 'Guava', 'Plum', 'Blueberry', 'Peach', 'Watermelon'];
+const nutrition = FruitGuide;
 const regions = ['Sunrise Grove', 'Mango Hills', 'Rainwater Valley', 'Plum Ridge', 'Azure Terraces',
   'Peach Highlands', 'Firefly Fields', 'Moonlit Canopy', 'Amber Coast', 'Starlight Orchard'];
 const stories = [
@@ -85,7 +85,13 @@ const cells = Array.from({ length: engine.CELLS }, (_, i) => {
   const cell = document.createElement('button');
   cell.type = 'button';
   cell.dataset.index = i;
-  cell.append(fruit(0));
+  const effect = document.createElement('span');
+  effect.className = 'juice-splash';
+  effect.setAttribute('aria-hidden', 'true');
+  const grade = document.createElement('span');
+  grade.className = 'fruit-grade';
+  grade.setAttribute('aria-hidden', 'true');
+  cell.append(fruit(0), effect, grade);
   cell.tabIndex = i === 0 ? 0 : -1;
   board.append(cell);
   return cell;
@@ -99,6 +105,7 @@ function renderBoard(values = state.board, crates = state.crates, hits = [], mov
   const icy = new Map(frost);
   const fired = new Set(blasts);
   const golden = new Set(nectar);
+  const nutritionGoal = state.goals.find(goal => goal.type === 'nutrition');
   cells.forEach((cell, index) => {
     const c = engine.color(values[index]);
     const power = engine.power(values[index]);
@@ -119,10 +126,15 @@ function renderBoard(values = state.board, crates = state.crates, hits = [], mov
     cell.classList.toggle('hinted', hinted.includes(index));
     cell.classList.toggle('hit', popping.has(index));
     cell.classList.toggle('fall', falling.has(index));
+    const info = nutrition.fruits[c];
+    const matchesGoal = nutritionGoal?.group === info.group;
+    cell.dataset.color = c;
     cell.firstChild.dataset.color = c;
+    cell.lastChild.textContent = info.grade;
+    cell.lastChild.hidden = !matchesGoal;
     cell.setAttribute('aria-pressed', String(selected === index));
     cell.setAttribute('aria-label',
-      powerName + fruitNames[c] + (boxed.has(index) ? ' on crate' : '') +
+      powerName + info.name + (matchesGoal ? ', grade ' + info.grade + ' ' + nutrition.groups[info.group].name : '') + (boxed.has(index) ? ' on crate' : '') +
       (golden.has(index) ? ', Nectar tile' : '') +
       (icy.has(index) ? ', ' + icy.get(index) + ' frost layers' : '') +
       ', row ' + (row + 1) + ', column ' + (col + 1));
@@ -138,9 +150,11 @@ function renderGoals(container) {
     const icon = document.createElement('span');
     icon.className = 'mini';
     icon.setAttribute('aria-hidden', 'true');
+    const group = goal.type === 'nutrition' ? nutrition.groups[goal.group] : null;
     if (goal.type === 'fruit') icon.append(fruit(goal.color));
-    else icon.textContent = { crate: '▧', frost: '❄', nectar: '✧', score: '✦' }[goal.type];
-    const name = goal.type === 'fruit' ? fruitNames[goal.color] : { crate: 'Crates', frost: 'Frost', nectar: 'Nectar', score: 'Score' }[goal.type];
+    else icon.textContent = group?.icon ?? { crate: '▧', frost: '❄', nectar: '✧', score: '✦' }[goal.type];
+    const name = goal.type === 'fruit' ? nutrition.fruits[goal.color].name :
+      group?.name ?? { crate: 'Crates', frost: 'Frost', nectar: 'Nectar', score: 'Score' }[goal.type];
     label.append(icon, name);
     const amount = document.createElement('b');
     const current = engine.goalValue(state, goal);
@@ -195,19 +209,26 @@ function start(id, isPractice = false, day = null) {
   $('map-open').disabled = false;
   $('daily-open').disabled = false;
   $('journal-open').disabled = false;
+  $('guide-open').disabled = false;
   $('supplies').disabled = false;
   renderStats();
   renderBoard();
   tool = '';
   renderTools();
   renderEvents();
+  const nutrient = state.goals.find(goal => goal.type === 'nutrition');
+  if (nutrient) {
+    setMessage('Clear graded fruit to earn ' + nutrition.groups[nutrient.group].name.toLowerCase() + ' points.');
+    return;
+  }
   setMessage(dailyDay !== null ? 'Collect Nectar and reach the score goal.' : {
     1: 'Swap neighbors to match three.',
     2: 'Collect both fruits to clear the level.',
     3: 'Clear fruit over a crate to break it.',
     7: 'Clear fruit over frost to thaw it.',
     14: 'Clear fruit on or beside golden Nectar tiles.',
-    [engine.MELON_LEVEL]: 'Match watermelon slices to fill the goal.'
+    [engine.MELON_LEVEL]: 'Match watermelon slices to fill the goal.',
+    [engine.GRAPE_LEVEL]: 'Match grape clusters to fill the goal.'
   }[id] || 'Complete the goals within your moves.');
 }
 
@@ -249,6 +270,7 @@ function lock(locked) {
   $('supplies').disabled = locked;
   $('daily-open').disabled = locked;
   $('journal-open').disabled = locked;
+  $('guide-open').disabled = locked;
   renderTools();
 }
 
@@ -510,6 +532,42 @@ $('journal-open').addEventListener('click', () => {
   $('journal').showModal();
 });
 $('journal-close').addEventListener('click', () => $('journal').close());
+
+const guideSections = Object.entries(nutrition.groups).map(([id, group]) => {
+  const section = document.createElement('section');
+  section.className = 'guide-group';
+  const title = document.createElement('h3');
+  title.textContent = group.name;
+  const explanation = document.createElement('p');
+  explanation.textContent = group.benefit;
+  const scale = document.createElement('p');
+  scale.textContent = 'A ≥ ' + group.A + ' ' + group.unit +
+    ' · B ' + group.B + ' to under ' + group.A + ' · C below ' + group.B;
+  scale.className = 'guide-scale';
+  section.append(title, explanation, scale);
+  nutrition.fruits.forEach((item, index) => {
+    if (item.group !== id) return;
+    const row = document.createElement('div');
+    row.className = 'guide-fruit';
+    const tile = document.createElement('span');
+    tile.className = 'guide-icon';
+    tile.append(fruit(index));
+    const name = document.createElement('b');
+    name.textContent = item.name;
+    const amount = document.createElement('span');
+    amount.textContent = number(item.amount) + ' ' + group.unit;
+    const badge = document.createElement('strong');
+    badge.className = 'guide-badge';
+    badge.textContent = item.grade;
+    badge.setAttribute('aria-label', 'Grade ' + item.grade);
+    row.append(tile, name, amount, badge);
+    section.append(row);
+  });
+  return section;
+});
+$('fruit-guide-list').append(...guideSections);
+$('guide-open').addEventListener('click', () => $('guide').showModal());
+$('guide-close').addEventListener('click', () => $('guide').close());
 
 function finish(won) {
   finished = true;

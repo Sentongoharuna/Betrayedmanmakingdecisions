@@ -26,4 +26,10 @@ Golden Nectar tiles unlock at Level 14 and return every seventh level. Collect t
 
 The Harvest Journal tracks campaign stars, daily wins, best streaks, and one-time milestone rewards. The +3 moves booster is usable once per campaign or practice attempt, including after running out of moves. Practice does not spend boosters. Scores, stars, rewards, and streaks are stored in the browser.
 
-Watermelon slices first appear in Level 16 and return every fourth campaign level. They match and make powers just like other fruit.
+Watermelon slices first appear in Level 16 and return every fourth campaign level and on grape boards. They match and make powers just like other fruit.
+
+Golden grape clusters debut in Level 18 and return every fourth level after that.
+
+## Fruit Guide and nutrition levels
+
+The Fruit Guide grades the featured nutrient or water content of each fruit on a per-100-g basis using USDA raw-fruit data. These are game grades for the specific categories, with A worth 3 points, B worth 2, and C worth 1. Level 24 introduces Vitamin C points, Level 30 introduces Fiber points, and Level 36 introduces Hydration points. Every sixth campaign level from Level 24 features a rotating nutrition goal. Collect fruit from the indicated group by matching or clearing it with powers.

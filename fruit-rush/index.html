@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#102728">
   <title>Fruit Rush — Nectar Season</title>
   <link rel="stylesheet" href="style.css">
+  <script defer src="fruit-guide.js"></script>
   <script defer src="engine.js"></script>
   <script defer src="scenery.js"></script>
   <script defer src="journal.js"></script>
@@ -26,6 +27,7 @@
     <nav class="events" aria-label="Game modes and rewards">
       <button id="daily-open"><span aria-hidden="true">☀</span><strong>Daily Orchard</strong><small id="daily-pill"></small></button>
       <button id="journal-open"><span aria-hidden="true">★</span><strong>Harvest Journal</strong><small id="journal-pill"></small></button>
+      <button id="guide-open"><span aria-hidden="true">❋</span><strong>Fruit Guide</strong><small>Nutrition</small></button>
     </nav>
     <section class="game-layout">
       <div class="play-area">
@@ -113,6 +115,14 @@
     </div>
     <div id="milestones" class="milestones"></div>
     <p id="reward-message" role="status"></p>
+  </dialog>
+
+  <dialog id="guide" aria-labelledby="guide-title">
+    <div class="dialog-head"><h2 id="guide-title">Fruit Guide</h2><button id="guide-close" aria-label="Close Fruit Guide">×</button></div>
+    <p>Nutrition amounts are per 100 g of raw fruit. Each grade measures the listed nutrient or water content within its group.</p>
+    <p>On nutrition levels, clear fruit from the target group to score points. A earns 3, B earns 2, and C earns 1.</p>
+    <div id="fruit-guide-list"></div>
+    <p><a href="https://www.ars.usda.gov/ARSUserFiles/80400535/Data/SR/SR28/reports/sr28fg09.pdf" target="_blank" rel="noopener noreferrer">USDA fruit nutrient data</a></p>
   </dialog>
 
   <dialog id="result" aria-labelledby="result-title">

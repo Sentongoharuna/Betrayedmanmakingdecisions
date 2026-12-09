@@ -8,6 +8,7 @@ const initialBoards = new Set();
 for (let id = 1; id <= engine.TOTAL; id++) {
   const level = engine.generate(id);
   const state = engine.createState(level);
+  if (id >= 24 && id % 6 === 0) assert.ok(level.goals.some(goal => goal.type === 'nutrition'));
   const boardKey = state.board.join('');
   assert.equal(initialBoards.has(boardKey), false, 'Repeated board at level ' + id);
   initialBoards.add(boardKey);
@@ -120,3 +121,37 @@ for (const move of melonLevel.solution) {
 }
 assert.ok(engine.goalValue(melonState, melonGoal) >= melonGoal.amount);
 console.log('Verified the watermelon introduction and its collection goal.');
+
+const grapeLevel = engine.generate(engine.GRAPE_LEVEL);
+const grapeGoal = grapeLevel.goals.find(goal => goal.type === 'fruit' && goal.color === engine.GRAPE);
+assert.ok(grapeGoal && grapeGoal.amount > 0);
+assert.ok(grapeLevel.board.includes(engine.GRAPE));
+assert.ok(grapeLevel.board.includes(engine.MELON));
+assert.ok(!engine.generate(engine.GRAPE_LEVEL - 1).board.includes(engine.GRAPE));
+assert.equal(engine.color(engine.GRAPE | engine.PRISM), engine.GRAPE);
+assert.equal(engine.power(engine.GRAPE | engine.PRISM), engine.PRISM);
+const grapeState = engine.createState(grapeLevel);
+for (const move of grapeLevel.solution) {
+  assert.ok(engine.play(grapeState, ...move));
+  if (engine.complete(grapeState)) break;
+}
+assert.ok(engine.goalValue(grapeState, grapeGoal) >= grapeGoal.amount);
+console.log('Verified powered grapes and the Level 18 collection goal.');
+
+const guide = require('./fruit-guide.js');
+assert.equal(guide.fruits.length, 8);
+assert.deepEqual(guide.fruits.map(item => item.grade), ['A', 'A', 'A', 'B', 'B', 'C', 'A', 'C']);
+assert.equal(guide.points([0, 0, 0, 1, 0, 0, 1, 1], 'water'), 6);
+for (const [id, group] of [[24, 'vitamin'], [30, 'fiber'], [36, 'water']]) {
+  const level = engine.generate(id);
+  const trial = engine.createState(level);
+  const goal = level.goals.find(item => item.type === 'nutrition');
+  assert.equal(goal.group, group);
+  assert.equal(engine.goalValue(trial, goal), 0);
+  for (const move of level.solution) {
+    assert.ok(engine.play(trial, ...move));
+    if (engine.complete(trial)) break;
+  }
+  assert.ok(engine.goalValue(trial, goal) >= goal.amount);
+}
+console.log('Verified grades and all three nutrition objective types.');

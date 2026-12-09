@@ -1,17 +1,20 @@
 'use strict';
 
 const FruitEngine = (() => {
+  const nutrition = typeof module === 'undefined' ? FruitGuide : require('./fruit-guide.js');
   const WIDTH = 8;
   const CELLS = WIDTH * WIDTH;
   const TOTAL = 10000;
-  const LINE = 8;
-  const BURST = 16;
-  const PRISM = 24;
+  const LINE = 16;
+  const BURST = 32;
+  const PRISM = LINE | BURST;
   const EMPTY = -1;
   const MELON = 6;
   const MELON_LEVEL = 16;
-  const power = tile => tile & 24;
-  const color = tile => tile & 7;
+  const GRAPE = 7;
+  const GRAPE_LEVEL = 18;
+  const power = tile => tile & PRISM;
+  const color = tile => tile & 15;
   const neighbors = Array.from({ length: CELLS }, (_, cell) =>
     [cell - WIDTH, cell + WIDTH, cell - 1, cell + 1]
       .filter(other => other >= 0 && other < CELLS && adjacent(cell, other)));
@@ -116,6 +119,7 @@ const FruitEngine = (() => {
     if (goal.type === 'crate') return state.broken;
     if (goal.type === 'frost') return state.thawed;
     if (goal.type === 'nectar') return state.collected;
+    if (goal.type === 'nutrition') return nutrition.points(state.counts, goal.group);
     return state.counts[goal.color];
   }
 
@@ -293,7 +297,8 @@ const FruitEngine = (() => {
     const rank = Math.min(4, Math.floor((orchard - 1) / 20));
     const daily = day !== undefined;
     const hasMelons = !daily && levelNumber >= MELON_LEVEL && levelNumber % 4 === 0;
-    const colors = levelNumber <= 12 ? 5 : hasMelons ? MELON + 1 : MELON;
+    const hasGrapes = !daily && levelNumber >= GRAPE_LEVEL && levelNumber % 4 === 2;
+    const colors = hasGrapes ? GRAPE + 1 : hasMelons ? MELON + 1 : levelNumber <= 12 ? 5 : MELON;
     const kind = levelNumber <= 3 ? levelNumber - 1 : (levelNumber - 1) % (levelNumber < 7 ? 4 : 6);
     const seed = daily ? Math.imul(day, 0x27d4eb2d) ^ 0x85ebca6b : Math.imul(levelNumber, 0x9e3779b1);
     const pick = random(seed);
@@ -358,15 +363,30 @@ const FruitEngine = (() => {
       const nectarGoal = { type: 'nectar', amount: Math.max(1, Math.ceil(trial.collected * factor)) };
       level.goals = [nectarGoal, daily ? scoreGoal : level.goals[0]];
     }
-    if (trial.counts[MELON] && !level.goals.some(goal => goal.type === 'fruit' && goal.color === MELON)) {
-      level.goals = levelNumber === MELON_LEVEL ? [fruitGoal(MELON)] : [level.goals[0], fruitGoal(MELON)];
+    const featured = hasGrapes ? GRAPE : hasMelons ? MELON : undefined;
+    if (trial.counts[featured]) {
+      if (levelNumber === GRAPE_LEVEL || levelNumber === MELON_LEVEL) {
+        const goal = fruitGoal(featured);
+        goal.amount = Math.min(trial.counts[featured], Math.max(3, goal.amount));
+        level.goals = [goal];
+      } else if (!level.goals.some(goal => goal.type === 'fruit' && goal.color === featured)) {
+        level.goals = [level.goals[0], fruitGoal(featured)];
+      }
+    }
+    if (!daily && levelNumber >= 24 && levelNumber % 6 === 0) {
+      const nutritionGroups = Object.keys(nutrition.groups);
+      const preferredGroup = nutritionGroups[(levelNumber / 6 - 4) % nutritionGroups.length];
+      const group = [preferredGroup, ...nutritionGroups].find(id => nutrition.points(trial.counts, id) > 0);
+      const points = nutrition.points(trial.counts, group);
+      const goal = { type: 'nutrition', group, amount: Math.max(1, Math.floor(points * ratio)) };
+      level.goals = levelNumber <= 36 ? [goal] : [goal, level.goals[0]];
     }
     if (levelNumber === 1) level.goals[0].amount = Math.min(level.goals[0].amount, 230);
     level.solution = solution;
     return level;
   }
 
-  return { WIDTH, CELLS, TOTAL, LINE, BURST, PRISM, MELON, MELON_LEVEL, power, color, adjacent, runs, legalMoves, createState, generate, generateDaily, play, tap, replant, extend, complete, goalValue };
+  return { WIDTH, CELLS, TOTAL, LINE, BURST, PRISM, MELON, MELON_LEVEL, GRAPE, GRAPE_LEVEL, power, color, adjacent, runs, legalMoves, createState, generate, generateDaily, play, tap, replant, extend, complete, goalValue };
 })();
 
 if (typeof module !== 'undefined') module.exports = FruitEngine;
