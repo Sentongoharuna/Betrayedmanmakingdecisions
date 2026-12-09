@@ -35,24 +35,28 @@ try {
 } catch {
   // Storage may be unavailable in a restricted browser session.
 }
-const supplies = { harvest: 3, replant: 2, last: '', sound: false };
+const supplies = { harvest: 3, replant: 2, water: 1, last: '', sound: false, journal: FruitJournal.read() };
+const rewardNames = { harvest: 'Harvest', replant: 'Replant', water: '+3 moves' };
 try {
   const saved = JSON.parse(localStorage.getItem(supplyKey)) || {};
-  for (const key of ['harvest', 'replant']) {
+  for (const key of ['harvest', 'replant', 'water']) {
     if (Number.isSafeInteger(saved[key]) && saved[key] >= 0) supplies[key] = saved[key];
   }
   if (typeof saved.last === 'string') supplies.last = saved.last;
   supplies.sound = saved.sound === true;
+  supplies.journal = FruitJournal.read(saved.journal);
 } catch {
   // Continue with the starting basket when storage is restricted.
 }
 
+const journal = supplies.journal;
 let audio;
 let tool = '';
 let unlocked = firstUncleared();
 let level;
 let state;
 let practice = false;
+let dailyDay = null;
 let selected = -1;
 let hinted = [];
 let busy = false;
@@ -88,12 +92,13 @@ const cells = Array.from({ length: engine.CELLS }, (_, i) => {
 });
 
 function renderBoard(values = state.board, crates = state.crates, hits = [], moved = [],
-                     frost = state.frost, blasts = []) {
+                     frost = state.frost, blasts = [], nectar = state.nectar) {
   const boxed = new Set(crates);
   const popping = new Set(hits);
   const falling = new Set(moved);
   const icy = new Map(frost);
   const fired = new Set(blasts);
+  const golden = new Set(nectar);
   cells.forEach((cell, index) => {
     const c = engine.color(values[index]);
     const power = engine.power(values[index]);
@@ -107,6 +112,7 @@ function renderBoard(values = state.board, crates = state.crates, hits = [], mov
     cell.classList.toggle('burst', power === engine.BURST);
     cell.classList.toggle('prism', power === engine.PRISM);
     cell.classList.toggle('frost', icy.has(index));
+    cell.classList.toggle('nectar', golden.has(index));
     cell.classList.toggle('deep-frost', icy.get(index) === 2);
     cell.classList.toggle('blast', fired.has(index));
     cell.classList.toggle('selected', selected === index);
@@ -117,6 +123,7 @@ function renderBoard(values = state.board, crates = state.crates, hits = [], mov
     cell.setAttribute('aria-pressed', String(selected === index));
     cell.setAttribute('aria-label',
       powerName + fruitNames[c] + (boxed.has(index) ? ' on crate' : '') +
+      (golden.has(index) ? ', Nectar tile' : '') +
       (icy.has(index) ? ', ' + icy.get(index) + ' frost layers' : '') +
       ', row ' + (row + 1) + ', column ' + (col + 1));
   });
@@ -132,8 +139,8 @@ function renderGoals(container) {
     icon.className = 'mini';
     icon.setAttribute('aria-hidden', 'true');
     if (goal.type === 'fruit') icon.append(fruit(goal.color));
-    else icon.textContent = { crate: '▧', frost: '❄', score: '✦' }[goal.type];
-    const name = goal.type === 'fruit' ? fruitNames[goal.color] : { crate: 'Crates', frost: 'Frost', score: 'Score' }[goal.type];
+    else icon.textContent = { crate: '▧', frost: '❄', nectar: '✧', score: '✦' }[goal.type];
+    const name = goal.type === 'fruit' ? fruitNames[goal.color] : { crate: 'Crates', frost: 'Frost', nectar: 'Nectar', score: 'Score' }[goal.type];
     label.append(icon, name);
     const amount = document.createElement('b');
     const current = engine.goalValue(state, goal);
@@ -153,12 +160,14 @@ function renderStats() {
   $('chapter').textContent = 'Chapter ' + (region + 1);
   $('chapter-title').textContent = regions[region];
   $('chapter-note').textContent = stories[region];
-  const challenge = level.number % 10 === 0;
+  const challenge = dailyDay !== null || level.number % 10 === 0;
   $('difficulty').textContent = challenge ? 'Challenge' : '';
   $('difficulty').hidden = !challenge;
   $('difficulty').classList.toggle('challenge', challenge);
-  $('best').textContent = progress[level.number] ? 'Best · ' + '★'.repeat(progress[level.number]) : '';
-  $('level-title').textContent = 'Level ' + number(level.number);
+  const rating = progress[level.number] || 0;
+  const points = dailyDay === null ? journal.scores[level.number] : journal.lastDay === dailyDay ? journal.dailyScore : 0;
+  $('best').textContent = [points ? 'Best ' + number(points) : '', dailyDay === null && rating ? '★'.repeat(rating) : ''].filter(Boolean).join(' · ');
+  $('level-title').textContent = dailyDay === null ? 'Level ' + number(level.number) : 'Daily Orchard';
   $('practice-badge').hidden = !practice;
   $('moves').textContent = state.moves;
   $('moves').parentElement.classList.toggle('low', state.moves <= 4);
@@ -171,8 +180,9 @@ function setMessage(message) {
   $('message').textContent = message;
 }
 
-function start(id, isPractice = false) {
-  level = engine.generate(id);
+function start(id, isPractice = false, day = null) {
+  dailyDay = day;
+  level = day === null ? engine.generate(id) : engine.generateDaily(day);
   state = engine.createState(level);
   practice = isPractice;
   selected = -1;
@@ -183,15 +193,20 @@ function start(id, isPractice = false) {
   $('hint').disabled = false;
   $('retry').disabled = false;
   $('map-open').disabled = false;
+  $('daily-open').disabled = false;
+  $('journal-open').disabled = false;
+  $('supplies').disabled = false;
   renderStats();
   renderBoard();
   tool = '';
   renderTools();
-  setMessage({
+  renderEvents();
+  setMessage(dailyDay !== null ? 'Collect Nectar and reach the score goal.' : {
     1: 'Swap neighbors to match three.',
     2: 'Collect both fruits to clear the level.',
     3: 'Clear fruit over a crate to break it.',
-    7: 'Clear fruit over frost to thaw it.'
+    7: 'Clear fruit over frost to thaw it.',
+    14: 'Clear fruit on or beside golden Nectar tiles.'
   }[id] || 'Complete the goals within your moves.');
 }
 
@@ -231,6 +246,8 @@ function lock(locked) {
   $('retry').disabled = locked;
   $('map-open').disabled = locked;
   $('supplies').disabled = locked;
+  $('daily-open').disabled = locked;
+  $('journal-open').disabled = locked;
   renderTools();
 }
 
@@ -283,7 +300,7 @@ async function showMove(result) {
   }
   let beat = 0;
   for (const [index, frame] of result.frames.entries()) {
-    renderBoard(frame.board, frame.crates, frame.hits, frame.moved, frame.frost, frame.blasts);
+    renderBoard(frame.board, frame.crates, frame.hits, frame.moved, frame.frost, frame.blasts, frame.nectar);
     if (frame.hits.length) note([392 + Math.min(beat++, 6) * 70, frame.blasts.length ? 880 : 660]);
     await delay(index === 0 ? 42 : frame.hits.length ? 145 : 150);
   }
@@ -335,13 +352,35 @@ function persistSupplies() {
 function renderTools() {
   $('harvest-count').textContent = supplies.harvest;
   $('replant-count').textContent = supplies.replant;
-  $('harvest').disabled = finished || busy || (supplies.harvest === 0 && !practice);
-  $('replant').disabled = finished || busy || (supplies.replant === 0 && !practice);
+  $('water-count').textContent = supplies.water;
+  $('harvest').disabled = dailyDay !== null || finished || busy || (supplies.harvest === 0 && !practice);
+  $('replant').disabled = dailyDay !== null || finished || busy || (supplies.replant === 0 && !practice);
+  $('water').disabled = finished || busy || !canExtend();
   $('harvest').setAttribute('aria-pressed', String(tool === 'harvest'));
   $('supplies').classList.toggle('ready', supplies.last !== localDay());
   $('sound').setAttribute('aria-pressed', String(supplies.sound));
   $('sound').textContent = supplies.sound ? 'Sound on' : 'Sound off';
 }
+
+function canExtend() {
+  return dailyDay === null && !state.extended && (practice || supplies.water > 0);
+}
+
+function useExtension() {
+  if (!canExtend() || !engine.extend(state)) return;
+  if ($('result').open) $('result').close();
+  spend('water');
+  finished = false;
+  clearSelection();
+  renderStats();
+  renderBoard();
+  lock(false);
+  setMessage('Three extra moves added.');
+  note([392, 523, 659]);
+}
+
+$('water').addEventListener('click', useExtension);
+$('result-rescue').addEventListener('click', useExtension);
 
 function spend(name) {
   tool = '';
@@ -396,13 +435,95 @@ $('basket-claim').addEventListener('click', () => {
   note([392, 523, 784]);
 });
 
+function renderEvents() {
+  const played = journal.lastDay === FruitJournal.dayNumber();
+  $('daily-pill').textContent = played ? 'Won today' : 'New puzzle';
+  const totals = FruitJournal.stats(journal, progress);
+  const rewards = FruitJournal.milestones.filter(item => totals[item.stat] >= item.target && !journal.claimed.includes(item.id));
+  $('journal-pill').textContent = rewards.length ? rewards.length + (rewards.length === 1 ? ' reward' : ' rewards') : number(totals.stars) + ' stars';
+}
+
+function showDaily() {
+  const today = FruitJournal.dayNumber();
+  const played = journal.lastDay === today;
+  $('daily-date').textContent = new Intl.DateTimeFormat(undefined, { dateStyle: 'full' }).format(new Date());
+  $('daily-streak').textContent = journal.lastDay === today || journal.lastDay === today - 1 ? journal.streak : 0;
+  $('daily-best').textContent = journal.bestStreak;
+  $('daily-wins').textContent = journal.dailyWins;
+  $('daily-info').textContent = played
+    ? 'Today’s best is ' + number(journal.dailyScore) + ' points. Replay to improve it.'
+    : 'Win today’s puzzle to earn +3 moves for the campaign. Each day has one board and uses no boosters.';
+  $('daily-play').textContent = played ? 'Replay today’s puzzle' : 'Play today’s puzzle';
+  $('daily-campaign').hidden = dailyDay === null;
+  $('daily').showModal();
+}
+
+function showJournal() {
+  const totals = FruitJournal.stats(journal, progress);
+  $('journal-cleared').textContent = number(totals.cleared);
+  $('journal-stars').textContent = number(totals.stars);
+  $('milestones').replaceChildren(...FruitJournal.milestones.map(item => {
+    const row = document.createElement('div');
+    row.className = 'milestone-row';
+    const status = document.createElement('div');
+    const heading = document.createElement('strong');
+    heading.textContent = item.name;
+    const meter = document.createElement('small');
+    meter.textContent = item.label + ' · ' + Math.min(totals[item.stat], item.target) + ' / ' + item.target;
+    status.append(heading, meter);
+    const claim = document.createElement('button');
+    const claimed = journal.claimed.includes(item.id);
+    claim.textContent = claimed ? 'Claimed' : rewardNames[item.reward];
+    claim.disabled = claimed || totals[item.stat] < item.target;
+    claim.setAttribute('aria-label', claimed ? item.name + ' reward claimed' : 'Claim ' + item.name + ' reward');
+    claim.addEventListener('click', () => {
+      const reward = FruitJournal.claim(journal, progress, item.id);
+      if (!reward) return;
+      supplies[reward]++;
+      persistSupplies();
+      renderEvents();
+      renderTools();
+      showJournal();
+      $('journal-close').focus();
+      $('reward-message').textContent = rewardNames[reward] + ' added to your boosters.';
+      note([392, 523, 784]);
+    });
+    row.append(status, claim);
+    return row;
+  }));
+}
+
+$('daily-open').addEventListener('click', showDaily);
+$('daily-close').addEventListener('click', () => $('daily').close());
+$('daily-play').addEventListener('click', () => {
+  $('daily').close();
+  start(null, false, FruitJournal.dayNumber());
+});
+$('daily-campaign').addEventListener('click', () => {
+  $('daily').close();
+  start(unlocked);
+});
+$('journal-open').addEventListener('click', () => {
+  $('reward-message').textContent = '';
+  showJournal();
+  $('journal').showModal();
+});
+$('journal-close').addEventListener('click', () => $('journal').close());
+
 function finish(won) {
   finished = true;
   $('hint').disabled = true;
   renderTools();
   note(won ? [392, 523, 659, 784] : [392, 294]);
   const stars = state.moves >= 6 ? 3 : state.moves >= 3 ? 2 : 1;
-  if (won && !practice) {
+  let dailyReward = false;
+  if (won && dailyDay !== null) {
+    dailyReward = FruitJournal.recordDaily(journal, dailyDay, state.score);
+    if (dailyReward) supplies.water++;
+    persistSupplies();
+  } else if (won && !practice) {
+    journal.scores[level.number] = Math.max(journal.scores[level.number] || 0, state.score);
+    persistSupplies();
     progress[level.number] = Math.max(progress[level.number] || 0, stars);
     unlocked = firstUncleared();
     try {
@@ -410,19 +531,25 @@ function finish(won) {
     } catch {
       setMessage('Progress is saved for this session.');
     }
-    renderStats();
   }
+  if (won) renderStats();
+  renderEvents();
+  $('result-rescue').hidden = won || !canExtend();
   $('result-mark').textContent = won ? '✦' : '↻';
   const last = level.number === engine.TOTAL;
-  $('result-title').textContent = won ? (last && !practice ? 'Campaign complete!' : 'Level cleared!') : 'Out of moves';
+  $('result-title').textContent = won ?
+    (dailyDay !== null ? 'Daily puzzle cleared!' : last && !practice ? 'Campaign complete!' : 'Level cleared!') : 'Out of moves';
   const summary = number(state.score) + ' points' + (won ? ' · ' + '★'.repeat(stars) : '');
-  $('result-detail').textContent = summary + (won && practice ? ' · Practice' : '');
-  if (won && !last) {
+  $('result-detail').textContent = summary + (won && practice ? ' · Practice' : '') + (dailyReward ? ' · +3 moves earned' : '');
+  if (won && dailyDay !== null) {
+    $('result-play').textContent = 'Back to campaign';
+    resultAction = () => start(unlocked);
+  } else if (won && !last) {
     $('result-play').textContent = 'Next level';
     resultAction = () => start(level.number + 1, practice);
   } else {
     $('result-play').textContent = 'Play again';
-    resultAction = () => start(level.number, practice);
+    resultAction = () => start(level.number, practice, dailyDay);
   }
   $('result').showModal();
 }
@@ -483,7 +610,7 @@ $('hint').addEventListener('click', () => {
   renderBoard();
   setMessage(hinted.length ? 'Swap the highlighted fruits.' : 'No swap is available.');
 });
-$('retry').addEventListener('click', () => start(level.number, practice));
+$('retry').addEventListener('click', () => start(level.number, practice, dailyDay));
 
 function clearedIn(orchard) {
   const first = (orchard - 1) * 100 + 1;
@@ -510,7 +637,7 @@ function showOrchard(id) {
     button.disabled = current > unlocked;
     if (progress[current]) button.classList.add('cleared');
     if (current % 10 === 0) button.classList.add('milestone');
-    if (current === level.number && !practice) button.setAttribute('aria-current', 'true');
+    if (current === level.number && !practice && dailyDay === null) button.setAttribute('aria-current', 'true');
     const label = progress[current] ? ', ' + progress[current] + ' stars' : current > unlocked ? ', locked' : '';
     button.setAttribute('aria-label', 'Level ' + number(current) + label);
     button.addEventListener('click', () => {

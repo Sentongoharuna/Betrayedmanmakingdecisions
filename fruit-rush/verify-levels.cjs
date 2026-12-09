@@ -64,3 +64,46 @@ assert.notDeepEqual(frostState.board, beforeReplant);
 assert.equal(frostState.moves, availableMoves);
 assert.equal(frostState.thawed, 1);
 console.log('Verified power chains, Prism targeting, layered frost, and move-free boosters.');
+
+const journalEngine = require('./journal.js');
+const startDay = journalEngine.dayNumber(new Date(2026, 0, 1));
+const dailyBoards = new Set();
+for (let day = startDay; day < startDay + 366; day++) {
+  const daily = engine.generateDaily(day);
+  const key = daily.board.join('');
+  assert.ok(!dailyBoards.has(key) && !initialBoards.has(key));
+  dailyBoards.add(key);
+  assert.deepEqual(engine.generateDaily(day), daily);
+  assert.ok(daily.goals.some(goal => goal.type === 'nectar'));
+  const dailyState = engine.createState(daily);
+  for (const move of daily.solution) {
+    assert.ok(engine.play(dailyState, ...move));
+    if (engine.complete(dailyState)) break;
+  }
+  assert.ok(engine.complete(dailyState), 'Unsolved daily puzzle ' + day);
+}
+
+const nectarState = engine.createState({ ...powerLevel, nectar: [1, 8] });
+engine.tap(nectarState, 0);
+assert.equal(nectarState.collected, 2);
+assert.equal(nectarState.nectar.size, 0);
+nectarState.moves = 0;
+assert.equal(engine.extend(nectarState), true);
+assert.equal(nectarState.moves, 3);
+assert.equal(engine.extend(nectarState), false);
+
+const journal = journalEngine.read();
+assert.equal(journalEngine.claim(journal, {}, 'first'), null);
+assert.equal(journalEngine.claim(journal, { 1: 3 }, 'first'), 'water');
+assert.equal(journalEngine.claim(journal, { 1: 3 }, 'first'), null);
+assert.equal(journalEngine.recordDaily(journal, startDay, 100), true);
+assert.equal(journalEngine.recordDaily(journal, startDay, 150), false);
+assert.equal(journal.dailyScore, 150);
+assert.equal(journal.dailyWins, 1);
+assert.equal(journalEngine.recordDaily(journal, startDay + 1, 200), true);
+assert.equal(journal.streak, 2);
+assert.equal(journalEngine.recordDaily(journal, startDay + 3, 100), true);
+assert.equal(journal.streak, 1);
+assert.equal(journal.bestStreak, 2);
+assert.deepEqual(journalEngine.read(JSON.parse(JSON.stringify(journal))), journal);
+console.log('Verified a year of distinct daily puzzles, Nectar, extensions, streaks, and one-time rewards.');

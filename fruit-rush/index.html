@@ -4,17 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#102728">
-  <title>Fruit Rush — Orchard Odyssey</title>
+  <title>Fruit Rush — Nectar Season</title>
   <link rel="stylesheet" href="style.css">
   <script defer src="engine.js"></script>
   <script defer src="scenery.js"></script>
+  <script defer src="journal.js"></script>
   <script defer src="game.js"></script>
 </head>
 <body>
   <canvas id="landscape" aria-hidden="true"></canvas>
   <main class="shell">
     <header class="top">
-      <div class="brand"><span class="brand-mark" aria-hidden="true"><span class="fruit" data-color="0"></span></span><div><h1>Fruit Rush</h1><p>Orchard Odyssey</p></div></div>
+      <div class="brand"><span class="brand-mark" aria-hidden="true"><span class="fruit" data-color="0"></span></span><div><h1>Fruit Rush</h1><p>Nectar Season</p></div></div>
       <div class="navigation"><button id="sound" aria-pressed="false">Sound off</button><button class="map-button" id="map-open">▦ <span>Level map</span></button></div>
     </header>
     <section class="campaign" aria-label="Campaign progress">
@@ -22,6 +23,10 @@
       <div><strong id="progress">0</strong> <span>/ 10,000 cleared</span></div>
       <progress id="orchard-progress" max="100" value="0" aria-label="Current orchard progress"></progress>
     </section>
+    <nav class="events" aria-label="Game modes and rewards">
+      <button id="daily-open"><span aria-hidden="true">☀</span><strong>Daily Orchard</strong><small id="daily-pill"></small></button>
+      <button id="journal-open"><span aria-hidden="true">★</span><strong>Harvest Journal</strong><small id="journal-pill"></small></button>
+    </nav>
     <section class="game-layout">
       <div class="play-area">
         <header class="level-header">
@@ -42,6 +47,7 @@
         <div class="toolbelt" aria-label="Boosters">
           <button id="harvest" aria-pressed="false"><span aria-hidden="true">✹</span> Harvest <b id="harvest-count">0</b></button>
           <button id="replant"><span aria-hidden="true">⟳</span> Replant <b id="replant-count">0</b></button>
+          <button id="water"><span aria-hidden="true">✚</span> +3 moves <b id="water-count">0</b></button>
           <button id="supplies"><span aria-hidden="true">✦</span> Daily basket</button>
         </div>
       </div>
@@ -57,7 +63,7 @@
             <li><b>✺ Sunburst</b><span>Make a T or L to clear a 3 × 3 area.</span></li>
             <li><b>◆ Prism</b><span>Match five, then swap to clear that color.</span></li>
           </ul>
-          <p>Clear fruit over crates or frost to uncover the plot.</p>
+          <p>Clear over crates and frost. Clear fruit on or next to a golden Nectar tile to collect it.</p>
         </details>
       </aside>
     </section>
@@ -87,10 +93,33 @@
     <button id="basket-claim">Collect basket</button>
   </dialog>
 
+  <dialog id="daily" aria-labelledby="daily-title">
+    <div class="dialog-head"><h2 id="daily-title">Daily Orchard</h2><button id="daily-close" aria-label="Close Daily Orchard">×</button></div>
+    <p id="daily-date"></p>
+    <div class="event-stats">
+      <div><strong id="daily-streak">0</strong><span>Current streak</span></div>
+      <div><strong id="daily-best">0</strong><span>Best streak</span></div>
+      <div><strong id="daily-wins">0</strong><span>Puzzles won</span></div>
+    </div>
+    <p id="daily-info"></p>
+    <div class="result-actions"><button id="daily-campaign">Campaign</button><button id="daily-play">Play today’s puzzle</button></div>
+  </dialog>
+
+  <dialog id="journal" aria-labelledby="journal-title">
+    <div class="dialog-head"><h2 id="journal-title">Harvest Journal</h2><button id="journal-close" aria-label="Close Harvest Journal">×</button></div>
+    <div class="event-stats">
+      <div><strong id="journal-cleared">0</strong><span>Levels cleared</span></div>
+      <div><strong id="journal-stars">0</strong><span>Stars earned</span></div>
+    </div>
+    <div id="milestones" class="milestones"></div>
+    <p id="reward-message" role="status"></p>
+  </dialog>
+
   <dialog id="result" aria-labelledby="result-title">
     <div class="result-mark" id="result-mark" aria-hidden="true"></div>
     <h2 id="result-title"></h2>
     <p id="result-detail"></p>
+    <button id="result-rescue" hidden>Use +3 moves</button>
     <div class="result-actions">
       <button id="result-map">Level map</button>
       <button id="result-play"></button>

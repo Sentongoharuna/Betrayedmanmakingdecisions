@@ -10,6 +10,9 @@ const FruitEngine = (() => {
   const EMPTY = -1;
   const power = tile => tile & 24;
   const color = tile => tile & 7;
+  const neighbors = Array.from({ length: CELLS }, (_, cell) =>
+    [cell - WIDTH, cell + WIDTH, cell - 1, cell + 1]
+      .filter(other => other >= 0 && other < CELLS && adjacent(cell, other)));
 
   function random(seed) {
     return limit => {
@@ -99,7 +102,8 @@ const FruitEngine = (() => {
   function createState(level) {
     return {
       board: level.board.slice(), crates: new Set(level.crates),
-      frost: new Map(level.frost), thawed: 0, colors: level.colors,
+      frost: new Map(level.frost), thawed: 0, nectar: new Set(level.nectar), collected: 0,
+      colors: level.colors, extended: false,
       moves: level.moves, score: 0, counts: Array(6).fill(0), broken: 0,
       pick: random(level.refill), goals: level.goals
     };
@@ -109,6 +113,7 @@ const FruitEngine = (() => {
     if (goal.type === 'score') return state.score;
     if (goal.type === 'crate') return state.broken;
     if (goal.type === 'frost') return state.thawed;
+    if (goal.type === 'nectar') return state.collected;
     return state.counts[goal.color];
   }
 
@@ -139,6 +144,14 @@ const FruitEngine = (() => {
   function replant(state) {
     if (state.moves < 1 || complete(state)) return false;
     state.board = freshBoard(state.pick, state.colors);
+    return true;
+  }
+
+  function extend(state) {
+    if (state.extended || complete(state)) return false;
+    state.extended = true;
+    state.moves += 3;
+    if (!legalMoves(state.board).length) replant(state);
     return true;
   }
 
@@ -189,7 +202,8 @@ const FruitEngine = (() => {
     const frames = [];
     function frame(hits = [], moved = [], blasts = []) {
       if (animate) frames.push({
-        board: state.board.slice(), crates: [...state.crates], frost: [...state.frost], hits, moved, blasts
+        board: state.board.slice(), crates: [...state.crates], frost: [...state.frost],
+        nectar: [...state.nectar], hits, moved, blasts
       });
     }
     frame();
@@ -218,6 +232,12 @@ const FruitEngine = (() => {
           continue;
         }
         state.counts[tileColor]++;
+        if (state.nectar.size) {
+          if (state.nectar.delete(index)) state.collected++;
+          for (const neighbor of neighbors[index]) {
+            if (state.nectar.delete(neighbor)) state.collected++;
+          }
+        }
         if (state.crates.delete(index)) state.broken++;
         const frost = state.frost.get(index);
         if (frost === 1) {
@@ -255,6 +275,15 @@ const FruitEngine = (() => {
   }
 
   function generate(levelNumber) {
+    return buildLevel(levelNumber);
+  }
+
+  function generateDaily(day) {
+    if (!Number.isSafeInteger(day) || day < 0) throw new RangeError('Choose a valid daily puzzle date.');
+    return buildLevel(401 + day % 9600, day);
+  }
+
+  function buildLevel(levelNumber, day) {
     if (!Number.isInteger(levelNumber) || levelNumber < 1 || levelNumber > TOTAL) {
       throw new RangeError('Choose a level from 1 to 10,000.');
     }
@@ -262,7 +291,9 @@ const FruitEngine = (() => {
     const rank = Math.min(4, Math.floor((orchard - 1) / 20));
     const colors = levelNumber <= 12 ? 5 : 6;
     const kind = levelNumber <= 3 ? levelNumber - 1 : (levelNumber - 1) % (levelNumber < 7 ? 4 : 6);
-    const pick = random(Math.imul(levelNumber, 0x9e3779b1));
+    const daily = day !== undefined;
+    const seed = daily ? Math.imul(day, 0x27d4eb2d) ^ 0x85ebca6b : Math.imul(levelNumber, 0x9e3779b1);
+    const pick = random(seed);
     const board = freshBoard(pick, colors);
     const crates = new Set();
     const crateLevel = levelNumber >= 3 && [2, 3, 5].includes(kind);
@@ -278,12 +309,20 @@ const FruitEngine = (() => {
       }
     }
 
+    const nectar = new Set();
+    if (daily || (levelNumber >= 14 && levelNumber % 7 === 0)) {
+      while (nectar.size < 7 + rank) {
+        const cell = pick(CELLS);
+        if (!crates.has(cell) && !frost.has(cell)) nectar.add(cell);
+      }
+    }
+
     const steps = 7 + rank + pick(3);
     const challenge = levelNumber % 10 === 0;
     const spareMoves = levelNumber <= 12 ? 10 : 8 - rank;
     const level = {
-      number: levelNumber, orchard, board, crates: [...crates], frost: [...frost], colors, goals: [],
-      moves: steps + spareMoves - (challenge ? 2 : 0), refill: pick(4294967296)
+      number: levelNumber, orchard, board, crates: [...crates], frost: [...frost], nectar: [...nectar], colors, goals: [],
+      moves: steps + spareMoves - (daily || challenge ? 2 : 0), refill: pick(4294967296)
     };
     // Derive objectives from one reproducible winning route through the actual engine.
     const trial = createState(level);
@@ -311,12 +350,17 @@ const FruitEngine = (() => {
       [crateGoal, fruitGoal(first)], trial.counts[second] ? [crateGoal, fruitGoal(second)] : [crateGoal],
       [frostGoal, fruitGoal(first)], [crateGoal, frostGoal].filter((goal, i, goals) => goals.indexOf(goal) === i)
     ][kind];
+    if (trial.collected > 0) {
+      const factor = daily ? Math.max(.75, ratio) : ratio;
+      const nectarGoal = { type: 'nectar', amount: Math.max(1, Math.ceil(trial.collected * factor)) };
+      level.goals = [nectarGoal, daily ? scoreGoal : level.goals[0]];
+    }
     if (levelNumber === 1) level.goals[0].amount = Math.min(level.goals[0].amount, 230);
     level.solution = solution;
     return level;
   }
 
-  return { WIDTH, CELLS, TOTAL, LINE, BURST, PRISM, power, color, adjacent, runs, legalMoves, createState, generate, play, tap, replant, complete, goalValue };
+  return { WIDTH, CELLS, TOTAL, LINE, BURST, PRISM, power, color, adjacent, runs, legalMoves, createState, generate, generateDaily, play, tap, replant, extend, complete, goalValue };
 })();
 
 if (typeof module !== 'undefined') module.exports = FruitEngine;

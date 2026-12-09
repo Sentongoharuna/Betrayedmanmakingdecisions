@@ -414,3 +414,79 @@ dialog::backdrop { background: #081e21c0; }
     grid-template-columns: minmax(0, clamp(390px, calc(100dvh - 333px), 615px)) minmax(235px, 1fr);
   }
 }
+
+.events {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 11px;
+}
+.events button {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 1px 7px;
+  align-items: center;
+  min-width: 0;
+  text-align: left;
+  min-height: 41px;
+  background: #1a423be8;
+}
+.events button:hover { background: #2e5949; }
+.events button span, .events button small { color: #ecf58b; }
+.events button small { white-space: nowrap; font-size: .75rem; }
+.cell.nectar {
+  border: 2px solid #f6d96e;
+  background: radial-gradient(ellipse at 50% 50%, #704d20 25%, #9c6426 55%, #d5953c 100%);
+  box-shadow: inset 0 0 0 2px #fff0a168, inset 0 -4px #8d5018;
+}
+.cell.nectar::before {
+  content: '✧';
+  position: absolute; right: 1px; bottom: -1px;
+  z-index: 1; color: #fff5ac; text-shadow: 0 1px 2px #623408;
+  font-weight: 900; line-height: 1; pointer-events: none;
+}
+.cell.nectar.selected { outline-color: white; }
+#daily-date, #daily-info, #reward-message { color: var(--muted); margin: 10px 0; }
+.event-stats {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: 7px;
+  margin: 12px 0;
+}
+.event-stats div {
+  display: grid;
+  text-align: center;
+  padding: 8px 3px;
+  background: #112d2a;
+  border: 1px solid #486b5c;
+  border-radius: 12px;
+}
+.event-stats strong { color: #edf28c; font-size: 1.25rem; }
+.event-stats span { color: var(--muted); font-size: .78rem; }
+.milestones { display: grid; gap: 7px; }
+.milestone-row {
+  display: grid; grid-template-columns: 1fr auto; align-items: center;
+  gap: 5px 10px; border-radius: 10px; border: 1px solid #47695a; padding: 7px 9px;
+}
+.milestone-row div { display: grid; gap: 1px; }
+.milestone-row small { color: var(--muted); }
+.milestone-row button { min-height: 37px; }
+.milestone-row button:not(:disabled), #daily-play, #result-rescue {
+  background: #d8ed80;
+  color: #1b321d;
+}
+#result-rescue { margin-bottom: 10px; }
+#result-rescue[hidden], #water[hidden] { display: none; }
+.toolbelt #water span { color: #a7e8ff; }
+@media (max-width: 720px) {
+  .events { margin-bottom: 7px; gap: 5px; }
+  .events button { grid-template-columns: auto 1fr; padding-inline: 7px; min-height: 36px; font-size: .81rem; }
+  .events button small { grid-column: 2; font-size: .69rem; }
+  .toolbelt { row-gap: 4px; }
+}
+@media (min-width: 721px) and (min-height: 710px) {
+  .game-layout {
+    grid-template-columns: minmax(0, clamp(380px, calc(100dvh - 390px), 615px)) minmax(235px, 1fr);
+  }
+}
