@@ -21,13 +21,17 @@ const paintOrchard = (() => {
     if (!ctx) return;
     const w = canvas.clientWidth;
     const h = canvas.clientHeight;
-    const size = [w, h, region].join('|');
-    if (size === previousSize || !w || !h) return;
+    if (!w || !h) return;
+    const pixelRatio = window.devicePixelRatio || 1;
+    const scale = Math.min(pixelRatio, 4096 / Math.max(w, h), Math.sqrt(12000000 / (w * h)));
+    const width = Math.max(1, Math.round(w * scale));
+    const height = Math.max(1, Math.round(h * scale));
+    const size = [w, h, width, height, region].join('|');
+    if (size === previousSize) return;
     previousSize = size;
-    const scale = Math.min(devicePixelRatio || 1, 2);
-    canvas.width = w * scale;
-    canvas.height = h * scale;
-    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    if (canvas.width !== width) canvas.width = width;
+    if (canvas.height !== height) canvas.height = height;
+    ctx.setTransform(width / w, 0, 0, height / h, 0, 0);
     const [night, haze, sun, ridge, bottom] = palettes[region];
     const sky = ctx.createLinearGradient(0, 0, 0, h);
     sky.addColorStop(0, night);
@@ -52,13 +56,20 @@ const paintOrchard = (() => {
       const height = h * (.48 + line * .105);
       ctx.beginPath();
       ctx.moveTo(0, h);
-      for (let x = 0; x <= w + 12; x += 12) {
+      const step = Math.max(2, w / 440);
+      for (let x = 0; x <= w + step; x += step) {
         const wave = Math.sin(x / w * 10 + line * 1.42) * h * .047 +
           Math.sin(x / w * 23 + line * 2.2) * h * .019;
         ctx.lineTo(x, height + wave);
       }
       ctx.lineTo(w, h);
-      ctx.fillStyle = [ridge + '95', ridge, bottom + 'd9', bottom][line];
+      const layers = [
+        [sun + '56', ridge + 'a8'], [ridge, bottom], [ridge, bottom + 'f7'], [bottom, night]
+      ];
+      const depth = ctx.createLinearGradient(0, height - h * .07, 0, h);
+      depth.addColorStop(0, layers[line][0]);
+      depth.addColorStop(1, layers[line][1]);
+      ctx.fillStyle = depth;
       ctx.fill();
     }
 
@@ -88,6 +99,15 @@ const paintOrchard = (() => {
       }
     }
   }
+  function watchPixelRatio() {
+    const query = matchMedia('(resolution: ' + (window.devicePixelRatio || 1) + 'dppx)');
+    query.addEventListener('change', () => {
+      draw();
+      watchPixelRatio();
+    }, { once: true });
+  }
+
   addEventListener('resize', draw);
+  watchPixelRatio();
   return nextRegion => { region = nextRegion; draw(); };
 })();

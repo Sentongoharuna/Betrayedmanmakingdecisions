@@ -621,3 +621,130 @@ dialog::backdrop { background: #081e21c0; }
   .events button span { font-size: .74rem; }
   .events button small { font-size: .65rem; }
 }
+
+/* Display clarity */
+:root {
+  --ink: #f7fff3;
+  --muted: #d0e4d7;
+}
+h1, h2 { letter-spacing: -.035em; }
+.moves strong, .goal b, .score-panel strong, #progress, .levels button {
+  font-variant-numeric: tabular-nums;
+}
+.top, .campaign, .play-area, .panel, .events button {
+  background-color: #132e2b;
+}
+.events button { background-image: linear-gradient(#ffffff09, transparent); }
+.panel { border-color: #688a79; }
+.board-frame {
+  background: linear-gradient(145deg, #ead399 0%, #b49455 24%, #6c6946 63%, #a1844f 100%);
+  box-shadow: inset 0 1px #fff3cc, 0 4px 0 #302b24, 0 8px 16px #03171580;
+}
+.board {
+  background: #091e21;
+  border-color: #333a29;
+  isolation: isolate;
+}
+.cell {
+  border-color: #4c7471;
+  background: linear-gradient(150deg, #345853, #203d42 80%);
+  box-shadow: inset 0 1px #c5e9d437, inset 0 -2px #051d24ab;
+}
+.cell.alt { background: linear-gradient(150deg, #264944, #172e32 80%); }
+.cell.crate {
+  border-color: #dab17a;
+  background:
+    linear-gradient(125deg, #ffe0ac33, transparent 42%, #4428174f),
+    repeating-linear-gradient(45deg, #9f7048 0 5px, #735034 5px 7px, #b3875a 7px 9px);
+}
+.cell.frost {
+  border-color: #b4edf3;
+  background:
+    linear-gradient(120deg, #cbf8ff56, transparent 41%, #87ecff55),
+    repeating-linear-gradient(145deg, #376578 0 9px, #9ee3f557 9px 10px, #4a8499 10px 18px);
+}
+.cell.deep-frost { box-shadow: inset 0 0 0 2px #d8f8ff, inset 0 0 9px #b2eeff; }
+.cell.nectar { border-color: #ffe898; }
+.cell.selected, .cell.nectar.selected {
+  outline: 2px solid #f9f8a7;
+  outline-offset: -2px;
+  box-shadow: inset 0 0 0 3px #101b18, 0 0 0 1px #f8f8a4;
+}
+.cell:focus-visible { outline-offset: 1px; }
+.cell.blast { background: #fff4ac; }
+.cell .fruit { width: 77%; height: 75%; }
+.fruit {
+  filter: drop-shadow(0 2px 1px #031617c9);
+  box-shadow: inset 0 1px #fffb, inset 0 -3px 3px #29132471;
+}
+.fruit::after {
+  width: 28%; height: 11%; top: 15%; left: 22%;
+  background: linear-gradient(110deg, #fff, #fffd 58%, #fff1);
+  box-shadow: none;
+  filter: none;
+}
+.fruit[data-color="1"] {
+  --shape: 66% 48% 66% 48% / 68% 54% 52% 44%;
+  --light: #ffe45f; --dark: #b74c15;
+}
+.fruit[data-color="2"] {
+  --shape: 50% 49% 52% 52% / 52% 51% 53% 51%;
+  background:
+    radial-gradient(ellipse at 30% 24%, #f3ffa6, transparent 35%),
+    radial-gradient(circle at 70% 64%, #e4fc88 0 2%, transparent 3%),
+    radial-gradient(circle at 40% 67%, #d0f372 0 2%, transparent 3%),
+    radial-gradient(ellipse at 30% 28%, #b3e849 10%, #4a8c2e 88%);
+}
+.fruit[data-color="3"] {
+  --shape: 58% 60% 58% 59% / 40% 47% 65% 67%;
+  background:
+    radial-gradient(ellipse at 32% 25%, #e3acff, transparent 36%),
+    linear-gradient(99deg, transparent 55%, #5a289d6f 60%, transparent 67%),
+    radial-gradient(ellipse at 37% 39%, #9a61d9 15%, #532784 86%);
+}
+.fruit[data-color="4"]::before {
+  background: linear-gradient(145deg, #a1ecff, #3c87bf 40%, #114563);
+}
+.fruit[data-color="5"] {
+  --shape: 49% 46% 48% 48% / 45% 46% 56% 59%;
+  background:
+    linear-gradient(105deg, transparent 50%, #b4493875 55%, transparent 62%),
+    radial-gradient(ellipse at 26% 24%, #ffedaf, transparent 37%),
+    radial-gradient(ellipse at 29% 43%, #ffbf72 8%, #eb8158 57%, #b94742 92%);
+}
+.fruit[data-color="6"]::after { top: 47%; left: 26%; width: 30%; height: 8%; }
+.cell.charged .fruit { filter: drop-shadow(0 0 2px #fff5b9c7); }
+.cell.prism .fruit {
+  background: conic-gradient(from 20deg, #98f5fb, #c4a6f8, #f6a0d3, #ffc785, #f0fcae, #98f5fb);
+}
+.cell.prism .fruit::after { display: none; }
+.goal-label, .fruit-grade { color: #f7fff3; }
+.fruit-grade {
+  background: #102821;
+  border: 1px solid #dff0a5;
+  padding-inline: 2px;
+  line-height: 1.1;
+  font-size: clamp(.63rem, 1.5vw, .83rem);
+}
+@media (min-width: 1060px) and (min-height: 800px) {
+  :root { font-size: clamp(16px, 1.4vh + 3px, 25px); }
+  .shell {
+    max-width: min(90vw, calc(100dvh + 13rem), 96rem);
+    padding: clamp(20px, 2.5vh, 48px) clamp(18px, 2vw, 40px);
+  }
+  .game-layout {
+    grid-template-columns: minmax(0, min(66%, calc(100dvh - 16rem))) minmax(15rem, 1fr);
+    gap: clamp(15px, 1.7vw, 32px);
+  }
+  .board { gap: clamp(4px, .4vw, 11px); }
+  .panel { padding: clamp(14px, 1.4vh, 30px); }
+  .actions button, .toolbelt button { min-height: clamp(40px, 4vh, 60px); }
+  dialog { width: min(34rem, calc(100vw - 24px)); }
+  #result { max-width: 28rem; }
+}
+@media (max-width: 720px) {
+  .board { gap: 3px; }
+  .cell { border-radius: clamp(4px, 1.2vw, 9px); }
+  .mobile-goals .goal { font-size: .84rem; }
+  .toolbelt button { min-height: 38px; }
+}
