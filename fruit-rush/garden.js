@@ -357,8 +357,9 @@
   };
   window.gardenRank = grams => {
     const group = $('garden-sort').value;
-    const measure = nutrition.groups[group];
-    const ranked = nutrition.fruits.map((item, i) => ({ ...item, i })).filter(item => item.group === group)
+    const mineral = nutrition.minerals[group];
+    const measure = nutrition.groups[group] ?? { unit: 'mg' };
+    const ranked = nutrition.fruits.map((item, i) => ({ ...item, i, amount: mineral?.[i] ?? item.amount })).filter(item => mineral || item.group === group)
       .sort((a, b) => b.amount - a.amount);
     $('garden-ranked').replaceChildren(...ranked.map(item => {
       const row = node('li', item.name + ' · ' + number(Math.round(item.amount * grams) / 100) + ' ' + measure.unit + ' · ');
@@ -391,7 +392,7 @@
     for (const [name, group] of Object.entries(snapshot.extras ?? {})) {
       fields(name, group.settings);
       fields(name, group.patterns);
-      for (const k of ['stamps', 'medals', 'restored']) for (const item of group[k] ?? [])
+      for (const k of ['stamps', 'medals', 'restored', 'treasures', 'weekly']) for (const item of group[k] ?? [])
         data.set(k + ' · ' + (engine.routeModes[item]?.title ?? item), 'earned');
       for (const [id, record] of Object.entries(group.records ?? {}))
         data.set(name + ' · ' + id, (record.time / 1000).toFixed(3) + ' s · ' + record.score);
@@ -399,6 +400,7 @@
     return data;
   }
   window.gardenBackup = (current, incoming) => {
+    window.lostRecover?.(current, incoming);
     const before = features(current);
     const host = $('garden-merge');
     host.replaceChildren();

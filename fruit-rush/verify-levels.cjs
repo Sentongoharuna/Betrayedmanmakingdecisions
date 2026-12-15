@@ -412,7 +412,7 @@ assert.deepEqual(merged.supplies.journal.talentWins, [0, 1]);
 assert.deepEqual(merged.supplies.journal.coinClaims, ['campaign:1', 'campaign:2']);
 assert.equal(merged.supplies.giants, 1);
 assert.equal(merged.supplies.journal.coins, 25);
-console.log('Verified 470,000 solvable side missions, exact planting, division score cards, and reward-safe save comparison.');
+console.log('Verified 510,000 solvable side missions, exact planting, division score cards, and reward-safe save comparison.');
 
 const code = expedition.packChallenge(13, 'finale', 'sprint');
 assert.deepEqual(expedition.openChallenge(code), { id: 13, variant: 'finale', clock: 'sprint', rules: 18 });
@@ -464,7 +464,7 @@ assert.equal(Buffer.from(gif.subarray(0, 6)).toString(), 'GIF89a');
 assert.equal(gif.at(-1), 0x3b);
 console.log('Verified 33 recipes, non-mutating practice previews, QR layout and animated replay export.');
 
-assert.equal(Object.keys(engine.routeModes).length, 47);
+assert.equal(Object.keys(engine.routeModes).length, 51);
 assert.equal(engine.compostPower(0, 0), engine.PRISM);
 assert.equal(engine.compostPower(0, 1), engine.BURST);
 assert.equal(engine.compostPower(0, 2), engine.LINE);
@@ -497,3 +497,42 @@ for (const variant of ['scion', 'reservoir', 'mulch', 'monsoon', 'pulley', 'team
 assert.equal(expedition.replay({ id: 1, day: null, week: null, focusGoal: 0, actions: [] }), null);
 assert.ok(expedition.replay({ id: 23, day: null, week: null, practice: true, focusGoal: 0, actions: [] }));
 console.log('Verified Rain Gardens choices, co-op talents, forecast, recipe powers, drill rules and replay parity.');
+
+for (const kind of engine.lostKinds) {
+  const code = expedition.packChallenge(10000, kind, 'standard');
+  assert.equal(expedition.openChallenge(code).rules, 21);
+  assert.equal(expedition.openChallenge(code.replace('FR21.', 'FR19.')), null);
+  assert.equal(forge.qr(code).length, 25);
+  for (const id of [1, 20, 300, 7321, 10000]) {
+    const mission = engine.routeLevel(engine.generate(id), kind);
+    const fingerprint = engine.boardFingerprint(mission);
+    for (const animal of ['crane', 'gecko', 'bee']) for (const rank of [1,2,3]) {
+      const fruit = engine.color(mission.board[0]);
+      const helper = { animal, rank, style: rank % 2, fruit };
+      const state = engine.createState(mission);
+      const copy = engine.cloneState(state);
+      assert.ok(engine.bringCompanion(state, helper));
+      assert.deepEqual(copy.board, mission.board);
+      assert.equal(state.moves, mission.moves + (rank === 3 ? 2 : 0));
+      const pair = engine.legalMoves(state.board)[0];
+      assert.ok(engine.play(state, ...pair));
+      const run = { id, day: null, week: null, companion: helper, variant: kind, boardProof: fingerprint, actions: [['swap', ...pair]] };
+      const replay = expedition.replay(run);
+      assert.ok(replay.review.boosted);
+      assert.deepEqual(replay.state.board, state.board);
+      assert.equal(replay.state.score, state.score);
+      assert.equal(replay.state.moves, state.moves);
+      assert.equal(expedition.replay({ ...run, routeModifier: 'clean' }), null);
+      assert.equal(expedition.replay({ ...run, companion: { ...helper, rank: 4 } }), null);
+    }
+  }
+}
+const mineralGuide = require('./fruit-guide');
+assert.equal(mineralGuide.mineralTotal([10], 'potassium'),153);
+assert.equal(mineralGuide.mineralTotal(Array(10).fill(0).concat(10),'magnesium'),29);
+const stash = {lost:{treasures:[1,1,-1,10001,10000],weekly:['2931:flutter:2','2931:prize:1','no'], restored:['market']}};
+const parsedStash = expedition.extras(stash);
+assert.deepEqual(parsedStash.lost.treasures,[1,10000]);
+assert.deepEqual(parsedStash.lost.weekly,['2931:flutter:2','2931:prize:1']);
+assert.deepEqual(expedition.mergeSave({...mergeCurrent,extras:stash},{...mergeIncoming,extras:{lost:{treasures:[2,1]}}}).extras.lost.treasures,[1,10000,2]);
+console.log('Verified Lost Orchard routes, 180 companion replays, two minerals, restored village data and unique treasures.');

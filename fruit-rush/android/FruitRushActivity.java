@@ -302,6 +302,16 @@ public final class FruitRushActivity extends Activity {
         }
     }
 
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration config) {
+        super.onConfigurationChanged(config);
+        if (game != null) {
+            game.requestLayout();
+            game.invalidate();
+            if (pageReady) notifyGame("designsPosture", posture);
+        }
+    }
+
     private void handleLayout(Object info) {
         try {
             Class<?> layoutInfo = Class.forName("androidx.window.extensions.layout.WindowLayoutInfo");
@@ -591,6 +601,19 @@ public final class FruitRushActivity extends Activity {
                     if (ids.length > 0) manager.updateAppWidget(ids, OrchardWidget.views(FruitRushActivity.this));
                 });
             } catch (org.json.JSONException ignored) {}
+        }
+
+        @JavascriptInterface
+        public int thermalForecast() {
+            if (android.os.Build.VERSION.SDK_INT < 30) return -1;
+            PowerManager manager = getSystemService(PowerManager.class);
+            if (manager == null) return -1;
+            try {
+                float usage = manager.getThermalHeadroom(15);
+                return Float.isNaN(usage) ? -1 : Math.round(usage * 100);
+            } catch (RuntimeException error) {
+                return -1;
+            }
         }
 
         @JavascriptInterface

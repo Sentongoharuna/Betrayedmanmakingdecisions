@@ -44,6 +44,8 @@ const OrchardExpedition = (() => {
     }
     if (run.boardProof && engine.boardFingerprint(level) !== run.boardProof) return null;
     const state = engine.createState(level);
+    if (run.companion && (run.week !== null || run.routeModifier === 'clean' || run.seed || run.giant ||
+        !engine.bringCompanion(state, run.companion))) return null;
     if (run.advantage) {
       if (!['advantage', 'alternate'].includes(run.advantage) || !level.field) return null;
       engine.applyAdvantage(state, level.field[run.advantage]);
@@ -61,7 +63,7 @@ const OrchardExpedition = (() => {
     const { state } = round;
     const trail = [];
     const review = {
-      moves: 0, cascade: 0, fusions: 0, boosted: Boolean(run.advantage || run.seed || run.giant),
+      moves: 0, cascade: 0, fusions: 0, boosted: Boolean(run.advantage || run.seed || run.giant || run.companion),
       advantage: Boolean(run.advantage), talents: new Set(), impact: 0
     };
     if (collect) trail.push({ board: state.board.slice(), score: 0, moves: state.moves, label: 'Starting board', hits: [] });
@@ -216,10 +218,12 @@ const OrchardExpedition = (() => {
     crosswinds: 'fruit-rush-crosswinds-v1',
     harvest: 'fruit-rush-harvest-v1',
     garden: 'fruit-rush-garden-v1',
+    lost: 'fruit-rush-lost-v1',
     designs: 'fruit-rush-designs-v1'
   };
 
-  const displayFields = ['layout', 'captions', 'adaptive', 'flash', 'magnifier', 'ambience', 'serving',
+  const displayFields = ['animal','affinity','petStyle','dock','hintSlot','boosterOrder','slowFinish','finishMotion',
+    'syncPulses','juice','performance','parade','conflict','layout', 'captions', 'adaptive', 'flash', 'magnifier', 'ambience', 'serving',
     'interval', 'cue', 'contrast', 'stereo', 'trip', 'ornament0', 'ornament1', 'ornament2', 'ornament3', 'battery', 'narration', 'scan', 'fold', 'matchPulse', 'powerPulse', 'rewardPulse', 'scene'];
   const record = value => !!value && typeof value === 'object' && !Array.isArray(value);
   const labels = value => Array.isArray(value) ? value.filter(item =>
@@ -238,6 +242,12 @@ const OrchardExpedition = (() => {
           typeof value === 'string' && /^[a-z0-9-]{1,30}$/.test(value) ? [[field, value]] : [];
       }));
       for (const field of ['stamps', 'restored', 'medals']) if (Array.isArray(source[field])) item[field] = labels(source[field]);
+      if (name === 'lost') {
+        for (const field of ['treasures', 'weekly']) if (Array.isArray(source[field])) {
+          item[field] = [...new Set(source[field].filter(id => field === 'treasures' ? validInt(id, 1, engine.TOTAL) :
+            typeof id === 'string' && /^\d{1,6}:(?:[a-z]+:\d{1,6}|prize:[0-2])$/.test(id)))];
+        }
+      }
       if (record(source.patterns)) item.patterns = Object.fromEntries(['gate', 'vine', 'frost', 'lock'].flatMap(field =>
         ['plain', 'stripe', 'dot', 'grid'].includes(source.patterns[field]) ? [[field, source.patterns[field]]] : []));
       if (record(source.records)) item.records = Object.fromEntries(Object.entries(source.records).slice(-100).flatMap(([id, row]) => {
@@ -275,14 +285,14 @@ const OrchardExpedition = (() => {
   const newRoutes = ['pressure', 'graft', 'weighted', 'shelter', 'compost'];
 
   const gardenRoutes = ['reservoir', 'scion', 'pulley', 'monsoon', 'mulch'];
-  function packChallenge(id, variant, clock, rules = gardenRoutes.includes(variant) ? 19 : 18) {
+  function packChallenge(id, variant, clock, rules = engine.lostKinds.includes(variant) ? 21 : gardenRoutes.includes(variant) ? 19 : 18) {
     return validInt(id, 1, engine.TOTAL) && (variant === 'campaign' || Object.hasOwn(engine.routeModes, variant)) &&
-      [13, 18, 19].includes(rules) && (rules >= 18 || !newRoutes.includes(variant)) && (rules >= 19 || !gardenRoutes.includes(variant)) &&
+      [13, 18, 19, 21].includes(rules) && (rules >= 21 || !engine.lostKinds.includes(variant)) && (rules >= 18 || !newRoutes.includes(variant)) && (rules >= 19 || !gardenRoutes.includes(variant)) &&
       ['standard', 'relaxed', 'sprint'].includes(clock) ? 'FR' + rules + '.' + id + '.' + variant + '.' + clock : null;
   }
 
   function openChallenge(text) {
-    const [, rule, raw, variant, clock] = /^FR(13|18|19)\.([1-9]\d{0,4})\.([a-z]+)\.(standard|relaxed|sprint)$/.exec(String(text).trim()) ?? [];
+    const [, rule, raw, variant, clock] = /^FR(13|18|19|21)\.([1-9]\d{0,4})\.([a-z]+)\.(standard|relaxed|sprint)$/.exec(String(text).trim()) ?? [];
     return packChallenge(Number(raw), variant, clock, Number(rule)) ? { id: Number(raw), variant, clock, rules: Number(rule) } : null;
   }
 

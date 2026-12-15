@@ -104,6 +104,11 @@ const FruitArt = (() => {
     shape(ctx, fruitPaths[id], shade(ctx, colors[id]));
     peelDetail(ctx, id);
     if (id === 0) {
+      for (const [x, y] of [[28,38],[40,37],[55,38],[70,38],[31,53],[70,53],[35,62],[61,67],[49,60],[44,73],[57,72]]) {
+        oval(ctx,x,y,1.75,2.6,.24,'#ff928044');
+        oval(ctx,x,y-.55,1,1.7,.24,'#830e37a1');
+        oval(ctx,x-.12,y-.38,.78,1.17,.24,'#ffd778');
+      }
       for (const [x, y] of [[32,45],[45,45],[57,43],[68,46],[39,55],[52,53],[64,57],[44,66],[56,66],[49,77]]) {
         oval(ctx, x + .4, y + .8, 1.5, 2.4, .22, '#73163298');
         oval(ctx, x, y, 1.05, 1.9, .22, '#ffdb90');
@@ -254,6 +259,9 @@ const FruitArt = (() => {
       cut(ctx, id, 50, 52, 40, 33);
       return canvas.toDataURL('image/webp', .94);
     }
+    // A soft contact shadow anchors the fruit without blurring the leaf or skin.
+    ctx.shadowBlur = resolution * .025;
+    ctx.shadowOffsetY = resolution * .021;
     if (id < 6) normalFruit(ctx, id);
     else if (id === 6) watermelon(ctx);
     else if (id === 7) grapeCluster(ctx);
@@ -261,6 +269,49 @@ const FruitArt = (() => {
     else tropical(ctx, id);
     ctx.shadowBlur = 0;
     ctx.shadowOffsetY = 0;
+    // Highlights are drawn after the silhouette so they stay crisp at board size.
+    if (resolution >= 176) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'source-atop';
+      const edges = ctx.createLinearGradient(18,35,85,73);
+      edges.addColorStop(0,'#edffe05e');
+      edges.addColorStop(.26,'#fffbd500');
+      edges.addColorStop(.68,'#fffbd500');
+      edges.addColorStop(.94,'#48103938');
+      edges.addColorStop(1,'#ffe9aa4f');
+      ctx.fillStyle=edges;
+      ctx.fillRect(7,6,88,88);
+      if(id===1 || id===5) {
+        const blush=ctx.createRadialGradient(65,46,3,66,42,31);
+        blush.addColorStop(0,id===1?'#f7480573':'#ff446773');
+        blush.addColorStop(1,'#ff453700');
+        ctx.fillStyle=blush;ctx.fillRect(24,29,62,57);
+      }
+      if(id===2) {
+        line(ctx,'M28 56Q30 71 40 77','#c7ef84a6',1.9);
+        line(ctx,'M64 44Q72 51 71 68','#65903c72',1.45);
+        shape(ctx,'M44 80L49 79L50 75L53 79L59 78L55 83L57 86L50 83L44 86Z','#583d2584');
+      }
+      if(id===3 || id===4 || id===9) {
+        const bloom=ctx.createRadialGradient(34,48,4,36,50,29);
+        bloom.addColorStop(0,'#cde4ff55');bloom.addColorStop(1,'#cedcff00');
+        ctx.fillStyle=bloom;ctx.fillRect(15,29,60,59);
+      }
+      if(id===6) for(let i=0;i<9;i++) line(ctx,'M'+(34+4*i)+' 70l'+((4-i)*.7)+' -5','#ffb1a754',.72);
+      if(id===7) for(const [x,y] of [[37,32],[62,32],[29,49],[70,49],[38,65],[62,65],[50,78],[49,49]]) {
+        line(ctx,'M'+(x-8)+' '+(y-1)+'q1 -6 7 -7','#fcffb797',.91);
+        oval(ctx,x-5,y-5,1.08,.72,-.44,'#fffef7');
+      }
+      if(id===8) {
+        for(let y=51;y<85;y+=10)for(let x=31+((y-51)%20)/2;x<=70;x+=11)
+          line(ctx,'M'+x+' '+y+'l3 -2 3 2','#ffefae9e',1.13);
+      }
+      if(id===10)for(let i=0;i<5;i++) {
+        oval(ctx,43+i*8,65+(i%2)*3,3.6,6.6,-.2,'#ffda45c9');
+        oval(ctx,42+i*8,63+(i%2)*3,1,2.5,-.2,'#fffaacba');
+      }
+      ctx.restore();
+    }
     // Cool bounce light at the base and a soft window reflection on the skin.
     if (id < 6 || id > 8) {
       ctx.save();
@@ -330,6 +381,10 @@ const FruitArt = (() => {
     else if (id === 7) {
       for (const [x, y] of [[27,52],[39,67],[50,80],[63,64],[73,47]]) oval(ctx, x, y, .66, .86, 0, '#f2ffba9e');
     } else line(ctx, 'M28 54Q34 42 49 41', '#fff1a29d', .9);
+    for (const [x, y, size] of dewPoints[id].slice(0, 2)) {
+      oval(ctx, x-size*.48, y-size*.36, size*.35, size*.16, -.62, '#ffffffed');
+      oval(ctx, x+size*1.4, y-size*.9, size*.25, size*.25, 0, '#fcffffbf');
+    }
     return sprite ? canvas : canvas.toDataURL('image/webp', .92);
   }
 

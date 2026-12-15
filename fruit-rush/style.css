@@ -1680,3 +1680,84 @@ body.valley-lowflash .cell:is(.blast, .hit) .fruit { filter: none !important; }
 .garden-droplet { position: absolute; width: 2.4%; aspect-ratio:1; background: radial-gradient(circle at 30% 26%,white, var(--drop) 44%,#27354a); border-radius:50%; }
 .garden-droplet.rind { background:linear-gradient(#fa4160 60%,#fff5ab 60% 72%,#75c74d 72%); border-radius:10% 10% 80% 80%; width:3%; }
 .garden-droplet.leaf { background:linear-gradient(45deg,#237d43,#c6f26b); border-radius:100% 0; width:2.7%; }
+
+/* The Lost Orchard */
+#lost { width:min(96vw,39rem); max-width:96vw; padding:clamp(.8rem,3vw,1.4rem);
+  background:linear-gradient(155deg,#184642,#102e30 46%,#122b2a); color:#fffae5; }
+#lost .dialog-head { margin-bottom:.6rem; }
+#lost .dialog-head h2 { font-size:clamp(1.32rem,5vw,1.88rem); letter-spacing:-.03em; }
+#lost-open { width:100%; display:flex; align-items:center; gap:.75rem; text-align:left; border:1px solid #d4bb76;
+ color:#ffedac; margin:.2rem 0 .85rem; padding:.7rem 1rem; border-radius:1rem; font-size:1rem;
+ background:radial-gradient(ellipse at 100% 120%,#4d9043,transparent 58%),linear-gradient(135deg,#285950,#113c3c); }
+#lost-open span:first-child { display:grid; place-items:center; background:#ffdb7c; color:#805623;
+  border-radius:45% 55% 46% 54%; width:2.12rem; height:2.12rem; font-size:1.3rem; flex-shrink:0; }
+#lost-open span:last-child { margin-left:auto; font-size:1.6rem; }
+#lost-open small,#lost small,#lost-history small { display:block; color:#d3e4d1; font-size:.78rem; font-weight:500; line-height:1.32; margin-top:.15rem; }
+#lost .lost-scene { position:relative; border-radius:1rem; overflow:hidden; box-shadow:0 0 0 1px #a0c69961; }
+#lost-scene { width:100%; display:block; min-height:9.4rem; }
+#lost-caption { position:absolute; left:0; top:0; font-weight:700; font-size:.74rem; letter-spacing:.02em;
+  background:#10272bdb; color:#ffe3a4; padding:.3rem .65rem; border-radius:0 0 .9rem 0; }
+#lost-path button { position:absolute; transform:translate(-50%,-50%); color:#ffedbe; background:linear-gradient(#285a52,#0c2c30);
+  display:grid; place-items:center; border:2px solid #ebd984; padding:0; border-radius:50%; width:clamp(2.5rem,8vw,3.3rem);
+  aspect-ratio:1; font-size:1.2rem; box-shadow:0 4px 0 #472e30a6; }
+#lost-path button span { position:absolute; font-size:clamp(.63rem,2.5vw,.76rem); top:100%; color:#fffde5;
+  font-weight:750; white-space:nowrap; border-radius:1rem; background:#112d30e8; padding:.15rem .37rem; }
+#lost-path button[aria-pressed="true"] { background:linear-gradient(#fff4ba,#ffb62b); color:#593908; box-shadow:0 0 0 4px #ffea8791,0 5px 6px #192e3290; }
+#lost-tabs,.lost-level,.lost-row,#lost-chests,#lost-animals,#lost-build { display:grid; gap:.4rem; margin:.75rem 0; }
+#lost-tabs { grid-template-columns:repeat(4,minmax(0,1fr)); }
+#lost-tabs button { font-size:clamp(.72rem,2vw,.9rem); padding:.3rem .1rem; border-radius:.8rem; min-width:0; }
+#lost-tabs [aria-pressed="true"],#lost-play:not(:disabled),#lost-return { background:#daf495; color:#143527; }
+#lost .lost-level { grid-template-columns:auto minmax(0,1fr) auto auto; align-items:center; }
+#lost label { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.3rem; margin:.52rem 0; }
+#lost .lost-level label { margin:0; justify-content:center; }
+#lost-id { width:5.5rem; min-width:0; text-align:center; }
+#lost .lost-level button { padding-inline:.72rem; }
+#lost .lost-level button:not(#lost-current) { font-size:1.38rem; }
+#lost h3 { color:#ffdb86; margin:.6rem 0; font-size:1.24rem; }
+#lost p,#lost-seals { line-height:1.45; font-size:.93rem; margin:.45rem 0; }
+#lost-seals { color:#ffe7a8; background:#213c2f; border-left:3px solid #fabe55; padding:.5rem; }
+#lost-helper,#lost-progress { color:#c5e4ca; }
+#lost-animals,.lost-row { grid-template-columns:1fr 1fr; }
+#lost-animals button { text-align:left; }
+#lost-animals [aria-pressed="true"] { outline:2px solid #efca64; outline-offset:-2px; }
+#lost-chests { grid-template-columns:repeat(3,minmax(0,1fr)); }
+#lost-chests button { background:linear-gradient(150deg,#704422,#976735); color:#fff3cd; min-width:0; padding:.55rem .3rem; font-size:.83rem; }
+#lost-chests button:nth-child(2) { background:linear-gradient(150deg,#365161,#516c83); }
+#lost-chests button:nth-child(3) { background:linear-gradient(150deg,#75511a,#97641b); }
+#lost-chests progress { display:block; margin:.5rem auto; width:95%; }
+#lost-ranks { padding-left:1.4rem; } #lost-ranks li { padding:.45rem 0; border-bottom:1px solid #ffffff26; }
+#lost-status:empty { display:none; }
+#lost-home { width:100%; margin-top:.5rem; }
+#lost-board:not([hidden]) { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:.2rem .55rem;
+  background:#14322f; padding:.35rem; font-size:.79rem; border-radius:.6rem; margin-bottom:.34rem; }
+#lost-board b { flex-basis:100%; text-align:center; color:#ffdc86; }
+#lost-board .fruit { display:inline-block; width:1.52rem;height:1.52rem; vertical-align:middle; }
+#lost-title-text { max-width:11rem; }
+#lost-history > div { padding:.5rem; border-bottom:1px solid #9fcebd55; }
+#lost-history button { font-size:.83rem; margin:.25rem .12rem; }
+.sidebar .toolbelt { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.3rem; }
+.cell:is([data-route-tile="butterfly"],[data-route-tile="gold-key"],[data-route-tile="gold-lock"],[data-route-tile="firefly"]) {
+  outline:2px solid #ffe68c; outline-offset:-2px; }
+.cell:is([data-route-tile="butterfly"],[data-route-tile="gold-key"],[data-route-tile="gold-lock"],[data-route-tile="firefly"]) .route-marker {
+  display:grid; background:#123840; border:1px solid #ffdc71; color:#ffdc71; font-size:clamp(.77rem,2vw,1.24rem); border-radius:.4rem; }
+.lost-liquid { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:3; }
+#lost-parade:not([hidden]) { display:flex; justify-content:center; height:4.7rem; gap:.4rem; align-items:end; }
+.lost-fruit-friend { position:relative; display:block; width:3.7rem; height:3.7rem; animation: lost-hop var(--hop) ease-in-out var(--wait) both; }
+.lost-fruit-friend .fruit { display:block; width:100%; height:100%; }
+.lost-fruit-friend i,.lost-fruit-friend b,.lost-fruit-friend strong { position:absolute; display:block; }
+.lost-fruit-friend i { width:4px; height:6px; top:47%; left:34%; background:#201831; border-radius:50%; box-shadow:14px 0 #201831; }
+.lost-fruit-friend b { top:56%; left:41%; width:10px; height:6px; border-bottom:3px solid #231d2b; border-radius:0 0 80% 80%; }
+.lost-fruit-friend strong { top:-.7rem; left:35%; color:#ffcb57; }
+@keyframes lost-hop {
+  0% {opacity:0;transform:translateY(8px) scale(.4);}
+  24% {opacity:1;transform:translateY(-10px) rotate(-12deg);}
+  45% {transform:scale(1.14,.82);}
+  65% {transform:translateY(-9px) rotate(9deg);}
+  85% {opacity:1;transform:scale(1);}
+  100% {opacity:0;transform:translateY(-17px) scale(.72);}
+}
+@keyframes lost-flight { from {transform:translateY(5%) rotate(-9deg);} to {transform:translateY(-12%) rotate(12deg);} }
+@media (prefers-reduced-motion:no-preference) {
+  body:not(.effects-off):not([data-graphics="economy"]) .cell[data-route-tile="butterfly"] .route-marker {
+    animation:lost-flight .8s infinite alternate ease-in-out; }
+}

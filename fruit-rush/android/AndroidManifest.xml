@@ -11,7 +11,9 @@
         android:usesCleartextTraffic="false"
         android:theme="@android:style/Theme.Material.NoActionBar">
         <uses-library android:name="androidx.window.extensions" android:required="false" />
-        <activity android:name=".FruitRushActivity" android:exported="true" android:launchMode="singleTop">
+        <activity android:name=".FruitRushActivity" android:exported="true" android:launchMode="singleTop"
+            android:resizeableActivity="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|density">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

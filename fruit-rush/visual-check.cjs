@@ -202,7 +202,10 @@ async function run() {
         await page.evaluate(async () => { await trySwap(...engine.legalMoves(state.board)[0]); });
         const position = await page.evaluate(() => [state.board, state.route.east, state.score]);
         assert.equal(position[1], 2);
+        await page.evaluate(() => activate(0));
         await page.setViewportSize({ width: 360, height: 740 });
+        assert.equal(await page.evaluate(() => selected), 0);
+        await page.evaluate(() => activate(0));
         await page.reload();
         await page.locator('#home[open]').waitFor();
         await page.locator('#home-play').click();
@@ -233,7 +236,53 @@ async function run() {
           window.fruitBackupReceived(JSON.stringify(incoming));
         });
         assert.match(await page.locator('#garden-merge').textContent(), /Monsoon Passage/);
+        assert.equal(await page.locator('#lost-history button').count(), 3);
+        await page.locator('#lost-history button').last().click();
+        assert.match(await page.locator('#lost-conflict-note').textContent(), /Recovered merge/);
         console.log('Verified book layout, economy rendering, fold resize, saved irrigation choice, expedition and merge preview.');
+      }
+      if (name === 'tablet') {
+        await page.locator('#result-home').click();
+        await page.locator('#lost-open').click();
+        await page.locator('#lost[open]').waitFor();
+        await page.screenshot({ path: path.join(target, 'lost-orchard.png') });
+        await page.locator('#lost-path button').nth(3).click();
+        assert.ok(await page.locator('#lost-play').isDisabled());
+        for (const stop of [0,1,3]) {
+          await page.locator('#lost-path button').nth(stop).click();
+          await page.locator('#lost-play').click();
+          await page.evaluate(async () => {
+            for (const pair of level.solution) {
+              if (finished) break;
+              await trySwap(...pair);
+            }
+          });
+          await page.locator('#result[open]').waitFor();
+          assert.match(await page.locator('#result-title').textContent(), /cleared/i);
+          await page.locator('#lost-return').click();
+        }
+        await page.locator('[data-page="village"]').click();
+        await page.locator('#lost-build button').first().click();
+        assert.match(await page.locator('#lost-build').textContent(), /wheel turns/);
+        await page.screenshot({ path: path.join(target, 'lost-village.png') });
+        await page.locator('[data-page="team"]').click();
+        const coins = await page.evaluate(() => journal.coins);
+        await page.locator('#lost-chests button').first().click();
+        assert.equal(await page.evaluate(() => journal.coins),coins+15);
+        assert.ok(await page.locator('#lost-chests button').first().isDisabled());
+        await page.reload();
+        await page.locator('#lost-open').click();
+        await page.locator('[data-page="team"]').click();
+        assert.ok(await page.locator('#lost-chests button').first().isDisabled());
+        await page.locator('[data-page="pets"]').click();
+        await page.locator('#lost-animals button').nth(2).click();
+        await page.locator('[data-page="map"]').click();
+        await page.locator('#lost-path button').nth(2).click();
+        await page.locator('#lost-practice').click();
+        assert.equal(await page.evaluate(() => activeRun.companion.animal),'gecko');
+        assert.match(await page.locator('#lost-board').textContent(), /mg per tile/);
+        await page.screenshot({ path: path.join(target, 'mineral-market.png') });
+        console.log('Verified trail seals, treasure, village restoration, weekly chest, saved claim and companion launch.');
       }
       const bench = await browser.newPage({ viewport: { width, height }, reducedMotion: 'no-preference' });
       try {

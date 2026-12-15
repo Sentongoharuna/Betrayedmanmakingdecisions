@@ -294,6 +294,31 @@
     video.hidden = $('review-highlight').hidden || !videoType || !HTMLCanvasElement.prototype.captureStream;
   };
 
+  // Synthesise straight into the export track. No microphone or system capture.
+  function soundtrack(audio, stream, edit) {
+    const output=audio.createMediaStreamDestination();
+    stream.addTrack(output.stream.getAudioTracks()[0]);
+    const seconds=edit.frames.reduce((sum,step)=>sum+(step.hits.length ? .33 : .46)/edit.speed,0);
+    const lake=edit.music==='lake';
+    const notes=lake?[293.66,440,493.88,587.33,659.26,587.33,440,369.99]:
+      [392,493.88,587.33,783.99,659.26,523.25,587.33,493.88];
+    const spacing=lake ? .32 : .215;
+    const origin=audio.currentTime+.025;
+    function pluck(freq,at,duration,gain){
+      const osc=audio.createOscillator(),env=audio.createGain();
+      osc.type=lake?'sine':'triangle';
+      osc.frequency.value=freq;
+      env.gain.setValueAtTime(.001,at);
+      env.gain.exponentialRampToValueAtTime(gain,at+.018);
+      env.gain.exponentialRampToValueAtTime(.001,at+duration);
+      osc.connect(env).connect(output);
+      osc.start(at);osc.stop(at+duration+.01);
+    }
+    for(let i=0;i*spacing<seconds;i++){
+      pluck(notes[i%8],origin+i*spacing,spacing*1.65,.16);
+      if(!(i%4))pluck(notes[i%8]/2,origin+i*spacing,spacing*3,.09);
+    }
+  }
   video.addEventListener('click', async () => {
     if (recording || !videoType) return;
     const edit = clipData(activeRun);
@@ -305,10 +330,16 @@
     recording = true;
     video.disabled = true;
     $('review-highlight-status').textContent = 'Preparing captioned replay…';
-    let stream;
+    let stream, audio;
     try {
-      stream = canvas.captureStream(12);
-      const recorder = new MediaRecorder(stream, { mimeType: videoType, videoBitsPerSecond: 500000 });
+      stream = canvas.captureStream(24);
+      if(edit.music!=='off'){
+        audio=new AudioContext();
+        await audio.resume();
+        soundtrack(audio,stream,edit);
+      }
+      const mimeType=audio?(MediaRecorder.isTypeSupported('video/webm;codecs=vp8,opus')?'video/webm;codecs=vp8,opus':'video/webm'):videoType;
+      const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 500000 });
       const chunks = [];
       const finished = new Promise((resolve, reject) => {
         recorder.addEventListener('dataavailable', event => { if (event.data.size) chunks.push(event.data); });
@@ -317,8 +348,12 @@
       });
       recorder.start();
       for (const step of edit.frames) {
-        paintReplay(context, step, true);
-        await new Promise(resolve => setTimeout(resolve, (step.hits.length ? 330 : 460) / edit.speed));
+        const duration=(step.hits.length ? 330 : 460) / edit.speed;
+        const count=step.overlay==='off'?1:Math.max(2,Math.round(duration/45));
+        for(let i=0;i<count;i++){
+          paintReplay(context,step,true,i/count);
+          await new Promise(resolve=>setTimeout(resolve,duration/count));
+        }
       }
       recorder.stop();
       const clip = await finished;
@@ -340,6 +375,7 @@
     } catch {
       $('review-highlight-status').textContent = 'Video export is unavailable on this device. The GIF option is available.';
     } finally {
+      if(audio) void audio.close();
       for (const track of stream?.getTracks() ?? []) track.stop();
       recording = false;
       video.disabled = false;

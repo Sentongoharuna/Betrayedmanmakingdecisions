@@ -58,7 +58,7 @@ const FruitJournal = (() => {
       firstWins: savedIds(raw.firstWins, 1, 10000),
       attempts: savedIds(raw.attempts, 1, 10000),
       coinClaims: Array.isArray(raw.coinClaims) ? [...new Set(raw.coinClaims.filter(key =>
-        typeof key === 'string' && /^(campaign|waterway|drops|gates|vines|fork|delivery|finale|islands|chutes|lanes|weeds|shields|shortcut|detour|bridge|sluice|switchlane|nursery|lock|dispenser|crossgate|medley|pollinate|valves|packing|tide|lantern|storm|relay|carry|ripe|lift|draftsun|draftcanopy|draftrain|trek|teamharvest|pressure|graft|weighted|shelter|compost|reservoir|scion|pulley|monsoon|mulch|daily|weekly):[0-9]{1,7}$/.test(key)))] : [],
+        typeof key === 'string' && /^(campaign|waterway|drops|gates|vines|fork|delivery|finale|islands|chutes|lanes|weeds|shields|shortcut|detour|bridge|sluice|switchlane|nursery|lock|dispenser|crossgate|medley|pollinate|valves|packing|tide|lantern|storm|relay|carry|ripe|lift|draftsun|draftcanopy|draftrain|trek|teamharvest|pressure|graft|weighted|shelter|compost|reservoir|scion|pulley|monsoon|mulch|flutter|glow|minerals|goldgate|daily|weekly):[0-9]{1,7}$/.test(key)))] : [],
       trials: savedIds(raw.trials, 1, 10000),
       masteryTrials: savedIds(raw.masteryTrials, 1, 10000),
       talentWins: savedIds(raw.talentWins, 0, talentLimit),

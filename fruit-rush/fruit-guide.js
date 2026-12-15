@@ -26,6 +26,17 @@ const FruitGuide = (() => {
     return { ...fruit, grade, points: { A: 3, B: 2, C: 1 }[grade] };
   });
 
+  // USDA FoodData Central SR Legacy. Values are in mg per 100 g of edible raw fruit.
+  // Order matches the individual source records linked in Compare fruit.
+  const minerals = {
+    potassium: [153,168,417,157,77,190,112,191,109,348,448],
+    magnesium: [13,10,22,7,6,9,10,7,12,29,29]
+  };
+  function mineralTotal(counts, mineral) {
+    // Each tile in the mineral challenge represents a 10 g portion.
+    return Math.round(minerals[mineral].reduce((sum, mg, i) => sum + (counts[i] || 0) * mg, 0) / 10);
+  }
+
   const talents = [
     ['✿', ['Petal Cross', 'Clear the full row and column', (x, y) => x === 0 || y === 0],
       ['Petal Ring', 'Clear a ring two tiles from the fruit', (x, y) => Math.max(x, y) === 2]],
@@ -58,7 +69,7 @@ const FruitGuide = (() => {
       fruit.group === group ? sum + (counts[index] || 0) * fruit.points : sum, 0);
   }
 
-  return { groups, fruits, talents, points };
+  return { groups, fruits, talents, points, minerals, mineralTotal };
 })();
 
 if (typeof module !== 'undefined') module.exports = FruitGuide;

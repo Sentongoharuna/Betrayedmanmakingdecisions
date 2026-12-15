@@ -294,11 +294,18 @@ function clipData(run) {
     const end = trim === 'first' && waves.length > 1 ? waves[1].board : entry.board;
     frames.push({ board: end, hits: [], title: title + (end === entry.board ? ' · ' + number(entry.score) : '') });
   }
-  return { frames, speed, frame };
+  const custom=$('lost-title-text').value.trim();
+  const overlay=$('lost-overlay').value;
+  frames.forEach((item, i) => {
+    if(custom) item.title=custom+' · '+item.title;
+    item.overlay=overlay;
+    item.phase=i;
+  });
+  return { frames, speed, frame, custom, music:$('lost-track').value };
 }
 
 const clipSprites = new Map();
-function paintReplay(context, step, caption) {
+function paintReplay(context, step, caption, fraction=0) {
   const { width, height } = context.canvas;
   const size = Math.floor(Math.min(width, height - (caption ? height * .09 : 0)) / 8);
   const boardWidth = size * 8;
@@ -320,6 +327,21 @@ function paintReplay(context, step, caption) {
       context.lineWidth = Math.max(1, size / 18);
       context.strokeRect(x + 1, y + 1, size - 2, size - 2);
     }
+  }
+  if (step.overlay && step.overlay !== 'off') {
+    const t = step.phase + fraction;
+    const star = step.overlay==='stars';
+    context.save();
+    context.fillStyle=star?'#ffda63':'#a3eb75';
+    context.textAlign='center';
+    context.font='bold '+Math.round(size*.48)+'px sans-serif';
+    for(let i=0;i<8;i++) {
+      const x=width*(i%2 ? .955 : .045)+Math.sin(t+i)*size*.22;
+      const y=((i*1.51+t*.56)%4)*height/4;
+      if(star)context.fillText('★',x,y);
+      else{context.beginPath();context.ellipse(x,y,size*.09,size*.22,Math.sin(i+t),0,Math.PI*2);context.fill();}
+    }
+    context.restore();
   }
   if (caption) {
     context.fillStyle = '#e7f3cd';
@@ -347,7 +369,7 @@ function highlightData(run) {
   const colors = new Map();
   const frames = [];
   for (const step of clip.frames) {
-    paintReplay(context, step, $('harvest-highlight-caption').checked);
+    paintReplay(context, step, clip.custom || $('harvest-highlight-caption').checked);
     const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
     const frame = new Uint8Array(canvas.width * canvas.height);
     for (let i = 0; i < frame.length; i++) {

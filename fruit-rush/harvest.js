@@ -9,7 +9,7 @@
   const recipes = extras.recipes ?? {};
   const comebacks = new Map(extras.comebacks ?? []);
   const beta = new Map(extras.beta ?? []);
-  const newerRoutes = new Set(Object.keys(engine.routeModes).slice(-33));
+  const newerRoutes = new Set(Object.keys(engine.routeModes).slice(-37));
   let lastFailure;
   let outfit = extras.outfit ?? 'classic';
   let heat = window.OrchardDevice?.thermalStatus?.() ?? 0;
@@ -50,6 +50,11 @@
       lantern: route.objective ? 'Lantern ' + (route.stage + 1) + ' of ' + route.total + ' · clue at ' + expedition.coordinate(route.objective.cell) : 'Hidden trail lit',
       storm: 'Next gust ' + ((Math.floor((route.turns + 1) / 2) % 2 ? -1 : 1) * (route.transport?.[0] % 16 ? -1 : 1) < 0 ? 'left' : 'right'),
       relay: window.journeyPlayer?.(route.turns % 2) + '’s turn · bonus for ' + nutrition.fruits[route.players?.[route.turns % 2]]?.name,
+      flutter: route.track.length + ' butterflies left · ↑ one row per swap · ' + route.escaped + ' circled back',
+      glow: route.opened + '/' + route.total + ' fireflies released · clear beside the lanterns',
+      minerals: route.total + ' mg ' + route.mineral + ' · 10 g per fruit',
+      goldgate: route.stage < 2 ? 'Key ' + (route.stage + 1) + ' of 2 · ' + (route.pending.length ? expedition.coordinate(route.pending[0]) : '') :
+        route.stage === 2 ? 'Both keys found · clear the lock' : 'Pass unlocked',
       reservoir: 'West ' + route.west + '/' + route.targets?.[0] + ' · East ' + route.east + '/' + route.targets?.[1] +
         ' · ' + (route.total - route.west - route.east) + ' drops left',
       scion: route.opened + '/' + route.total + ' grafts · reach the score goal',
@@ -283,7 +288,7 @@
   $('harvest-outfit').addEventListener('change', event => { outfit = event.target.value; save(); });
   $('harvest-beta-reset').addEventListener('click', () => { beta.clear(); save(); showOptions(); });
   $('harvest-beta-export').addEventListener('click', () => {
-    const payload = JSON.stringify({ build: '1.19', boards: Object.fromEntries(beta) }, null, 2);
+    const payload = JSON.stringify({ build: '1.21', boards: Object.fromEntries(beta) }, null, 2);
     const url = URL.createObjectURL(new Blob([payload], { type: 'application/json' }));
     const link = document.createElement('a');
     link.href = url;
