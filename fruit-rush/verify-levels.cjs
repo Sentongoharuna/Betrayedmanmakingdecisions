@@ -151,8 +151,8 @@ assert.ok(engine.goalValue(grapeState, grapeGoal) >= grapeGoal.amount);
 console.log('Verified powered grapes and the Level 18 collection goal.');
 
 const guide = require('./fruit-guide.js');
-assert.equal(guide.fruits.length, 9);
-assert.deepEqual(guide.fruits.map(item => item.grade), ['A', 'A', 'A', 'B', 'B', 'C', 'A', 'C', 'A']);
+assert.equal(guide.fruits.length, 11);
+assert.deepEqual(guide.fruits.map(item => item.grade), ['A', 'A', 'A', 'B', 'B', 'C', 'A', 'C', 'A', 'A', 'B']);
 assert.equal(guide.points([0, 0, 0, 1, 0, 0, 1, 1], 'water'), 6);
 for (const [id, group] of [[24, 'vitamin'], [30, 'fiber'], [36, 'water']]) {
   const level = engine.generate(id);
@@ -267,9 +267,9 @@ for (const [color, expected] of [[engine.PINEAPPLE, 24], [engine.MELON, 24], [2,
 assert.equal(engine.seedGiant(engine.createState(giantLevel), engine.GRAPE), false);
 console.log('Verified rank thresholds, one-time rewards across reloads, and all three Giant Fruit blasts.');
 
-const demoLevels = [1, 1, 1, 1, 1, 13, 16, 18, 22];
+const demoLevels = [1, 1, 1, 1, 1, 13, 16, 18, 22, 22, 22];
 for (const [fruit, id] of demoLevels.entries()) {
-  const level = engine.generate(id);
+  const level = fruit < 9 ? engine.generate(id) : require('./expedition.js').drillLevel(fruit, 'open');
   const patterns = [];
   for (const [mode, talent] of engine.TALENTS.entries()) {
     const state = engine.createState(level);
@@ -299,7 +299,7 @@ assert.equal(journalEngine.awardTrial(trialSave, 5000), true);
 trialSave.journal = journalEngine.read(JSON.parse(JSON.stringify(trialSave.journal)));
 assert.equal(journalEngine.awardTrial(trialSave, 5000), false);
 assert.equal(trialSave.giants, 1);
-console.log('Verified all 18 talent patterns, saved trial rewards, and unchanged Daily Orchard rules.');
+console.log('Verified all 22 talent patterns, saved trial rewards, and unchanged Daily Orchard rules.');
 
 const masterySave = { journal: journalEngine.read({ trials: [4], talentDrills: [0, 1, 2] }), giants: 0, replant: 0 };
 assert.equal(journalEngine.hasGoalPlacement(masterySave.journal, 0), true);
@@ -369,7 +369,7 @@ assert.equal(expedition.proof({ ...posted, name: 'Other' }), expedition.proof(po
 assert.equal(expedition.verifyCard(posted, week + 1), null);
 assert.equal(expedition.scoreCard({ ...sharedRun, actions: [['water'], ...sharedRun.actions] }, 'Harvester', 'grove'), null);
 assert.equal(expedition.orderMet(expedition.order(20802, 'clean'), commonBoard, { boosted: true }), false);
-console.log('Verified checkpoint replay, backup data, 36 terrain drills, nine fruit badges, and shared weekly score validation.');
+console.log('Verified checkpoint replay, backup data, 44 terrain drills, eleven fruit badges, and shared weekly score validation.');
 
 for (let id = 1; id <= engine.TOTAL; id++) {
   const base = engine.generate(id);
@@ -412,7 +412,7 @@ assert.deepEqual(merged.supplies.journal.talentWins, [0, 1]);
 assert.deepEqual(merged.supplies.journal.coinClaims, ['campaign:1', 'campaign:2']);
 assert.equal(merged.supplies.giants, 1);
 assert.equal(merged.supplies.journal.coins, 25);
-console.log('Verified 300,000 solvable side missions, exact planting, division score cards, and reward-safe save comparison.');
+console.log('Verified 370,000 solvable side missions, exact planting, division score cards, and reward-safe save comparison.');
 
 const code = expedition.packChallenge(13, 'finale', 'sprint');
 assert.deepEqual(expedition.openChallenge(code), { id: 13, variant: 'finale', clock: 'sprint' });
@@ -435,7 +435,7 @@ assert.deepEqual(expedition.duelResult([
 console.log('Verified challenge codes, independent finale refills, and an alternating best-of-three series.');
 
 const forge = require('./forge-core');
-for (let fruit = 0; fruit < 9; fruit++) {
+for (let fruit = 0; fruit < 11; fruit++) {
   for (const [id, recipe] of Object.entries(forge.recipes)) {
     const trial = engine.createState(forge.recipeBoard(fruit, id));
     assert.ok(engine.play(trial, recipe.from, recipe.to));
@@ -451,4 +451,4 @@ assert.equal(forge.qr('x'.repeat(33)), null);
 const gif = forge.gif([new Uint8Array(16), new Uint8Array(16).fill(1)], 4, 4, [[0, 0, 0], [255, 0, 0]]);
 assert.equal(Buffer.from(gif.subarray(0, 6)).toString(), 'GIF89a');
 assert.equal(gif.at(-1), 0x3b);
-console.log('Verified 27 recipes, non-mutating practice previews, QR layout and animated replay export.');
+console.log('Verified 33 recipes, non-mutating practice previews, QR layout and animated replay export.');

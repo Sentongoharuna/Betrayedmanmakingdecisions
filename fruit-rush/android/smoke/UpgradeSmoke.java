@@ -16,10 +16,12 @@ import org.json.JSONObject;
 
 public final class UpgradeSmoke extends Instrumentation {
     private WebView game;
+    private boolean recovery;
 
     @Override
     public void onCreate(Bundle arguments) {
         super.onCreate(arguments);
+        recovery = arguments != null && "resume".equals(arguments.getString("phase"));
         start();
     }
 
@@ -27,8 +29,15 @@ public final class UpgradeSmoke extends Instrumentation {
     public void onStart() {
         Bundle result = new Bundle();
         try {
-            testUpgrade();
-            result.putString("stream", "Fruit Rush smoke passed: v1.14 save restore, profile isolation and timed clear.\n");
+            launchGame();
+            if (recovery) {
+                testRecovery();
+                result.putString("stream", "Fruit Rush interruption passed: board, deadline, moves and one-time rewards.\n");
+            } else {
+                testUpgrade();
+                prepareInterruption();
+                result.putString("stream", "Fruit Rush smoke passed: v1.14 save restore, profile isolation, timed clear and recovery checkpoint.\n");
+            }
             finish(Activity.RESULT_OK, result);
         } catch (Exception | AssertionError error) {
             result.putString("stream", "Fruit Rush smoke failed: " + error + "\n");
@@ -36,7 +45,7 @@ public final class UpgradeSmoke extends Instrumentation {
         }
     }
 
-    private void testUpgrade() throws Exception {
+    private void launchGame() throws Exception {
         Intent launch = new Intent().setClassName("com.haruna.fruitrush", "com.haruna.fruitrush.FruitRushActivity")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         Activity activity = startActivitySync(launch);
@@ -44,6 +53,10 @@ public final class UpgradeSmoke extends Instrumentation {
         if (game == null) throw new AssertionError("Game WebView missing");
 
         await("initial Home", "document.getElementById('home')?.open");
+        await("game-ready mark", "performance.getEntriesByName('fruit-game-ready').length > 0");
+    }
+
+    private void testUpgrade() throws Exception {
         click("home-backup");
         String fixture = "{\"format\":\"Fruit Rush\",\"version\":1,\"savedAt\":\"2026-12-14T12:00:00.000Z\"," +
                 "\"progress\":{\"1\":3},\"supplies\":{\"water\":2,\"settings\":{\"timed\":true,\"effects\":false}," +
@@ -71,6 +84,41 @@ public final class UpgradeSmoke extends Instrumentation {
             await("animated move settled", "!busy");
         }
         await("timed Review", "document.getElementById('result').open && progress[2] > 0 && !document.getElementById('review-time').hidden");
+    }
+
+    private void prepareInterruption() throws Exception {
+        click("result-play");
+        await("next briefing", "document.getElementById('briefing').open");
+        click("brief-play");
+        await("next timed level", "level.number === 3 && activeRun.deadline > Date.now()");
+        JSONArray pair = new JSONArray(evaluate("engine.generate(3).solution[0]"));
+        swap(pair);
+        await("recovery checkpoint", "!busy && activeRun.actions.length === 1 && !finished");
+        evaluate("localStorage.setItem('fruit-rush-smoke-snapshot', JSON.stringify({board: state.board, " +
+                "moves: state.moves, deadline: activeRun.deadline, coins: journal.coins, score: state.score}))");
+    }
+
+    private void testRecovery() throws Exception {
+        await("restored timed checkpoint", "(() => { const before = JSON.parse(localStorage.getItem('fruit-rush-smoke-snapshot')); " +
+                "return before && level.number === 3 && activeRun.actions.length === 1 && activeRun.deadline === before.deadline && " +
+                "state.moves === before.moves && state.score === before.score && journal.coins === before.coins && " +
+                "JSON.stringify(state.board) === JSON.stringify(before.board); })()");
+        click("home-play");
+        // The Home continue button restarts an untouched board's clock. A restored action log keeps its deadline.
+        await("remaining countdown", "activeRun.deadline > Date.now() && !document.getElementById('level-clock').hidden");
+        JSONArray moves = new JSONArray(evaluate("engine.generate(3).solution"));
+        for (int index = 1; index < moves.length(); index++) {
+            if ("true".equals(evaluate("document.getElementById('result').open"))) break;
+            swap(moves.getJSONArray(index));
+            await("restored move settled", "!busy");
+        }
+        await("unique campaign reward", "progress[3] > 0 && journal.coinClaims.filter(key => key === 'campaign:3').length === 1");
+        evaluate("localStorage.removeItem('fruit-rush-smoke-snapshot')");
+    }
+
+    private void swap(JSONArray pair) throws Exception {
+        evaluate("document.querySelectorAll('#board .cell')[" + pair.getInt(0) + "].click(); " +
+                "document.querySelectorAll('#board .cell')[" + pair.getInt(1) + "].click()");
     }
 
     private static WebView locateWebView(View view) {

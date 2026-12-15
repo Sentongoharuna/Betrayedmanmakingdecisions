@@ -63,7 +63,7 @@ jobs:
           log-accepted-android-sdk-licenses: 'false'
       - name: Build and verify the APK
         env:
-          FRUIT_RUSH_VERSION_NAME: '1.16'
+          FRUIT_RUSH_VERSION_NAME: '1.17'
           FRUIT_RUSH_REQUIRE_STABLE_SIGNING: ${{ vars.FRUIT_RUSH_REQUIRE_STABLE_SIGNING }}
           FRUIT_RUSH_KEYSTORE_B64: ${{ secrets.FRUIT_RUSH_KEYSTORE_B64 }}
           FRUIT_RUSH_KEYSTORE_PASSWORD: ${{ secrets.FRUIT_RUSH_KEYSTORE_PASSWORD }}
@@ -86,8 +86,16 @@ jobs:
           "$tools/d8" --min-api 23 --lib "$platform" --output build/dex build/classes.jar
           (cd build/dex && zip -q ../resources.apk classes.dex)
           "$tools/zipalign" -f 4 build/resources.apk build/aligned.apk
+          umask 077
           keystore="$RUNNER_TEMP/fruit-rush.jks"
+          trap 'rm -f "$keystore"' EXIT
+          signing_mode=temporary-test
           if [[ -n "$FRUIT_RUSH_KEYSTORE_B64" ]]; then
+            if [[ -z "$FRUIT_RUSH_CERT_SHA256" || -z "$FRUIT_RUSH_KEYSTORE_PASSWORD" || -z "$FRUIT_RUSH_KEY_PASSWORD" || -z "$FRUIT_RUSH_KEY_ALIAS" ]]; then
+              echo "::error::Stable signing requires the expected certificate digest, alias and both passwords."
+              exit 1
+            fi
+            signing_mode=stable
             printf '%s' "$FRUIT_RUSH_KEYSTORE_B64" | base64 --decode > "$keystore"
           else
             if [[ -n "$FRUIT_RUSH_CERT_SHA256" || "$FRUIT_RUSH_REQUIRE_STABLE_SIGNING" == true ]]; then
@@ -111,6 +119,8 @@ jobs:
           fi
           signature=$("$tools/apksigner" verify --verbose --print-certs "dist/Fruit-Rush-$FRUIT_RUSH_VERSION_NAME.apk")
           printf '%s\n' "$signature"
+          actual=$(awk '/Signer #1 certificate SHA-256 digest:/ {print $NF}' <<< "$signature")
+          printf '\nAPK signing mode | Certificate SHA-256\n--- | ---\n%s | %s\n' "$signing_mode" "$actual" >> "$GITHUB_STEP_SUMMARY"
           if [[ -n "$FRUIT_RUSH_CERT_SHA256" ]]; then
             expected=$(printf '%s' "$FRUIT_RUSH_CERT_SHA256" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')
             actual=$(awk '/Signer #1 certificate SHA-256 digest:/ {print $NF}' <<< "$signature")

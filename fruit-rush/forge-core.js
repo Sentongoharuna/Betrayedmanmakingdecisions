@@ -2,6 +2,7 @@
 
 const OrchardForge = (() => {
   const engine = typeof module === 'undefined' ? FruitEngine : require('./engine.js');
+  const fruitCount = (typeof module === 'undefined' ? FruitGuide : require('./fruit-guide.js')).fruits.length;
   const recipes = {
     crossbeam: { title: 'Crossbeam · four in a line', power: engine.LINE, to: 26, from: 34, marks: [24, 25, 27] },
     sunburst: { title: 'Sunburst · intersecting lines', power: engine.BURST, to: 27, from: 35, marks: [26, 28, 19, 11] },
@@ -10,10 +11,10 @@ const OrchardForge = (() => {
 
   function recipeBoard(fruit, kind, variation = 0) {
     const recipe = recipes[kind];
-    if (!recipe || !Number.isInteger(fruit) || fruit < 0 || fruit >= 9) return null;
+    if (!recipe || !Number.isInteger(fruit) || fruit < 0 || fruit >= fruitCount) return null;
     for (let seed = 0; seed < 120; seed++) {
       const level = engine.generate(22 + 20 * ((seed + variation) % 400));
-      const demo = { ...level, board: level.board.slice(), goals: [], crates: [], nectar: [], frost: [] };
+      const demo = { ...level, colors: Math.max(level.colors, fruit + 1), board: level.board.slice(), goals: [], crates: [], nectar: [], frost: [] };
       const { from, to, marks, power } = recipe;
       for (const index of [from, ...marks]) demo.board[index] = fruit;
       demo.board[to] = (fruit + 1 + seed % 8) % 9;

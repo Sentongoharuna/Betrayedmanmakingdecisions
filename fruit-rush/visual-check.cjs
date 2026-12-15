@@ -52,6 +52,7 @@ async function run() {
   const server = http.createServer((_, response) => { response.setHeader('content-type', 'text/html'); response.end(html); });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   let browser;
+  const benchmarks = [];
   try {
     browser = await chromium.launch({ executablePath: process.env.CHROME_BIN ?? '/usr/bin/chromium',
       headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
@@ -140,12 +141,52 @@ async function run() {
         await page.locator('#journey-step-rest').click();
         await page.waitForFunction(() => !document.getElementById('retry').disabled);
         assert.match(await page.locator('.harvest-timeline').textContent(), /Blossom 2/);
+        await page.locator('#step-home').click();
+        await page.locator('#valley-open').click();
+        await page.locator('#valley-draft').selectOption('draftrain');
+        assert.match(await page.locator('#valley-draft-note').textContent(), /Passion fruit, Jackfruit/);
+        await page.locator('#valley-draft-play').click();
+        assert.match(await page.locator('#level-title').textContent(), /Seed Draft/);
+        assert.ok(await page.locator('#board .cell[data-color="9"], #board .cell[data-color="10"]').count());
 
+
+      }
+      const bench = await browser.newPage({ viewport: { width, height }, reducedMotion: 'no-preference' });
+      try {
+        await bench.goto(url);
+        await bench.locator('#home[open]').waitFor();
+        await bench.locator('#home-play').click();
+        const metrics = await bench.evaluate(async () => {
+          const started = performance.getEntriesByName('fruit-game-ready').at(-1)?.startTime;
+          const intervals = [];
+          let previous;
+          let sampling = true;
+          function sample(time) {
+            if (previous !== undefined) intervals.push(time - previous);
+            previous = time;
+            if (sampling) requestAnimationFrame(sample);
+          }
+          requestAnimationFrame(sample);
+          const moves = engine.legalMoves(state.board);
+          const candidates = moves.map(move => [move, engine.play(engine.cloneState(state), ...move).combo]);
+          const [pair, cascades] = candidates.sort((one, two) => two[1] - one[1])[0];
+          await trySwap(...pair);
+          sampling = false;
+          intervals.sort((a, b) => a - b);
+          return { startupMs: started, cascades, samples: intervals.length,
+            framesOver25Ms: intervals.filter(value => value > 25).length,
+            p95FrameMs: intervals[Math.max(0, Math.ceil(intervals.length * .95) - 1)] ?? 0 };
+        });
+        assert.ok(metrics.startupMs > 0 && metrics.samples > 0, name + ' benchmark produced measurements');
+        benchmarks.push({ layout: name, width, height, ...metrics });
+      } finally {
+        await bench.close();
       }
       assert.deepEqual(errors, [], name + ' browser errors');
       await page.close();
     }
     if (record) fs.writeFileSync(goldens, JSON.stringify(reference) + '\n');
+    fs.writeFileSync(path.join(target, 'performance.json'), JSON.stringify(benchmarks, null, 2) + '\n');
     console.log('Board, shop and Review passed visual checks at phone, foldable and tablet widths.');
   } finally {
     if (browser) await browser.close();

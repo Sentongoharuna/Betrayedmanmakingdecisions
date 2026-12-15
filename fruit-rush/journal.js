@@ -58,7 +58,7 @@ const FruitJournal = (() => {
       firstWins: savedIds(raw.firstWins, 1, 10000),
       attempts: savedIds(raw.attempts, 1, 10000),
       coinClaims: Array.isArray(raw.coinClaims) ? [...new Set(raw.coinClaims.filter(key =>
-        typeof key === 'string' && /^(campaign|waterway|drops|gates|vines|fork|delivery|finale|islands|chutes|lanes|weeds|shields|shortcut|detour|bridge|sluice|switchlane|nursery|lock|dispenser|crossgate|medley|pollinate|valves|packing|tide|lantern|storm|relay|carry|daily|weekly):[0-9]{1,7}$/.test(key)))] : [],
+        typeof key === 'string' && /^(campaign|waterway|drops|gates|vines|fork|delivery|finale|islands|chutes|lanes|weeds|shields|shortcut|detour|bridge|sluice|switchlane|nursery|lock|dispenser|crossgate|medley|pollinate|valves|packing|tide|lantern|storm|relay|carry|ripe|lift|draftsun|draftcanopy|draftrain|trek|teamharvest|daily|weekly):[0-9]{1,7}$/.test(key)))] : [],
       trials: savedIds(raw.trials, 1, 10000),
       masteryTrials: savedIds(raw.masteryTrials, 1, 10000),
       talentWins: savedIds(raw.talentWins, 0, talentLimit),
@@ -193,7 +193,9 @@ const FruitJournal = (() => {
     ['Frost Keeper', 'Thaw 3 frost tiles', (_, state) => state.thawed >= 3],
     ['Rind Sprinter', 'Finish with 6 moves left', (_, state) => state.moves >= 6],
     ['Cluster Maker', 'Trigger a fusion and collect 4 Grapes', (count, _, review) => count >= 4 && review.fusions >= 1],
-    ['Crown Striker', 'Clear 12 tiles in a single burst', (_, __, review) => review.impact >= 12]
+    ['Crown Striker', 'Clear 12 tiles in a single burst', (_, __, review) => review.impact >= 12],
+    ['Vine Weaver', 'Collect 8 Passion fruit during a 2× cascade run', (count, _, review) => count >= 8 && review.cascade >= 2],
+    ['Pod Keeper', 'Collect 8 Jackfruit and score 600 points', (count, state) => count >= 8 && state.score >= 600]
   ];
 
   function awardFruitBadge(supplies, index) {

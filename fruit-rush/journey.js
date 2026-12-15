@@ -208,6 +208,20 @@
     renderCompare();
     $('journey-compare').showModal();
   });
+  window.valleyReplayFork = () => {
+    const replay = activeComparison?.current;
+    if (!replay) return;
+    let action = Math.min(Number($('journey-compare-turn').value), activeRun.actions.length);
+    if (action === activeRun.actions.length && (replay.won || !replay.state.moves)) action = Math.max(0, action - 1);
+    const run = { ...activeRun, actions: activeRun.actions.slice(0, action), practice: true,
+      week: null, duel: null, deadline: null, expired: false };
+    const resumed = expedition.replay(run);
+    if (!resumed) return;
+    $('journey-compare').close();
+    $('result').close();
+    start(run.id, true, run.day, false, null, null, null, resumed, { run });
+    setMessage('Practice fork · action ' + (action + 1) + ' is yours to change.');
+  };
   $('journey-compare-turn').addEventListener('input', renderCompare);
   $('journey-compare-close').addEventListener('click', () => $('journey-compare').close());
 

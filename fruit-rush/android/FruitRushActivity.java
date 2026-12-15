@@ -9,6 +9,9 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.ActivityNotFoundException;
+import android.content.pm.ShortcutInfo;
+import android.content.pm.ShortcutManager;
+import android.graphics.drawable.Icon;
 import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
@@ -198,9 +201,10 @@ public final class FruitRushActivity extends Activity {
     }
 
     private void deliverShortcut() {
-        if (!pageReady || (!"resume".equals(shortcut) && !"daily".equals(shortcut))) return;
+        if (!pageReady || shortcut == null || !shortcut.matches("resume|daily|route:(main|p[0-9a-z-]{1,32}):[a-z]{1,16}:[1-9]\\d{0,4}")) return;
         notifyGame("orchardShortcut", shortcut);
         shortcut = null;
+        getIntent().removeExtra(WIDGET_ACTION);
     }
 
     private void speakIfReady() {
@@ -383,9 +387,61 @@ public final class FruitRushActivity extends Activity {
                         if (out == null) throw new IOException("Linked backup unavailable");
                         out.write(update);
                     }
+                    noteCloudDigest(profile, uri, digest(update));
                     notifyGame("journeyCloudStatus", "Profile saved to the linked file.");
                 } catch (IOException | SecurityException error) {
                     notifyGame("journeyCloudStatus", "The document provider could not save this profile.");
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void gameFullyDrawn() {
+            runOnUiThread(() -> reportFullyDrawn());
+        }
+
+        @JavascriptInterface
+        public void pinRoute(String profile, String mode, int level) {
+            if (!validCloudProfile(profile) || mode == null || !mode.matches("[a-z]{1,16}") || level < 1 || level > 10000) return;
+            if (android.os.Build.VERSION.SDK_INT < 26) {
+                notifyGame("valleyPinStatus", "Home shortcuts require Android 8 or later.");
+                return;
+            }
+            runOnUiThread(() -> {
+                ShortcutManager manager = getSystemService(ShortcutManager.class);
+                if (manager == null || !manager.isRequestPinShortcutSupported()) {
+                    notifyGame("valleyPinStatus", "This launcher does not accept pinned shortcuts.");
+                    return;
+                }
+                Intent target = new Intent(FruitRushActivity.this, FruitRushActivity.class)
+                        .setAction(Intent.ACTION_VIEW)
+                        .putExtra(WIDGET_ACTION, "route:" + profile + ":" + mode + ":" + level);
+                ShortcutInfo shortcut = new ShortcutInfo.Builder(FruitRushActivity.this, profile + "-" + mode + "-" + level)
+                        .setShortLabel("Fruit Rush " + level)
+                        .setLongLabel("Fruit Rush · " + mode + " · " + level)
+                        .setIcon(Icon.createWithResource(FruitRushActivity.this, R.drawable.fruit_rush))
+                        .setIntent(target)
+                        .build();
+                try {
+                    boolean requested = manager.requestPinShortcut(shortcut, null);
+                    notifyGame("valleyPinStatus", requested ? "Confirm the shortcut in your launcher." : "The launcher could not pin this route.");
+                } catch (IllegalStateException error) {
+                    notifyGame("valleyPinStatus", "Open Fruit Rush in the foreground to pin a route.");
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void checkCloudSave(String profile) {
+            Uri uri = cloudUri(profile);
+            if (uri == null) return;
+            cloudIo.execute(() -> {
+                try {
+                    String revision = cloudFiles().getString("revision:" + profile + ":" + uri, "");
+                    String current = Base64.encodeToString(digest(readCloud(uri)), Base64.NO_WRAP);
+                    notifyGame("valleyCloudChanged", revision.isEmpty() || !revision.equals(current) ? "changed" : "current");
+                } catch (IOException | SecurityException ignored) {
+                    // The linked file is still available from Save and transfer for an explicit retry.
                 }
             });
         }
@@ -499,6 +555,11 @@ public final class FruitRushActivity extends Activity {
         return saved == null ? null : Uri.parse(saved);
     }
 
+    private void noteCloudDigest(String profile, Uri uri, byte[] checksum) {
+        cloudFiles().edit().putString("revision:" + profile + ":" + uri,
+                Base64.encodeToString(checksum, Base64.NO_WRAP)).apply();
+    }
+
     private byte[] readCloud(Uri uri) throws IOException {
         try (InputStream in = getContentResolver().openInputStream(uri);
              ByteArrayOutputStream out = new ByteArrayOutputStream()) {
@@ -525,6 +586,8 @@ public final class FruitRushActivity extends Activity {
                 byte[] existing = readCloud(uri);
                 comparedCloudDigest = digest(existing);
                 comparedCloudKey = profile + ":" + uri;
+                noteCloudDigest(profile, uri, comparedCloudDigest);
+                notifyGame("valleyCloudChanged", "current");
                 notifyGame("journeyCloudCompared", new String(existing, StandardCharsets.UTF_8));
             } catch (IOException | SecurityException error) {
                 notifyGame("journeyCloudStatus", "The linked file could not be read. Relink it if access changed.");

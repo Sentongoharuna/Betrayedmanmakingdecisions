@@ -10,7 +10,9 @@ const FruitArt = (() => {
     ['#ffedd0', '#ffae86', '#b54049'],
     ['#ffb7a8', '#ff566d', '#ba1b4c'],
     ['#ddf7a5', '#8cb949', '#385e27'],
-    ['#fff1a1', '#e4aa35', '#8c4717']
+    ['#fff1a1', '#e4aa35', '#8c4717'],
+    ['#d6a8f1', '#853f9d', '#381d55'],
+    ['#e4ea94', '#a6a840', '#565721']
   ];
   const fruitPaths = [
     'M23 43C23 28 37 25 50 30C64 24 79 28 79 43C79 59 65 79 56 85C52 88 48 88 44 85C34 76 23 62 23 43Z',
@@ -72,7 +74,7 @@ const FruitArt = (() => {
     [[36,52,1.95],[62,39,2.4],[58,73,1.4]], [[35,48,2.3],[70,49,1.7],[37,66,1.1]],
     [[27,61,1.9],[61,52,2.1],[61,72,1.5]], [[31,54,2.05],[67,38,1.75],[65,62,1.3]],
     [[36,59,1.7],[55,37,1.65],[59,58,2.1]], [[31,46,1.4],[61,33,1.7],[54,69,1.4]],
-    [[36,58,1.7],[56,49,1.25],[63,71,2.2]]
+    [[36,58,1.7],[56,49,1.25],[63,71,2.2]], [[26,39,1.4],[45,32,1.7],[67,70,1.5]], [[29,37,1.5],[47,62,1.8],[66,69,1.4]]
   ];
 
   function peelDetail(ctx, id) {
@@ -176,7 +178,47 @@ const FruitArt = (() => {
     }
   }
 
-  function render(id, resolution) {
+  function cut(ctx, id, x = 55, y = 64, rx = 27, ry = 19) {
+    const flesh = ['#f9788d','#ffc74f','#f79386','#e5aa6d','#b3c879','#ffd287','#f95264','#bdca8f','#ffcd43','#f9a829','#ffd85b'][id];
+    const rim = colors[id][1];
+    oval(ctx, x, y, rx, ry, -.43, rim);
+    oval(ctx, x, y - 1, rx - 2, ry - 3, -.43, flesh);
+    oval(ctx, x - 1, y - 1, rx * .63, ry * .62, -.43, id === 9 ? '#ffbe41' : '#fff4aa62');
+    const seeds = id === 9 ? 22 : id === 10 ? 6 : id === 8 ? 0 : [1, 3, 5].includes(id) ? 1 : 10;
+    for (let i = 0; i < seeds; i++) {
+      const angle = i * 2.4;
+      const radius = seeds === 1 ? 0 : Math.sqrt(i / seeds);
+      const seedX = x + Math.cos(angle) * rx * .62 * radius;
+      const seedY = y + Math.sin(angle) * ry * .61 * radius;
+      oval(ctx, seedX, seedY, seeds === 1 ? 5 : id === 10 ? 2.8 : 1.55, seeds === 1 ? 4 : 1.05, angle,
+        id === 10 ? '#bc802e' : '#51382d');
+      if (id === 9) oval(ctx, seedX - .4, seedY - .35, .45, .35, angle, '#ffdc9c');
+    }
+  }
+
+  function tropical(ctx, id) {
+    if (id === 9) {
+      oval(ctx, 44, 52, 26, 31, -.6, shade(ctx, colors[id], 33, 38, 60));
+      leaf(ctx, 46, 27, -.42, .83);
+      for (const [x, y] of [[35,34],[28,48],[39,40],[49,41],[33,54]]) oval(ctx, x, y, .65, 1, 0, '#f1c1ff8f');
+      cut(ctx, id, 59, 61, 26, 22);
+    } else {
+      const skin = new Path2D('M42 20C67 16 78 36 78 56C78 75 69 86 47 89C27 87 19 71 22 51C24 36 30 25 42 20Z');
+      ctx.fillStyle = shade(ctx, colors[id], 37, 43, 54);
+      ctx.fill(skin);
+      ctx.save();
+      ctx.clip(skin);
+      for (let y = 25; y < 85; y += 5) for (let x = 24 + y % 2 * 3; x < 77; x += 6) {
+        oval(ctx, x, y, 1.75, 1, -.65, '#636528a6');
+        oval(ctx, x - .5, y - .7, .65, .5, -.65, '#f0ef96ad');
+      }
+      ctx.restore();
+      leaf(ctx, 40, 26, -.85, .9);
+      cut(ctx, id, 59, 66, 23, 14);
+    }
+  }
+
+  function render(id, resolution, section = false) {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = resolution;
     const ctx = canvas.getContext('2d');
@@ -186,10 +228,15 @@ const FruitArt = (() => {
     ctx.shadowColor = '#1a101e6e';
     ctx.shadowBlur = 3;
     ctx.shadowOffsetY = 2;
+    if (section) {
+      cut(ctx, id, 50, 52, 40, 33);
+      return canvas.toDataURL('image/webp', .94);
+    }
     if (id < 6) normalFruit(ctx, id);
     else if (id === 6) watermelon(ctx);
     else if (id === 7) grapeCluster(ctx);
-    else pineapple(ctx);
+    else if (id === 8) pineapple(ctx);
+    else tropical(ctx, id);
     ctx.shadowBlur = 0;
     ctx.shadowOffsetY = 0;
     for (const [x, y, size] of dewPoints[id]) {
@@ -240,7 +287,7 @@ const FruitArt = (() => {
   let seedReady = false;
   function install(profile = 'balanced') {
     if (installed === profile) return;
-    const requested = { economy: 260, balanced: 512, detail: 768 }[profile];
+    const requested = { economy: 260, balanced: 544, detail: 832 }[profile];
     const root = document.documentElement;
     function put(id, resolution) {
       const src = render(id, resolution);
@@ -266,5 +313,5 @@ const FruitArt = (() => {
     idle(upgrade);
   }
 
-  return { install };
+  return { install, section: id => render(id, 640, true) };
 })();

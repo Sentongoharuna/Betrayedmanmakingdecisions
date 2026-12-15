@@ -12,6 +12,9 @@ const OrchardAudio = (() => {
   let effects;
   let music;
   let musicBus;
+  let ambienceBus;
+  let ambienceVolume = 0;
+  let landscape = 0;
   let noise;
   let timer;
   let nextBeat = 0;
@@ -29,9 +32,11 @@ const OrchardAudio = (() => {
       ctx = new Audio();
       effects = ctx.createGain();
       music = ctx.createGain();
+      ambienceBus = ctx.createGain();
       const limiter = ctx.createDynamicsCompressor();
       effects.connect(limiter);
       music.connect(limiter);
+      ambienceBus.connect(limiter);
       limiter.connect(ctx.destination);
       noise = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * .09), ctx.sampleRate);
       const samples = noise.getChannelData(0);
@@ -44,6 +49,7 @@ const OrchardAudio = (() => {
   function applyGains() {
     if (!ctx) return;
     effects.gain.setTargetAtTime(effectsOn ? .63 * effectsVolume * focusGain : 0, ctx.currentTime, .022);
+    ambienceBus.gain.setTargetAtTime(!document.hidden ? .24 * ambienceVolume * focusGain : 0, ctx.currentTime, .055);
     music.gain.setTargetAtTime(musicOn && !document.hidden ? .34 * musicVolume * focusGain : 0, ctx.currentTime, .045);
   }
 
@@ -76,7 +82,7 @@ const OrchardAudio = (() => {
   }
 
   function trackMusic() {
-    if (!ctx || ctx.state !== 'running' || !musicOn || !focusGain || document.hidden || timer) return;
+    if (!ctx || ctx.state !== 'running' || (!musicOn && !ambienceVolume) || !focusGain || document.hidden || timer) return;
     musicBus = ctx.createGain();
     musicBus.connect(music);
     nextBeat = ctx.currentTime + .045;
@@ -84,6 +90,11 @@ const OrchardAudio = (() => {
       if (nextBeat < ctx.currentTime) nextBeat = ctx.currentTime + .03;
       while (nextBeat < ctx.currentTime + .19) {
         const step = beat % 32;
+        if (ambienceVolume && step % 8 === 0) {
+          const base = [130, 155, 116, 146, 174, 138, 123, 98, 164, 110][landscape] ?? 130;
+          tone(ambienceBus, base, nextBeat, 2.4, .13, 'sine', base * .99);
+          tone(ambienceBus, base * 2 ** (7 / 12), nextBeat + .22, 1.55, .059, 'sine');
+        }
         for (const [at, midi, length] of theme) {
           if (at !== step) continue;
           const frequency = 440 * 2 ** ((midi - 69) / 12);
@@ -115,13 +126,15 @@ const OrchardAudio = (() => {
     musicOn = settings.music;
     effectsVolume = settings.effectsVolume;
     musicVolume = settings.musicVolume;
-    if (!musicOn || document.hidden) stopMusic();
+    ambienceVolume = settings.ambience ?? 0;
+    landscape = settings.region ?? landscape;
+    if ((!musicOn && !ambienceVolume) || document.hidden) stopMusic();
     applyGains();
     trackMusic();
   }
 
   function unlock() {
-    if (!effectsOn && !musicOn) return;
+    if (!effectsOn && !musicOn && !ambienceVolume) return;
     try {
       if (!init()) return;
       if (ctx.state === 'running') trackMusic();
@@ -145,7 +158,7 @@ const OrchardAudio = (() => {
       burst(at, .23, 3050);
       sequence([330, 495, 660, 990, 1320], .055, .24);
     } else if (kind === 'talent') {
-      const root = [415, 523, 349, 392, 466, 587, 330, 440, 494][options.color] || 440;
+      const root = [415, 523, 349, 392, 466, 587, 330, 440, 494, 554, 370][options.color] || 440;
       sequence(options.mode === 1 ? [root * 1.5, root, root * 2] : [root, root * 1.25, root * 1.5], .043, .18);
     } else if (kind === 'power') {
       burst(at, .20, 1450);
@@ -174,5 +187,5 @@ const OrchardAudio = (() => {
     applyGains();
     trackMusic();
   };
-  return { configure, unlock, play };
+  return { configure, unlock, play, setLandscape: value => { landscape = value; } };
 })();

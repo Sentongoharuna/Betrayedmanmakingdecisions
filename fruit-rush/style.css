@@ -1549,3 +1549,31 @@ body[data-journey-layout="tabletop"] .sidebar { grid-template-columns: repeat(au
 @media (prefers-reduced-motion: no-preference) {
   body:not(.effects-off):not([data-graphics="economy"]) .cell.hit .fruit { animation-name: crosswinds-press; }
 }
+
+.fruit-illustrations .fruit[data-color="9"] { background: var(--art-9) center / contain no-repeat; }
+.fruit-illustrations .fruit[data-color="10"] { background: var(--art-10) center / contain no-repeat; }
+#valley-home { max-width: min(93vw, 40rem); }
+#valley-album { display: flex; flex-wrap: wrap; gap: .45rem; margin: .4rem 0 1rem; }
+.valley-stamp { display: inline-flex; gap: .25rem; align-items: center; background: #263f32; border: 1px solid #b3ab60; border-radius: .3rem; padding: .22rem .5rem; }
+.valley-stamp .fruit { width: 1.7rem; height: 1.7rem; }
+#valley-fruit-images { display: flex; justify-content: space-around; gap: .5rem; overflow: auto; }
+#valley-fruit-images figure { flex: 1 0 8rem; margin: .25rem; text-align: center; overflow: hidden; }
+#valley-fruit-images :is(img, .fruit) { display: block; width: 100%; height: 10rem; object-fit: contain; transform: scale(var(--detail-zoom, 1)); }
+#valley-fruit-images figcaption { position: relative; padding: .3rem; background: #162d2a; }
+.valley-neighbours { display: flex; justify-content: center; gap: .6rem; margin: .35rem 0; }
+.valley-neighbours[hidden] { display: none; }
+.valley-neighbours div { border: 1px solid #867746; border-radius: .4rem; padding: .3rem; min-width: 5rem; font-size: .75rem; text-align: center; }
+.valley-neighbours .fruit { display: block; width: 3rem; height: 3rem; margin: auto; }
+.cell:is([data-route-tile="ripe"], [data-route-tile="lift-basket"], [data-route-tile="lift-exit"], [data-route-tile="trek"]) .route-marker { display: grid; background: #453722; color: #f7e4a3; }
+.cell:is([data-route-tile="ripe"], [data-route-tile="lift-basket"], [data-route-tile="lift-exit"], [data-route-tile="trek"]) { outline: 2px solid #c7b66b; outline-offset: -2px; }
+body.valley-lowflash :is(.forge-flare, .orchard-spark, .power-flash, .glint, .juice-splash) { display: none !important; }
+body.valley-lowflash .cell:is(.blast, .hit) .fruit { filter: none !important; }
+@keyframes highlands-release {
+  0% { transform: scale(1); opacity: 1; }
+  27% { transform: translateY(-2%) scale(1.09,.93); }
+  63% { transform: translateY(-13%) scale(.8,1.13); opacity: .93; }
+  100% { transform: translateY(-24%) scale(.28); opacity: 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.effects-off):not([data-graphics="economy"]) .cell.hit .fruit { animation-name: highlands-release; }
+}

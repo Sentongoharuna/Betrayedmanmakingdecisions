@@ -17,7 +17,9 @@ const FruitGuide = (() => {
     { name: 'Peach', group: 'fiber', amount: 1.5 },
     { name: 'Watermelon', group: 'water', amount: 91.45 },
     { name: 'Grapes', group: 'water', amount: 80.54 },
-    { name: 'Pineapple', group: 'vitamin', amount: 47.8 }
+    { name: 'Pineapple', group: 'vitamin', amount: 47.8 },
+    { name: 'Passion fruit', group: 'fiber', amount: 10.4 },
+    { name: 'Jackfruit', group: 'vitamin', amount: 13.7 }
   ].map(fruit => {
     const thresholds = groups[fruit.group];
     const grade = fruit.amount >= thresholds.A ? 'A' : fruit.amount >= thresholds.B ? 'B' : 'C';
@@ -42,7 +44,11 @@ const FruitGuide = (() => {
     ['✤', ['Grape Clusters', 'Clear grapes and the tiles beside each grape', (_, __, same, nearby) => same || nearby],
       ['Grape Trellis', 'Clear alternate tiles in a 5 × 5 area', (x, y) => x <= 2 && y <= 2 && (x + y) % 2 === 0]],
     ['♛', ['Crown Points', 'Clear the centre and four 2 × 2 corner patches nearby', (x, y) => x + y === 0 || x >= 1 && x <= 2 && y >= 1 && y <= 2],
-      ['Crown Sweep', 'Clear an upright and both diagonals across the board', (x, y) => x === 0 || x === y]]
+      ['Crown Sweep', 'Clear an upright and both diagonals across the board', (x, y) => x === 0 || x === y]],
+    ['⊙', ['Passion Seeds', 'Clear the centre and curved bands around it', (x, y) => x + y === 0 || x * x + y * y >= 5 && x * x + y * y <= 10],
+      ['Vine Ladder', 'Clear three short upright strips', (x, y) => x % 2 === 0 && y <= 2]],
+    ['⬢', ['Jackfruit Pods', 'Clear alternating patches next to the landing tile', (x, y) => x + y <= 3 && (x + y) % 2 === 0],
+      ['Jackfruit Rind', 'Clear a wide hollow rectangle', (x, y) => x <= 3 && y <= 2 && (x === 3 || y === 2)]]
   ].map(([symbol, first, second], index) => ({
     symbol, haptic: [[12 + index * 2, 25, 17 + index], [22 + index, 15 + index, 12 + index * 2, 12, 14]],
     modes: [first, second].map(([name, help, hit]) => ({ name, help, hit })) }));

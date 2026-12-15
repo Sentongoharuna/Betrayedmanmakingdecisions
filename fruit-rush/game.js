@@ -95,7 +95,7 @@ try {
   if (Array.isArray(saved.cosmetics)) supplies.cosmetics = skins.filter(item => item === 'orchard' || saved.cosmetics.includes(item));
   if (supplies.cosmetics.includes(saved.cosmetic)) supplies.cosmetic = saved.cosmetic;
   supplies.timeRecords = Object.fromEntries(Object.entries(saved.timeRecords ?? {}).filter(([id, entry]) =>
-    /^(campaign|waterway|vines|drops|gates|fork|delivery|finale|islands|chutes|lanes|weeds|shields|shortcut|detour|bridge|sluice|switchlane|nursery|lock|dispenser|crossgate|medley|pollinate|valves|packing|tide|lantern|storm|relay|carry|fork|delivery|finale):[1-9]\d{0,4}:(standard|sprint|relaxed)$/.test(id) &&
+    /^(campaign|waterway|vines|drops|gates|fork|delivery|finale|islands|chutes|lanes|weeds|shields|shortcut|detour|bridge|sluice|switchlane|nursery|lock|dispenser|crossgate|medley|pollinate|valves|packing|tide|lantern|storm|relay|carry|ripe|lift|draftsun|draftcanopy|draftrain|trek|teamharvest|fork|delivery|finale):[1-9]\d{0,4}:(standard|sprint|relaxed)$/.test(id) &&
     Number.isInteger(entry) && entry > 0 && entry <= 1800));
   if (saved.race && saved.race.day === null && saved.race.week === null && Array.isArray(saved.race.actions) &&
     saved.race.actions.length <= 64) supplies.race = saved.race;
@@ -127,7 +127,7 @@ function readExpedition(raw = {}) {
         .map((score, index) => ({ ...score, player: score.player === 1 || score.player === 2 ? score.player : index % 2 + 1 }))
     } : null,
     routes: [...new Set((Array.isArray(raw.routes) ? raw.routes : []).filter(id =>
-      typeof id === 'string' && /^(waterway|vines|drops|gates|fork|delivery|finale|islands|chutes|lanes|weeds|shields|shortcut|detour|bridge|sluice|switchlane|nursery|lock|dispenser|crossgate|medley|pollinate|valves|packing|tide|lantern|storm|relay|carry):[1-9]\d{0,4}$/.test(id)))],
+      typeof id === 'string' && /^(waterway|vines|drops|gates|fork|delivery|finale|islands|chutes|lanes|weeds|shields|shortcut|detour|bridge|sluice|switchlane|nursery|lock|dispenser|crossgate|medley|pollinate|valves|packing|tide|lantern|storm|relay|carry|ripe|lift|draftsun|draftcanopy|draftrain|trek|teamharvest):[1-9]\d{0,4}$/.test(id)))],
     medalOrchards: Object.fromEntries(Object.entries(raw.medalOrchards ?? {}).filter(([key, medals]) =>
       /^\d+$/.test(key) && Number(key) >= 1 && Number(key) <= 100 && Array.isArray(medals))
       .map(([key, medals]) => [key, ids(medals).filter(id => id < nutrition.fruits.length * 2)])),
@@ -231,17 +231,18 @@ function renderBoard(values = state.board, crates = state.crates, hits = [], mov
     const layers = routeBlocks.get(index);
     const milestone = route?.objective;
     const trailMark = milestone?.cell === index ? route.kind : milestone?.valveCell === index ? 'valve' :
-      milestone?.alternative === index ? 'carry-power' : route?.pockets?.includes(index) ? 'tide' : '';
+      milestone?.alternative === index ? 'carry-power' : route?.pockets?.includes(index) ? (route.kind === 'ripe' ? 'ripe' : 'tide') :
+        route?.kind === 'lift' && route.exits.includes(index) ? 'lift-exit' : '';
     const routeTile = trailMark || (route?.trigger === index ? (route.kind === 'switchlane' ? 'switch' : route.kind) :
       route?.pending.includes(index) ? 'gate' :
-      route?.transport?.includes(index) ? (['lanes', 'switchlane', 'medley', 'storm'].includes(route.kind) ? 'lane' : route.kind === 'sluice' ? 'sluice' : 'chute') : route?.pods.includes(index) ? 'pod' :
+      route?.transport?.includes(index) ? (['lanes', 'switchlane', 'medley', 'storm'].includes(route.kind) ? 'lane' : route.kind === 'sluice' ? 'sluice' : 'chute') : route?.pods.includes(index) ? (route.kind === 'lift' ? 'lift-basket' : 'pod') :
       layers ? (['vines', 'weeds'].includes(route.kind) ? 'vine' : route.kind === 'shields' ? 'shield' : 'dam') : route?.track.includes(index) ? 'water' :
       ['drops', 'delivery'].includes(route?.kind) && (route.kind !== 'delivery' || route.podTags?.[col]) &&
       (row === engine.WIDTH - 1 || route.exits.includes(index)) ? 'exit' : '');
     cell.dataset.routeTile = routeTile;
     const podTag = route?.podTags?.[col];
     cell.dataset.podTag = podTag ?? '';
-    cell.children[3].textContent = routeTile === 'vine' ? layers : podTag && ['pod', 'exit'].includes(routeTile) ? podTag : ({ gate: '▦', pod: '❧', dam: '▤', water: '≈', exit: '⇣', lane: route?.kind === 'lanes' ? '↻' : route?.direction < 0 ? '←' : '→', chute: '⇄', shield: '◈', bridge: route?.opened ? '✓' : '⊕', sluice: index === route?.transport?.[0] ? '⇢' : '⇥', switch: '↶', nursery: route?.delivered ? '✓' : route?.produced ? '❧' : '♧', lock: route?.opened ? '✓' : '◇', dispenser: '◉', crossgate: '✚', pollinate: '✿', valves: '≋', valve: '↶', lantern: '◈', tide: '≈', carry: '+1', 'carry-power': '✦' }[routeTile] ?? '');
+    cell.children[3].textContent = routeTile === 'vine' ? layers : podTag && ['pod', 'exit'].includes(routeTile) ? podTag : ({ gate: '▦', pod: '❧', dam: '▤', water: '≈', exit: '⇣', lane: route?.kind === 'lanes' ? '↻' : route?.direction < 0 ? '←' : '→', chute: '⇄', shield: '◈', bridge: route?.opened ? '✓' : '⊕', sluice: index === route?.transport?.[0] ? '⇢' : '⇥', switch: '↶', nursery: route?.delivered ? '✓' : route?.produced ? '❧' : '♧', lock: route?.opened ? '✓' : '◇', dispenser: '◉', crossgate: '✚', pollinate: '✿', valves: '≋', valve: '↶', lantern: '◈', tide: '≈', ripe: route?.turns >= 2 ? '✺' : '·', trek: '◉', 'lift-exit': '⇡', 'lift-basket': '▥', carry: '+1', 'carry-power': '✦' }[routeTile] ?? '');
     cell.classList.toggle('crate', boxed.has(index));
     cell.classList.toggle('charged', power !== 0);
     cell.classList.toggle('burst', power === engine.BURST);
@@ -283,6 +284,7 @@ function renderBoard(values = state.board, crates = state.crates, hits = [], mov
       (selected === index ? ', selected, activate again to cancel' :
         selected >= 0 && engine.adjacent(selected, index) ? ', activate to swap' : ''));
   });
+  window.valleyTools?.();
 }
 
 function aimedTalent(values) {
@@ -425,6 +427,8 @@ function start(id, isPractice = false, day = null, withSeed = false, giant = nul
   renderEvents();
   window.orchardClock?.sync(!restored && !mode.run);
   window.journeyPractice?.();
+  OrchardAudio.setLandscape?.(Math.floor((level.orchard - 1) / 10));
+  window.valleyRound?.();
   window.jubileeRound?.();
   window.forgeWeeklyStart?.();
   if (!restored || mode.run) persistSupplies();
@@ -506,6 +510,7 @@ function activate(index) {
 function lock(locked) {
   busy = locked;
   window.journeyPractice?.();
+  window.valleyTools?.();
   $('hint').disabled = locked || finished || !supplies.settings.hints;
   for (const id of ['home', 'map', 'workshop', 'brief', 'play']) $('step-' + id).disabled = locked;
   $('step-review').disabled = locked || !finished;
@@ -629,6 +634,7 @@ async function showMove(result) {
   window.journeyBoardCue?.();
   window.jubileeGhost?.();
   window.forgeWeeklySplit?.();
+  window.valleySplit?.();
   lock(false);
   if (engine.complete(state)) finish(true);
   else if (!state.moves) finish(false);
@@ -718,7 +724,7 @@ function localDay() {
 function saveEnvelope() {
   return {
     format: 'Fruit Rush', version: 1, savedAt: new Date().toISOString(), progress, supplies,
-    run: !finished && activeRun && (activeRun.actions.length || activeRun.deadline || activeRun.advantage || activeRun.giant || activeRun.seed || weeklyWeek !== null) &&
+    run: !finished && activeRun && (activeRun.actions.length || activeRun.deadline || activeRun.advantage || activeRun.giant || activeRun.seed || activeRun.variant || activeRun.practice || weeklyWeek !== null) &&
       activeRun.actions.length <= expedition.cap ? activeRun : null
   };
 }
@@ -992,6 +998,7 @@ const guideSections = Object.entries(nutrition.groups).map(([id, group]) => {
       renderTalent();
       $('talent-fruit').focus();
     });
+    amount.dataset.valleyMeasure = index;
     row.append(tile, name, amount, badge, achievement, controls);
     section.append(row);
   });
@@ -1008,6 +1015,7 @@ function openGuide() {
         'Collector achievement · ' + count + ' / ' + FruitJournal.fruitTarget;
   }
   renderTalent();
+  window.valleyNutrition?.();
   $('guide').showModal();
 }
 $('guide-open').addEventListener('click', openGuide);
@@ -1352,6 +1360,7 @@ function finish(won) {
   window.harvestReview?.(won);
   $('review-time').hidden = !activeRun.deadline;
   window.journeyReview?.(won);
+  window.valleyReview?.(won);
   if (activeRun.deadline) $('review-time').textContent = activeRun.expired ? 'Countdown ended. This attempt is closed.' :
     Math.max(0, Math.ceil((activeRun.deadline - Date.now()) / 1000)) + ' seconds remaining';
   window.orchardLocalizeRound?.();
@@ -1764,7 +1773,8 @@ function refreshSettings() {
   if (!particlesOn()) document.querySelectorAll('.orchard-spark').forEach(piece => piece.remove());
   OrchardAudio.configure({
     effects: supplies.sound, music: supplies.settings.music,
-    effectsVolume: supplies.options.effectsVolume / 100, musicVolume: supplies.options.musicVolume / 100
+    effectsVolume: supplies.options.effectsVolume / 100, musicVolume: supplies.options.musicVolume / 100,
+    ambience: window.valleyAudio?.() ?? 0, region: Math.floor((level.orchard - 1) / 10)
   });
   $('hint').disabled = busy || finished || !supplies.settings.hints;
 }
@@ -1810,6 +1820,7 @@ function openHome() {
   $('home-rank').textContent = 'Grade ' + grade.label + ' · ' + grade.name + ' · ' + giantBalance();
   $('home').showModal();
   window.orchardLocalizeRound?.();
+  window.valleyHome?.();
 }
 
 $('step-home').addEventListener('click', openHome);

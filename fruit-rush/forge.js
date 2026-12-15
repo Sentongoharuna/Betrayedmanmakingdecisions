@@ -11,7 +11,7 @@ const restoreKey = profileStorage('fruit-rush-restore-points-v1');
 const framesPalette = [
   [20, 47, 42], [49, 81, 69], [255, 230, 139], [210, 57, 58], [249, 171, 63], [154, 185, 79],
   [152, 86, 187], [89, 151, 222], [248, 153, 112], [235, 85, 112], [125, 178, 84], [244, 205, 101],
-  [231, 243, 205], [107, 162, 100], [94, 54, 91], [9, 24, 22]
+  [231, 243, 205], [201, 195, 74], [141, 70, 192], [9, 24, 22]
 ];
 
 function patchForecast(text) {
@@ -286,7 +286,7 @@ function highlightData(run) {
       const distance = Math.sqrt(dx * dx + dy * dy);
       const ring = popping.has(cell) && Math.abs(distance - intensity) < 1.3;
       const bright = dx < -1 && dy < -2 && distance < 5;
-      frame[y * size + x] = color < 0 ? 15 : ring ? 2 : distance < 6.4 ? bright ? 12 : 3 + color : (row + col) % 2;
+      frame[y * size + x] = color < 0 ? 15 : ring ? 2 : distance < 6.4 ? bright ? 12 : color === 9 ? 14 : color === 10 ? 13 : 3 + color : (row + col) % 2;
     }
     if ($('harvest-highlight-caption').checked) {
       const title = document.createElement('canvas');
@@ -363,6 +363,6 @@ window.forgeBurst = (frame, beat) => {
 };
 
 window.forgeAudioMode = () => window.OrchardDevice?.audioFocus?.(
-  supplies.sound || supplies.settings.music, supplies.options.audioFocus === 'pause'
+  supplies.sound || supplies.settings.music || (window.valleyAudio?.() ?? 0) > 0, supplies.options.audioFocus === 'pause'
 );
 window.forgeAudioMode();

@@ -91,7 +91,9 @@ const OrchardExpedition = (() => {
   }
 
   function drillLevel(id, terrain) {
-    const original = engine.generate([1, 1, 1, 1, 1, 13, 16, 18, 22][id]);
+    const base = engine.generate([1, 1, 1, 1, 1, 13, 16, 18, 22][id] ?? 22);
+    const drafted = id >= 9 ? engine.routeLevel(base, id === 9 ? 'draftcanopy' : 'draftsun') : null;
+    const original = drafted ? { ...base, board: drafted.board, palette: drafted.palette, goals: [] } : base;
     if (terrain === 'orchard') return original;
     const pieces = [11, 18, 26, 27, 28, 35, 44];
     const crates = terrain === 'crate' ? pieces : [];
