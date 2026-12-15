@@ -11,7 +11,7 @@ function game(){
     engine,expedition,FruitJournal,nutrition:require(__dirname+'/fruit-guide.js'),unlocked:1,number:String,fruit:i=>i,
     supplies:{expedition:{routes:[]},giants:0,harvest:0},persistSupplies(){},OrchardAudio:{play(){}},pearlSend:(type,body)=>queue.push({type,body}),pearlPaired:()=>true};
  ctx.window=ctx;
- for(const file of ['festival.js','nearby.js'])vm.runInNewContext(fs.readFileSync(file,'utf8'),ctx);
+ for(const file of ['festival.js','nearby.js'])vm.runInNewContext(fs.readFileSync(__dirname+'/'+file,'utf8'),ctx);
  ctx.Pearl.album().qty[2]=3;ctx.Pearl.album().qty[5]=2;
  ctx.pearlTrading();
  return {ctx,queue,storage,$};

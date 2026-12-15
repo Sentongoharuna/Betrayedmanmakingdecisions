@@ -3,6 +3,21 @@
 const assert = require('node:assert/strict');
 const engine = require('./engine.js');
 
+// Independent level groups run concurrently. Node waits for every worker before exiting.
+const {Worker}=require('node:worker_threads');
+const stride=Math.max(1,Math.min(4,require('node:os').availableParallelism()-1));
+let verified=0,finishedGroups=0;
+for(let first=1;first<=stride;first++){
+  const worker=new Worker(require.resolve('./verify-routes.cjs'),{workerData:{first,stride}});
+  worker.once('message',count=>{verified+=count;});
+  worker.once('exit',status=>{
+    assert.equal(status,0);
+    if(++finishedGroups===stride){
+      assert.equal(verified,engine.TOTAL*Object.keys(engine.routeModes).length);
+      console.log('Verified '+verified.toLocaleString('en-US')+' solvable side missions.');
+    }
+  });
+}
 const initialBoards = new Set();
 
 for (let id = 1; id <= engine.TOTAL; id++) {
@@ -371,19 +386,6 @@ assert.equal(expedition.scoreCard({ ...sharedRun, actions: [['water'], ...shared
 assert.equal(expedition.orderMet(expedition.order(20802, 'clean'), commonBoard, { boosted: true }), false);
 console.log('Verified checkpoint replay, backup data, 60 terrain drills, fifteen fruit badges, and shared weekly score validation.');
 
-for (let id = 1; id <= engine.TOTAL; id++) {
-  const base = engine.generate(id);
-  for (const mode of Object.keys(engine.routeModes)) {
-    const level = engine.routeLevel(base, mode);
-    const state = engine.createState(level);
-    assert.ok(level.goals[0].amount > 0, id + ' ' + mode + ' has a target');
-    for (const move of level.solution) {
-      assert.ok(engine.play(state, ...move), id + ' ' + mode + ' route move');
-      if (engine.complete(state)) break;
-    }
-    assert.ok(engine.complete(state), id + ' ' + mode + ' route goal');
-  }
-}
 const exact = engine.createState(engine.generate(8));
 const exactCell = exact.board.lastIndexOf(0);
 assert.ok(engine.seedGiant(exact, 0, 0, 'center', exactCell));
@@ -412,7 +414,7 @@ assert.deepEqual(merged.supplies.journal.talentWins, [0, 1]);
 assert.deepEqual(merged.supplies.journal.coinClaims, ['campaign:1', 'campaign:2']);
 assert.equal(merged.supplies.giants, 1);
 assert.equal(merged.supplies.journal.coins, 25);
-console.log('Verified 590,000 solvable side missions, exact planting, division score cards, and reward-safe save comparison.');
+console.log('Verified exact planting, division score cards, and reward-safe save comparison.');
 
 const code = expedition.packChallenge(13, 'finale', 'sprint');
 assert.deepEqual(expedition.openChallenge(code), { id: 13, variant: 'finale', clock: 'sprint', rules: 18 });
