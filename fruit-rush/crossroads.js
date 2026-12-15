@@ -214,13 +214,14 @@ window.orchardLocalizeRound = () => {
 window.updateOrchardLanguage();
 
 let clockPoll;
+let announced = new Set();
 function timeText(seconds) {
   return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
 }
-function timeLimit(mission, division) {
+function timeLimit(mission, division, clock = supplies.options.clock) {
   const terrain = mission.crates.length + mission.frost.length + mission.nectar.length;
   const seconds = Math.max(65, mission.moves * 7 + terrain + (mission.route ? 14 : 0));
-  return Math.round(seconds * (division ? 1 : ({ standard: 1, relaxed: 1.5, sprint: .75 })[supplies.options.clock]));
+  return Math.round(seconds * (division ? 1 : ({ standard: 1, relaxed: 1.5, sprint: .75 })[clock]));
 }
 function stopClock() {
   clearInterval(clockPoll);
@@ -231,6 +232,15 @@ function tickClock() {
   const remaining = Math.max(0, Math.ceil((activeRun.deadline - Date.now()) / 1000));
   $('time-left').textContent = timeText(remaining);
   $('level-clock').classList.toggle('urgent', remaining <= 15);
+  if ([30, 10].includes(remaining) && !announced.has(remaining) && supplies.options.alerts !== 'off') {
+    announced.add(remaining);
+    $('clock-alert').textContent = supplies.options.language === 'lg' ? 'Sekonda ' + remaining + ' zisigadde.' :
+      remaining + ' seconds remaining.';
+    if (supplies.options.alerts === 'both') {
+      OrchardAudio.play('miss');
+      buzz(remaining === 10 ? [18, 25, 18] : 12);
+    }
+  }
   if (remaining || busy || engine.complete(state)) return;
   activeRun.expired = true;
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
@@ -238,24 +248,28 @@ function tickClock() {
 }
 function syncClock(begin) {
   stopClock();
-  const running = supplies.settings.timed && !practice && !finished;
+  const running = (supplies.settings.timed || activeRun.challengeClock) && !practice && !finished;
   $('level-clock').hidden = !running;
   if (!running) return;
   if (begin && !activeRun.deadline) {
-    activeRun.deadline = Date.now() + timeLimit(level, weeklyWeek !== null) * 1000;
+    announced = new Set();
+    activeRun.startedAt = Date.now();
+    activeRun.clockMode = activeRun.challengeClock ?? supplies.options.clock;
+    activeRun.deadline = activeRun.startedAt + timeLimit(level, weeklyWeek !== null, activeRun.clockMode) * 1000;
+    window.jubileeAttempt?.();
     persistSupplies();
   }
   if (activeRun.deadline) {
     tickClock();
     if (!finished) clockPoll = setInterval(tickClock, 250);
-  } else $('time-left').textContent = timeText(timeLimit(level, weeklyWeek !== null));
+  } else $('time-left').textContent = timeText(timeLimit(level, weeklyWeek !== null, activeRun.challengeClock ?? supplies.options.clock));
 }
 window.orchardClock = {
   sync: syncClock, stop: stopClock,
   allowance: (mission, ranked) => timeText(timeLimit(mission, ranked)),
   beforeMove() { if (!activeRun.deadline) syncClock(true); else tickClock(); return !finished; },
   change() {
-    if (!supplies.settings.timed) delete activeRun.deadline;
+    if (!supplies.settings.timed && !activeRun.challengeClock) { delete activeRun.deadline; delete activeRun.startedAt; }
     syncClock(false);
   }
 };
@@ -263,37 +277,47 @@ syncClock(false);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) tickClock(); });
 
 let praisedAt = 0;
+const praiseLuganda = {
+  'Sweet cascade!': 'Okoze bulungi!',
+  'Brilliant harvest!': 'Ebibala bingi!',
+  'Orchard complete. Excellent!': 'Okoze bulungi nnyo!',
+  'Swap three matching fruits.': 'Gatta ebibala bisatu ebifaanagana.'
+};
 window.orchardPraise = text => {
-  if (!text || !supplies.settings.praise || !supplies.sound || Date.now() - praisedAt < 1400) return;
-  if (window.OrchardDevice?.cheer) {
+  if (!text) return;
+  const language = supplies.options.language;
+  const line = language === 'lg' ? praiseLuganda[text] ?? text : text;
+  $('play-praise').textContent = line;
+  if (!supplies.settings.praise || !supplies.sound || Date.now() - praisedAt < 1400) return;
+  const intensity = supplies.options.voiceFx === 'soft' ? .55 : 1;
+  if (window.OrchardDevice?.cheerLocalized) {
     praisedAt = Date.now();
-    window.OrchardDevice.cheer(text);
+    window.OrchardDevice.cheerLocalized(text, language, intensity * supplies.options.effectsVolume / 100);
     return;
   }
   if (!window.speechSynthesis) return;
-  const voice = speechSynthesis.getVoices().filter(candidate => candidate.localService && candidate.lang.startsWith('en'))
-    .find(candidate => /female|samantha|victoria|zira|susan|karen|aria/i.test(candidate.name)) ??
-    speechSynthesis.getVoices().find(candidate => candidate.localService && candidate.lang.startsWith('en'));
+  const available = speechSynthesis.getVoices().filter(candidate => candidate.localService && candidate.lang.startsWith(language));
+  const voice = available.find(candidate => /female|samantha|victoria|zira|susan|karen|aria/i.test(candidate.name)) ?? available[0];
   if (!voice) return;
-  const cheer = new SpeechSynthesisUtterance(text);
+  const cheer = new SpeechSynthesisUtterance(line);
   cheer.voice = voice;
   cheer.pitch = 1.15;
   cheer.rate = 1.05;
-  cheer.volume = supplies.options.effectsVolume / 100;
+  cheer.volume = intensity * supplies.options.effectsVolume / 100;
   praisedAt = Date.now();
   speechSynthesis.speak(cheer);
 };
 
 window.orchardCelebration = (gold, previous) => {
   window.orchardPraise('Orchard complete. Excellent!');
-  if (motionOff() || !gold || typeof Element.prototype.animate !== 'function') return;
+  if (motionOff() || !gold || supplies.options.coinsFx === 'off' || typeof Element.prototype.animate !== 'function') return;
   const panel = $('result');
   const top = $('review-gold').getBoundingClientRect();
   const mark = $('result-mark').getBoundingClientRect();
   const value = $('review-gold-value');
   const total = previous + gold;
   value.textContent = number(previous);
-  const count = Math.min(gold, 11);
+  const count = Math.min(gold, supplies.options.coinsFx === 'soft' ? 4 : 13);
   for (let i = 0; i < count; i++) {
     const coin = document.createElement('span');
     coin.className = 'flying-gold';

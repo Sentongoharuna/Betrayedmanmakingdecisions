@@ -47,10 +47,10 @@ const supplies = {
   harvest: 3, replant: 2, water: 1, giants: 0, last: '', sound: false, journal: FruitJournal.read(),
   settings: { briefings: true, hints: true, effects: true, particles: true, music: false, haptics: false, symbols: false, trials: true, aim: true, timed: true, praise: false, autoNext: false }, lessons: [],
   options: { input: 'both', pace: 'normal', trialView: 'both', effectsVolume: 100, musicVolume: 100,
-    readability: 'standard', graphics: 'balanced', talentSound: 'signature', haptic: 'normal', language: 'en', handedness: 'both', layout: 'auto', clock: 'standard' },
+    readability: 'standard', graphics: 'balanced', talentSound: 'signature', haptic: 'normal', language: 'en', handedness: 'both', layout: 'auto', clock: 'standard', gameMode: 'system', coinsFx: 'full', winFx: 'full', scoreFx: 'full', voiceFx: 'soft', alerts: 'both' },
   talents: Array(nutrition.fruits.length).fill(0),
   placements: Array.from({ length: nutrition.fruits.length }, () => ['center', 'center']),
-  drillPreview: true, loadouts: [null, null, null], expedition: {}
+  drillPreview: true, cosmetics: ['orchard'], cosmetic: 'orchard', timeRecords: {}, race: null, loadouts: [null, null, null], expedition: {}
 };
 const rewardNames = { harvest: 'Harvest', replant: 'Replant', water: '+3 moves' };
 try {
@@ -66,7 +66,8 @@ try {
   }
   for (const [key, options] of Object.entries({ input: ['both', 'tap', 'swipe'], pace: ['normal', 'slow', 'fast'], trialView: ['both', 'field', 'mastery'],
     readability: ['standard', 'contrast', 'large'], graphics: ['economy', 'balanced', 'detail'],
-    talentSound: ['signature', 'classic', 'silent'], haptic: ['soft', 'normal', 'strong'], language: ['en', 'lg'], handedness: ['both', 'left', 'right'], layout: ['auto', 'stack'], clock: ['standard', 'relaxed', 'sprint'] })) {
+    talentSound: ['signature', 'classic', 'silent'], haptic: ['soft', 'normal', 'strong'], language: ['en', 'lg'], handedness: ['both', 'left', 'right'], layout: ['auto', 'stack'], clock: ['standard', 'relaxed', 'sprint'], gameMode: ['system', 'manual'], coinsFx: ['off', 'soft', 'full'],
+    winFx: ['off', 'soft', 'full'], scoreFx: ['off', 'soft', 'full'], voiceFx: ['soft', 'full'], alerts: ['off', 'text', 'both'] })) {
     if (options.includes(saved.options?.[key])) supplies.options[key] = saved.options[key];
   }
   for (const key of ['effectsVolume', 'musicVolume']) {
@@ -82,6 +83,14 @@ try {
     return Number.isInteger(load?.fruit) && nutrition.fruits[load.fruit] &&
       [null, 0, 1].includes(load.mode) && ['center', 'edge', 'goal'].includes(load.placement) ? load : null;
   });
+  const skins = ['orchard', 'sunset', 'lagoon', 'violet'];
+  if (Array.isArray(saved.cosmetics)) supplies.cosmetics = skins.filter(item => item === 'orchard' || saved.cosmetics.includes(item));
+  if (supplies.cosmetics.includes(saved.cosmetic)) supplies.cosmetic = saved.cosmetic;
+  supplies.timeRecords = Object.fromEntries(Object.entries(saved.timeRecords ?? {}).filter(([id, entry]) =>
+    /^(campaign|waterway|vines|drops|gates|fork|delivery|finale|fork|delivery|finale):[1-9]\d{0,4}:(standard|sprint|relaxed)$/.test(id) &&
+    Number.isInteger(entry) && entry > 0 && entry <= 1800));
+  if (saved.race && saved.race.day === null && saved.race.week === null && Array.isArray(saved.race.actions) &&
+    saved.race.actions.length <= 64) supplies.race = saved.race;
   supplies.expedition = readExpedition(saved.expedition);
   if (Array.isArray(saved.lessons)) {
     supplies.lessons = engine.lessons.map(lesson => lesson.id).filter(id => saved.lessons.includes(id));
@@ -105,10 +114,12 @@ function readExpedition(raw = {}) {
     chainDay: Number.isInteger(raw.chainDay) ? raw.chainDay : -1, chainStep: [0, 1, 2, 3].includes(raw.chainStep) ? raw.chainStep : 0,
     duel: raw.duel?.week === week && Array.isArray(raw.duel.scores) ? {
       week, division: expedition.divisionOf(raw.duel.division),
-      scores: raw.duel.scores.slice(0, 2).filter(score => Number.isSafeInteger(score?.score) && Number.isSafeInteger(score?.moves))
+      bestOf: raw.duel.bestOf === 3 ? 3 : 1,
+      scores: raw.duel.scores.slice(0, 6).filter(score => Number.isSafeInteger(score?.score) && Number.isSafeInteger(score?.moves))
+        .map((score, index) => ({ ...score, player: score.player === 1 || score.player === 2 ? score.player : index % 2 + 1 }))
     } : null,
     routes: [...new Set((Array.isArray(raw.routes) ? raw.routes : []).filter(id =>
-      typeof id === 'string' && /^(waterway|vines|drops|gates):[1-9]\d{0,4}$/.test(id)))],
+      typeof id === 'string' && /^(waterway|vines|drops|gates|fork|delivery|finale):[1-9]\d{0,4}$/.test(id)))],
     medalOrchards: Object.fromEntries(Object.entries(raw.medalOrchards ?? {}).filter(([key, medals]) =>
       /^\d+$/.test(key) && Number(key) >= 1 && Number(key) <= 100 && Array.isArray(medals))
       .map(([key, medals]) => [key, ids(medals).filter(id => id < nutrition.fruits.length * 2)])),
@@ -139,6 +150,7 @@ let orchardShown = 1;
 let resultAction;
 let pendingMission;
 let review;
+let lastJubilee;
 
 function firstUncleared() {
   let next = 1;
@@ -200,9 +212,12 @@ function renderBoard(values = state.board, crates = state.crates, hits = [], mov
     const layers = routeBlocks.get(index);
     const routeTile = route?.pending.includes(index) ? 'gate' : route?.pods.includes(index) ? 'pod' :
       layers ? (route.kind === 'vines' ? 'vine' : 'dam') : route?.track.includes(index) ? 'water' :
-      route?.kind === 'drops' && (row === engine.WIDTH - 1 || route.exits.includes(index)) ? 'exit' : '';
+      ['drops', 'delivery'].includes(route?.kind) && (route.kind !== 'delivery' || route.podTags?.[col]) &&
+      (row === engine.WIDTH - 1 || route.exits.includes(index)) ? 'exit' : '';
     cell.dataset.routeTile = routeTile;
-    cell.children[3].textContent = routeTile === 'vine' ? layers : ({ gate: '▦', pod: '❧', dam: '▤', water: '≈', exit: '⇣' }[routeTile] ?? '');
+    const podTag = route?.podTags?.[col];
+    cell.dataset.podTag = podTag ?? '';
+    cell.children[3].textContent = routeTile === 'vine' ? layers : podTag && ['pod', 'exit'].includes(routeTile) ? podTag : ({ gate: '▦', pod: '❧', dam: '▤', water: '≈', exit: '⇣' }[routeTile] ?? '');
     cell.classList.toggle('crate', boxed.has(index));
     cell.classList.toggle('charged', power !== 0);
     cell.classList.toggle('burst', power === engine.BURST);
@@ -240,7 +255,9 @@ function renderBoard(values = state.board, crates = state.crates, hits = [], mov
       (icy.has(index) ? ', ' + icy.get(index) + ' frost layers' : '') +
       (aim?.to === index ? ', suggested talent landing' : '') +
       (routeTile ? ', ' + routeTile + (layers ? ' ' + layers + ' layers' : '') : '') +
-      ', row ' + (row + 1) + ', column ' + (col + 1));
+      ', row ' + (row + 1) + ', column ' + (col + 1) +
+      (selected === index ? ', selected, activate again to cancel' :
+        selected >= 0 && engine.adjacent(selected, index) ? ', activate to swap' : ''));
   });
 }
 
@@ -339,7 +356,8 @@ function start(id, isPractice = false, day = null, withSeed = false, giant = nul
   level = !restored && mode.variant ? engine.routeLevel(base, mode.variant) : base;
   state = restored?.state ?? engine.createState(level);
   activeRun = restored ? mode.run ?? savedSlot.run : { id, day, week, practice: isPractice, seed: false, giant: null, advantage,
-    variant: mode.variant, division: mode.division, duel: mode.duel, actions: [] };
+    variant: mode.variant, division: mode.division, duel: mode.duel, round: mode.round, challengeClock: mode.clock,
+    ghost: mode.ghost, actions: [] };
   review = restored?.review ?? { moves: 0, cascade: 0, fusions: 0, boosted: false, advantage: false, talents: new Set(), impact: 0 };
   if (!restored) {
     if (advantage && level.field) {
@@ -382,8 +400,9 @@ function start(id, isPractice = false, day = null, withSeed = false, giant = nul
   renderTools();
   renderEvents();
   window.orchardClock?.sync(!restored && !mode.run);
+  window.jubileeRound?.();
   if (!restored || mode.run) persistSupplies();
-  if (restored && (engine.complete(state) || state.moves === 0)) {
+  if (restored && !finished && (engine.complete(state) || state.moves === 0)) {
     finish(engine.complete(state));
     return;
   }
@@ -433,6 +452,7 @@ function focusCell(index) {
 
 function activate(index) {
   if (busy || finished || window.orchardClock?.beforeMove() === false) return;
+  window.jubileeAttempt?.();
   if (tool === 'harvest' && weeklyWeek === null) {
     const result = engine.tap(state, index, true);
     if (result) {
@@ -490,6 +510,7 @@ async function slide(a, b, failed = false) {
 
 async function trySwap(a, b) {
   if (window.orchardClock?.beforeMove() === false) return;
+  window.jubileeAttempt?.();
   if (busy || finished) return;
   clearSelection();
   const result = engine.play(state, a, b, true);
@@ -522,10 +543,18 @@ async function showMove(result) {
   board.style.setProperty('--cell-step', Math.abs(cells[engine.WIDTH].offsetTop - cells[0].offsetTop) + 'px');
   let beat = 0;
   let priorScore = result.frames[0]?.score ?? state.score;
+  let hadFinale = Boolean(result.frames[0]?.route?.finaleShown);
   for (const [index, frame] of result.frames.entries()) {
     renderBoard(frame.board, frame.crates, frame.hits, frame.moved, frame.frost, frame.blasts, frame.nectar, frame.route);
+    if (!hadFinale && frame.route?.finaleShown) {
+      hadFinale = true;
+      showBoardEffect('combo-toast', 'Finale board open!');
+    }
     const gained = frame.score - priorScore;
-    if (gained > 0) showBoardEffect('score-pop', '+' + number(gained));
+    if (gained > 0 && supplies.options.scoreFx !== 'off') {
+      showBoardEffect('score-pop', '+' + number(gained));
+    }
+    window.jubileeScore?.(frame.score);
     priorScore = frame.score;
     updateProgress(frame.score, frame.goals);
     if (frame.hits.length) {
@@ -557,6 +586,7 @@ async function showMove(result) {
   }
   renderBoard();
   renderStats();
+  window.jubileeGhost?.();
   lock(false);
   if (engine.complete(state)) finish(true);
   else if (!state.moves) finish(false);
@@ -589,7 +619,7 @@ const juiceColors = ['#ff727f', '#ffd65a', '#c9ef79', '#cda8f9', '#8ee8ff',
   '#ffb29a', '#ff839b', '#d2f08a', '#ffd486'];
 
 function particlesOn() {
-  return !motionOff() && supplies.settings.particles && supplies.options.graphics !== 'economy';
+  return !motionOff() && supplies.settings.particles && document.body.dataset.graphics !== 'economy';
 }
 
 function addSparks(layer, count, centerX, centerY, color, size) {
@@ -1114,7 +1144,18 @@ function finish(won) {
   const previousGold = journal.coins;
   const goldKey = level.route ? level.route.kind + ':' + level.number : weeklyWeek !== null ? 'weekly:' + weeklyWeek :
     dailyDay !== null ? 'daily:' + dailyDay : 'campaign:' + level.number;
-  const gold = won && !practice && !activeRun.duel && !journal.coinClaims.includes(goldKey) ? 10 + stars * 5 : 0;
+  const freshGold = won && !practice && !activeRun.duel && !journal.coinClaims.includes(goldKey);
+  const moveGold = freshGold ? Math.min(9, state.moves) : 0;
+  const gold = freshGold ? 10 + stars * 5 + moveGold : 0;
+  const firstWin = won && !practice && !level.route && weeklyWeek === null && dailyDay === null &&
+    !progress[level.number] && activeRun.firstAttempt;
+  if (firstWin && !journal.firstWins.includes(level.number)) journal.firstWins.push(level.number);
+  if (won && !practice && activeRun.startedAt && weeklyWeek === null) {
+    const mode = activeRun.clockMode ?? 'standard';
+    const key = (level.route?.kind ?? 'campaign') + ':' + level.number + ':' + mode;
+    const elapsed = Math.min(1800, Math.max(1, Math.ceil((Date.now() - activeRun.startedAt) / 1000)));
+    supplies.timeRecords[key] = Math.min(supplies.timeRecords[key] ?? elapsed, elapsed);
+  }
   if (gold) {
     journal.coins += gold;
     journal.coinClaims.push(goldKey);
@@ -1123,14 +1164,18 @@ function finish(won) {
   const personal = weeklyWeek === null && dailyDay === null ? records[level.number] : null;
   if (weeklyWeek !== null && activeRun.duel) {
     const duel = supplies.expedition.duel;
-    if (duel?.week === weeklyWeek && duel.scores.length === activeRun.duel - 1) {
-      duel.scores.push({ score: state.score, moves: state.moves, cascade: review.cascade, won });
-      const [first, second] = duel.scores;
-      if (second) {
-        const order = Number(first.won) - Number(second.won) || compareRuns(first, second);
-        expeditionNotes.push(order === 0 ? 'Pass and Play tied.' : 'Player ' + (order > 0 ? '1' : '2') + ' wins Pass and Play.');
-        expeditionNotes.push('Player 1 · ' + number(first.score) + ' points. Player 2 · ' + number(second.score) + ' points.');
-      } else expeditionNotes.push('Hand the device to Player 2 for the same board.');
+    if (duel?.week === weeklyWeek) {
+      const outcome = expedition.duelResult(duel.scores, duel.bestOf);
+      const expected = duelTurn(duel.scores.length);
+      if (!outcome.done && expected.player === activeRun.duel && expected.round === (activeRun.round ?? 1)) {
+        duel.scores.push({ player: activeRun.duel, score: state.score, moves: state.moves, cascade: review.cascade, won });
+        const result = expedition.duelResult(duel.scores, duel.bestOf);
+        expeditionNotes.push('Round ' + activeRun.round + ' · Player ' + activeRun.duel + ' · ' + number(state.score) + ' points.');
+        expeditionNotes.push('Series · Player 1 ' + result.wins[0] + '–' + result.wins[1] + ' Player 2.');
+        if (result.done) expeditionNotes.push(result.wins[0] === result.wins[1] ? 'Series tied.' :
+          'Player ' + (result.wins[0] > result.wins[1] ? '1' : '2') + ' wins the series.');
+        else expeditionNotes.push('Next turn · Player ' + duelTurn(duel.scores.length).player + '.');
+      }
     }
   } else if (level.route) {
     const key = level.route.kind + ':' + level.number;
@@ -1222,9 +1267,11 @@ function finish(won) {
     }));
     $('review-earned').hidden = earned.length + talentRewards.length === 0;
   }
-  if (activeRun.duel === 1 && supplies.expedition.duel?.scores.length === 1) {
-    $('result-play').textContent = 'Player 2 turn';
-    resultAction = () => startWeekly(weeklyWeek, activeRun.division, 2);
+  const duel = supplies.expedition.duel;
+  if (activeRun.duel && duel && !expedition.duelResult(duel.scores, duel.bestOf).done) {
+    const next = duelTurn(duel.scores.length);
+    $('result-play').textContent = 'Player ' + next.player + ' turn';
+    resultAction = () => startWeekly(weeklyWeek, activeRun.division, next.player, next.round);
   } else if (level.route) {
     $('result-play').textContent = won ? 'Orchard routes' : 'Retry side mission';
     resultAction = won ? () => $('home-routes').click() : () => retryCurrent();
@@ -1249,6 +1296,8 @@ function finish(won) {
   $('result-sparks').replaceChildren();
   $('result').showModal();
   $('review-gold').hidden = !won;
+  lastJubilee = [won, gold, moveGold, stars, firstWin];
+  window.jubileeReview?.(...lastJubilee);
   $('review-time').hidden = !activeRun.deadline;
   if (activeRun.deadline) $('review-time').textContent = activeRun.expired ? 'Countdown ended. This attempt is closed.' :
     Math.max(0, Math.ceil((activeRun.deadline - Date.now()) / 1000)) + ' seconds remaining';
@@ -1259,7 +1308,8 @@ function finish(won) {
     window.orchardCelebration?.(gold, previousGold);
   }
   window.orchardQuickNext?.(campaignWin && !last);
-  if (won && particlesOn()) addSparks($('result-sparks'), 28, '50%', '33%', null, 137);
+  if (won && particlesOn() && supplies.options.winFx !== 'off') addSparks($('result-sparks'),
+    supplies.options.winFx === 'soft' ? 10 : 32, '50%', '33%', null, 137);
 }
 
 function cellFrom(event) {
@@ -1324,7 +1374,7 @@ $('hint').addEventListener('click', () => {
 });
 function retryCurrent() {
   if (level.route) start(level.number, practice, null, false, null, null, null, null, { variant: level.route.kind });
-  else if (weeklyWeek !== null) startWeekly(weeklyWeek, activeRun.division, activeRun.duel);
+  else if (weeklyWeek !== null) startWeekly(weeklyWeek, activeRun.division, activeRun.duel, activeRun.round);
   else previewMission(level.number, practice, dailyDay);
 }
 $('retry').addEventListener('click', retryCurrent);
@@ -1488,6 +1538,8 @@ function previewMission(id, isPractice = false, day = null, force = false) {
   $('briefing').showModal();
   window.refreshOrchardPin?.(mission.number, isPractice || day !== null);
   window.refreshExactPlanting?.();
+  window.jubileeBrief?.(mission);
+  if (supplies.options.language === 'lg') window.orchardPraise?.('Swap three matching fruits.');
   window.orchardLocalizeRound?.();
 }
 
@@ -1565,11 +1617,12 @@ function showOrchard(id) {
     const trialEarned = journal.trials.includes(current);
     const masteryEarned = journal.masteryTrials.includes(current);
     if (masteryEarned) button.classList.add('mastery-earned');
+    if (journal.firstWins.includes(current)) button.classList.add('first-win');
     if (trialEarned) button.classList.add('trial-earned');
     if (current % 10 === 0) button.classList.add('milestone');
     if (current === level.number && !practice && dailyDay === null) button.setAttribute('aria-current', 'true');
     const label = progress[current] ? ', ' + progress[current] + ' stars' : current > unlocked ? ', locked' : '';
-    button.setAttribute('aria-label', 'Level ' + number(current) + (hiddenGrove ? ', Mystery Grove' : '') + label + (trialEarned ? ', field trial earned' : '') + (masteryEarned ? ', mastery trial earned' : ''));
+    button.setAttribute('aria-label', 'Level ' + number(current) + (journal.firstWins.includes(current) ? ', first-attempt medal' : '') + (hiddenGrove ? ', Mystery Grove' : '') + label + (trialEarned ? ', field trial earned' : '') + (masteryEarned ? ', mastery trial earned' : ''));
     button.addEventListener('click', () => {
       $('map').close();
       previewMission(current);
@@ -1631,11 +1684,15 @@ function refreshSettings() {
   document.body.classList.toggle('show-fruit-symbols', supplies.settings.symbols);
   document.body.dataset.pace = supplies.options.pace;
   document.body.dataset.readability = supplies.options.readability;
-  document.body.dataset.graphics = supplies.options.graphics;
+  const androidMode = supplies.options.gameMode === 'system' ? window.OrchardDevice?.gameMode?.() : 0;
+  const graphics = androidMode === 3 ? 'economy' : androidMode === 2 ? 'detail' : supplies.options.graphics;
+  document.body.dataset.graphics = graphics;
+  document.body.dataset.cosmetic = supplies.cosmetic;
+  document.body.dataset.scoreFx = supplies.options.scoreFx;
   document.body.dataset.handedness = supplies.options.handedness;
   document.body.dataset.layout = supplies.options.layout;
   window.updateOrchardLanguage?.();
-  FruitArt.install(supplies.options.graphics);
+  FruitArt.install(graphics);
   renderLiveTrial();
   document.body.classList.toggle('effects-off', !supplies.settings.effects);
   document.body.classList.toggle('particles-off', !supplies.settings.particles);
@@ -1792,8 +1849,13 @@ $('home-workshop').addEventListener('click', () => {
 for (const id of ['workshop-done', 'workshop-close']) $(id).addEventListener('click', () => $('workshop').close());
 $('workshop-reset').addEventListener('click', () => startLesson(activeLesson));
 
-function startWeekly(week, division = 'rookie', duel = null) {
-  start(expedition.weeklyLevel(week, division), false, null, false, null, null, week, null, { division, duel });
+function duelTurn(completed) {
+  const round = Math.floor(completed / 2) + 1;
+  const offset = (round - 1 + completed % 2) % 2;
+  return { player: offset + 1, round };
+}
+function startWeekly(week, division = 'rookie', duel = null, round = 1) {
+  start(expedition.weeklyLevel(week + (duel ? round - 1 : 0), division), false, null, false, null, null, week, null, { division, duel, round });
 }
 function compareRuns(a, b) {
   return a.score - b.score || a.moves - b.moves || (a.cascade ?? 0) - (b.cascade ?? 0);

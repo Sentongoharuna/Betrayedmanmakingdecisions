@@ -120,7 +120,7 @@ const FruitEngine = (() => {
       pick: random(level.refill), goals: level.goals,
       route: level.route ? {
         ...level.route, blockers: new Map(level.route.blockers), pods: level.route.pods.slice(), delivered: 0,
-        stage: 0, pending: new Set(level.route.gates[0])
+        stage: 0, pending: new Set(level.route.gates[0]), finaleShown: false
       } : null
     };
   }
@@ -128,8 +128,9 @@ const FruitEngine = (() => {
   function goalValue(state, goal) {
     if (goal.type === 'route') {
       const route = state.route;
-      if (route.kind === 'drops') return route.delivered;
-      if (route.kind === 'gates') return route.stage;
+      if (route.kind === 'drops' || route.kind === 'delivery') return route.delivered;
+      if (route.kind === 'gates' || route.kind === 'finale') return route.stage;
+      if (route.kind === 'fork') return Number(route.branches.some(path => path.every(cell => !route.blockers.has(cell))));
       return route.total - route.blockers.size;
     }
     if (goal.type === 'score') return state.score;
@@ -213,8 +214,8 @@ const FruitEngine = (() => {
     return Array.from({ length: rare.length ? rare.at(-1) + 1 : id <= 12 ? 5 : MELON }, (_, i) => i);
   }
 
-  function goalTargets(state) {
-    return state.goals.flatMap(goal => {
+  function goalTargets(state, goals = state.goals) {
+    return goals.flatMap(goal => {
       if (goalValue(state, goal) >= goal.amount) return [];
       if (goal.type === 'route') {
         const { blockers, pods, pending } = state.route;
@@ -388,14 +389,14 @@ const FruitEngine = (() => {
 
   function routeView(route) {
     return route ? {
-      kind: route.kind, track: route.track, exits: Object.values(route.exits ?? {}), blockers: [...route.blockers], pods: route.pods.slice(),
-      pending: [...route.pending], stage: route.stage, delivered: route.delivered
+      kind: route.kind, track: route.track, podTags: route.podTags, exits: Object.values(route.exits ?? {}), blockers: [...route.blockers], pods: route.pods.slice(),
+      pending: [...route.pending], stage: route.stage, delivered: route.delivered, finaleShown: route.finaleShown
     } : null;
   }
 
   function advanceRoute(route, hits) {
     if (!route) return;
-    if (route.kind === 'drops') {
+    if (route.kind === 'drops' || route.kind === 'delivery') {
       route.pods = route.pods.flatMap(pod => {
         let fall = 0;
         for (let below = pod; below < CELLS; below += WIDTH) if (hits.includes(below)) fall++;
@@ -405,7 +406,7 @@ const FruitEngine = (() => {
         route.delivered++;
         return [];
       });
-    } else if (route.kind === 'gates') {
+    } else if (route.kind === 'gates' || route.kind === 'finale') {
       for (const hit of hits) route.pending.delete(hit);
       if (route.pending.size === 0 && route.stage < 2) {
         route.stage++;
@@ -424,7 +425,10 @@ const FruitEngine = (() => {
     waterway: { title: 'Irrigation', help: 'Clear the marked gates to carry water across the orchard.' },
     drops: { title: 'Seed Drop', help: 'Clear fruit on or below the seed pods to drop them through the bottom edge.' },
     gates: { title: 'Two-stage Orchard', help: 'Clear the first gate markers to reveal the second set. Both share the same moves.' },
-    vines: { title: 'Layered Vines', help: 'Clear fruit on a vine tile once per layer.' }
+    vines: { title: 'Layered Vines', help: 'Clear fruit on a vine tile once per layer.' },
+    fork: { title: 'Irrigation Fork', help: 'Open either marked channel. The branch gates have different layer counts.' },
+    delivery: { title: 'Coloured Seed Exits', help: 'Drop each coloured pod to its matching outlet. Clear fruit below each pod.' },
+    finale: { title: 'Second-board Finale', help: 'Open the first board’s gates. Finish the new board using the moves and time you have left.' }
   };
 
   function routeLevel(level, kind) {
@@ -438,12 +442,21 @@ const FruitEngine = (() => {
     const depth = 2 + Math.floor((level.orchard - 1) / 25);
     const route = { kind, track: [], blockers: [], pods: [], gates: [[], []] };
     let goal;
-    if (kind === 'waterway') {
+    if (kind === 'waterway' || kind === 'fork') {
       const paths = rows.map(row => rows.map(col => row * WIDTH + col).sort((a, b) => a - b));
-      route.track = paths.sort((a, b) => b.filter(cell => seen.has(cell)).length - a.filter(cell => seen.has(cell)).length)[0];
+      const candidates = paths.sort((a, b) => b.filter(cell => seen.has(cell)).length - a.filter(cell => seen.has(cell)).length);
+      route.track = candidates[0];
       route.blockers = route.track.filter(cell => seen.has(cell)).slice(0, depth + 1).map(cell => [cell, 1]);
       goal = route.blockers.length;
-    } else if (kind === 'drops') {
+      if (kind === 'fork') {
+        const alternate = candidates[1];
+        const branch = alternate.filter(cell => seen.has(cell)).slice(0, depth);
+        route.branches = [route.blockers.map(([cell]) => cell), branch.length ? branch : alternate.slice(0, 2)];
+        for (const cell of route.branches[1]) route.blockers.push([cell, 2]);
+        route.track = route.track.concat(alternate);
+        goal = 1;
+      }
+    } else if (kind === 'drops' || kind === 'delivery') {
       const bottom = CELLS - WIDTH;
       route.pods = rows.flatMap(col => {
         const start = [bottom - WIDTH + col, bottom + col].find(cell => {
@@ -459,7 +472,19 @@ const FruitEngine = (() => {
         route.exits = { [exit % WIDTH]: exit };
         route.pods = [exit];
       }
+      if (kind === 'delivery') {
+        route.podTags = Object.fromEntries(route.pods.map((cell, index) => [cell % WIDTH, index + 1]));
+      }
       goal = route.pods.length;
+    } else if (kind === 'finale') {
+      const next = generate(level.number % TOTAL + 1);
+      const finaleState = createState({ ...next, goals: [] });
+      const first = play(finaleState, ...next.solution[0], true);
+      const destination = first.frames.find(frame => frame.removed.length);
+      route.gates = [waves[0].slice(0, Math.min(3, depth)), destination.removed.slice(0, Math.min(3, depth))];
+      route.finale = { board: next.board, colors: next.colors, refill: next.refill };
+      route.solution = [level.solution[0], next.solution[0]];
+      goal = 2;
     } else if (kind === 'gates') {
       const middle = Math.max(1, Math.floor(waves.length / 2));
       const west = [...new Set(waves.slice(0, middle).flat())];
@@ -476,7 +501,7 @@ const FruitEngine = (() => {
       goal = route.blockers.length;
     }
     route.total = goal;
-    return { ...level, route, goals: [{ type: 'route', amount: goal }] };
+    return { ...level, route, solution: route.solution ?? level.solution, goals: [{ type: 'route', amount: goal }] };
   }
 
   function resolve(state, activated, animate, preferred = [], targets = new Map(), fusion = null) {
@@ -554,6 +579,19 @@ const FruitEngine = (() => {
         }
       }
       frame([], moved);
+      const route = state.route;
+      if (route?.kind === 'finale' && route.stage === 1 && !route.finaleShown) {
+        route.finaleShown = true;
+        state.board.splice(0, CELLS, ...route.finale.board);
+        state.colors = route.finale.colors;
+        while (state.counts.length < state.colors) state.counts.push(0);
+        state.pick = random(route.finale.refill);
+        state.crates.clear();
+        state.nectar.clear();
+        state.frost.clear();
+        frame();
+        break;
+      }
       matched = runs(board);
     }
     const shuffled = legalMoves(board).length === 0 && state.moves > 0 && !complete(state);
@@ -710,7 +748,7 @@ const FruitEngine = (() => {
     else state.board[advantage.cell] = color(state.board[advantage.cell]) | LINE;
   }
 
-  return { WIDTH, CELLS, TOTAL, LINE, BURST, PRISM, GIANT, TALENTS, MELON, MELON_LEVEL, GRAPE, GRAPE_LEVEL, PINEAPPLE, PINEAPPLE_LEVEL, isMystery, power, color, adjacent, runs, legalMoves, createState, generate, generateDaily, play, tap, replant, extend, findHint, seedCrossbeam, seedGiant, giantChoices, fruitChoices, talentCells, talentPreview, trialValue, applyAdvantage, routeModes, routeLevel, routeView, levelFruitTypes, lessons, createLesson, complete, goalValue };
+  return { WIDTH, CELLS, TOTAL, LINE, BURST, PRISM, GIANT, TALENTS, MELON, MELON_LEVEL, GRAPE, GRAPE_LEVEL, PINEAPPLE, PINEAPPLE_LEVEL, isMystery, power, color, adjacent, runs, legalMoves, createState, generate, generateDaily, play, tap, replant, extend, findHint, seedCrossbeam, seedGiant, giantChoices, fruitChoices, talentCells, talentPreview, trialValue, applyAdvantage, goalTargets, routeModes, routeLevel, routeView, levelFruitTypes, lessons, createLesson, complete, goalValue };
 })();
 
 if (typeof module !== 'undefined') module.exports = FruitEngine;

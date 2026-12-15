@@ -178,10 +178,11 @@ $('weekly-duel').addEventListener('click', () => {
   const week = currentWeek();
   const division = selectedDivision();
   const duel = expeditionRecord.duel;
-  const second = duel?.week === week && duel.division === division && duel.scores.length === 1;
-  if (!second) expeditionRecord.duel = { week, division, scores: [] };
+  const existing = duel?.week === week && duel.division === division && !expedition.duelResult(duel.scores, duel.bestOf).done;
+  if (!existing) expeditionRecord.duel = { week, division, bestOf: Number($('duel-length').value), scores: [] };
+  const next = duelTurn(expeditionRecord.duel.scores.length);
   $('expedition').close();
-  startWeekly(week, division, second ? 2 : 1);
+  startWeekly(week, division, next.player, next.round);
 });
 
 for (const [field, property, format] of [['weekly-name', 'player', expedition.playerName], ['weekly-team', 'team', expedition.teamName]]) {

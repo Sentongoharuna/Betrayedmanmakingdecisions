@@ -377,7 +377,7 @@ for (let id = 1; id <= engine.TOTAL; id++) {
     const level = engine.routeLevel(base, mode);
     const state = engine.createState(level);
     assert.ok(level.goals[0].amount > 0, id + ' ' + mode + ' has a target');
-    for (const move of base.solution) {
+    for (const move of level.solution) {
       assert.ok(engine.play(state, ...move), id + ' ' + mode + ' route move');
       if (engine.complete(state)) break;
     }
@@ -412,4 +412,24 @@ assert.deepEqual(merged.supplies.journal.talentWins, [0, 1]);
 assert.deepEqual(merged.supplies.journal.coinClaims, ['campaign:1', 'campaign:2']);
 assert.equal(merged.supplies.giants, 1);
 assert.equal(merged.supplies.journal.coins, 25);
-console.log('Verified 40,000 solvable side missions, exact planting, division score cards, and reward-safe save comparison.');
+console.log('Verified 70,000 solvable side missions, exact planting, division score cards, and reward-safe save comparison.');
+
+const code = expedition.packChallenge(13, 'finale', 'sprint');
+assert.deepEqual(expedition.openChallenge(code), { id: 13, variant: 'finale', clock: 'sprint' });
+assert.equal(expedition.openChallenge('FR13.10001.finale.sprint'), null);
+const finale = engine.routeLevel(engine.generate(13), 'finale');
+const gates = engine.createState(finale);
+const beforeFinale = gates.board.slice();
+engine.play(gates, ...finale.solution[0]);
+assert.equal(gates.route.stage, 1);
+assert.notDeepEqual(gates.board, beforeFinale);
+assert.deepEqual(gates.board, finale.route.finale.board);
+engine.play(gates, ...finale.solution[1]);
+assert.ok(engine.complete(gates));
+assert.deepEqual(expedition.duelResult([
+  { player: 1, score: 20, moves: 6, cascade: 1, won: true },
+  { player: 2, score: 10, moves: 6, cascade: 1, won: true },
+  { player: 2, score: 10, moves: 6, cascade: 1, won: true },
+  { player: 1, score: 30, moves: 6, cascade: 1, won: true }
+], 3), { wins: [2, 0], done: true });
+console.log('Verified challenge codes, independent finale refills, and an alternating best-of-three series.');

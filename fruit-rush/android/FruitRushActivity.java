@@ -1,6 +1,7 @@
 package com.haruna.fruitrush;
 
 import android.app.Activity;
+import android.app.GameManager;
 import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
@@ -35,7 +36,6 @@ import org.json.JSONObject;
 import java.io.IOException;
 import java.util.Collections;
 import java.util.Calendar;
-import java.util.Locale;
 
 public final class FruitRushActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
@@ -49,6 +49,8 @@ public final class FruitRushActivity extends Activity {
     private TextToSpeech speech;
     private boolean voiceReady;
     private String queuedCheer;
+    private String cheerLanguage = "en";
+    private float cheerVolume = 1;
     private String shortcut;
     private static final String WIDGET_PREFS = "orchard_widget";
     private static final String WIDGET_ACTION = "orchard_action";
@@ -109,6 +111,12 @@ public final class FruitRushActivity extends Activity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        if (pageReady) notifyGame("orchardPerformanceChanged", "");
+    }
+
+    @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
@@ -123,10 +131,20 @@ public final class FruitRushActivity extends Activity {
     }
 
     private void speakIfReady() {
-        if (!voiceReady || queuedCheer == null) return;
+        if (!voiceReady || queuedCheer == null || speech.getVoices() == null) return;
         String text = queuedCheer;
         queuedCheer = null;
-        speech.speak(text, TextToSpeech.QUEUE_FLUSH, null, "fruit-rush-cheer");
+        Voice fallback = null;
+        Voice preferred = null;
+        for (Voice voice : speech.getVoices()) {
+            if (voice.isNetworkConnectionRequired() || !cheerLanguage.equals(voice.getLocale().getLanguage())) continue;
+            if (fallback == null) fallback = voice;
+            if (voice.getName().matches("(?i).*(female|samantha|zira|susan|karen|aria).*")) preferred = voice;
+        }
+        if (fallback == null || speech.setVoice(preferred != null ? preferred : fallback) != TextToSpeech.SUCCESS) return;
+        Bundle volume = new Bundle();
+        volume.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, cheerVolume);
+        speech.speak(text, TextToSpeech.QUEUE_FLUSH, volume, "fruit-rush-cheer");
     }
 
     public static final class OrchardWidget extends AppWidgetProvider {
@@ -242,23 +260,35 @@ public final class FruitRushActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void cheer(String text) {
-            if (!"Sweet cascade!".equals(text) && !"Brilliant harvest!".equals(text)
-                    && !"Orchard complete. Excellent!".equals(text)) return;
+        public int gameMode() {
+            if (android.os.Build.VERSION.SDK_INT < 31) return 0;
+            try {
+                GameManager manager = getSystemService(GameManager.class);
+                return manager == null ? 0 : manager.getGameMode();
+            } catch (SecurityException ignored) {
+                return 0;
+            }
+        }
+
+        @JavascriptInterface
+        public void cheerLocalized(String phrase, String language, double volume) {
+            final boolean luganda = "lg".equals(language);
+            final String text;
+            switch (phrase) {
+                case "Sweet cascade!": text = luganda ? "Okoze bulungi!" : phrase; break;
+                case "Brilliant harvest!": text = luganda ? "Ebibala bingi!" : phrase; break;
+                case "Orchard complete. Excellent!": text = luganda ? "Okoze bulungi nnyo!" : phrase; break;
+                case "Swap three matching fruits.": text = luganda ? "Gatta ebibala bisatu ebifaanagana." : phrase; break;
+                default: return;
+            }
             runOnUiThread(() -> {
                 queuedCheer = text;
+                cheerLanguage = luganda ? "lg" : "en";
+                cheerVolume = Double.isFinite(volume) ? (float) Math.max(0, Math.min(1, volume)) : 0.5f;
                 if (speech != null) { speakIfReady(); return; }
                 speech = new TextToSpeech(FruitRushActivity.this, status -> runOnUiThread(() -> {
-                    if (status != TextToSpeech.SUCCESS || isDestroyed() || speech.getVoices() == null) return;
-                    Voice fallback = null;
-                    Voice preferred = null;
-                    for (Voice voice : speech.getVoices()) {
-                        if (voice.isNetworkConnectionRequired() || !Locale.ENGLISH.getLanguage().equals(voice.getLocale().getLanguage())) continue;
-                        if (fallback == null) fallback = voice;
-                        if (voice.getName().matches("(?i).*(female|samantha|zira|susan|karen|aria).*")) preferred = voice;
-                    }
-                    if (fallback == null) return;
-                    voiceReady = speech.setVoice(preferred != null ? preferred : fallback) == TextToSpeech.SUCCESS;
+                    if (status != TextToSpeech.SUCCESS || isDestroyed() || speech == null) return;
+                    voiceReady = true;
                     speech.setPitch(1.12f);
                     speakIfReady();
                 }));

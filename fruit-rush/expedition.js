@@ -17,7 +17,7 @@ const OrchardExpedition = (() => {
   function stage(run) {
     if (!run || !validInt(run.id, 1, engine.TOTAL) || !Array.isArray(run.actions) || run.actions.length > cap) return null;
     if (run.day !== null && !validInt(run.day, 0, 1000000)) return null;
-    if (run.week !== null && (!validInt(run.week, 0, 100000) || run.id !== weeklyLevel(run.week, divisionOf(run.division)) ||
+    if (run.week !== null && (!validInt(run.week, 0, 100000) || run.id !== weeklyLevel(run.week + (run.duel && validInt(run.round, 1, 3) ? run.round - 1 : 0), divisionOf(run.division)) ||
       run.day !== null || run.advantage || run.seed || run.giant || run.practice || run.variant)) return null;
     if (run.variant && !Object.hasOwn(engine.routeModes, run.variant)) return null;
     const base = run.day === null ? engine.generate(run.id) : engine.generateDaily(run.day);
@@ -155,7 +155,7 @@ const OrchardExpedition = (() => {
     }
     const own = journalApi.read(current.supplies.journal);
     const other = journalApi.read(incoming.supplies.journal);
-    for (const key of ['trials', 'masteryTrials', 'talentWins', 'talentDrills', 'fruitBadges', 'cleanLevels', 'skillClaimed', 'claimed', 'coinClaims']) {
+    for (const key of ['trials', 'masteryTrials', 'talentWins', 'talentDrills', 'fruitBadges', 'cleanLevels', 'skillClaimed', 'claimed', 'coinClaims', 'firstWins', 'attempts']) {
       own[key] = [...new Set([...own[key], ...other[key]])];
     }
     for (const [id, score] of Object.entries(other.scores)) own.scores[id] = Math.max(own.scores[id] || 0, score);
@@ -177,7 +177,7 @@ const OrchardExpedition = (() => {
       saved[key] = [...new Set([...ids(saved[key]), ...ids(extra[key])])];
     }
     const routeKeys = value => Array.isArray(value) ? value.filter(id =>
-      typeof id === 'string' && /^(waterway|vines|drops|gates):[1-9]\d{0,4}$/.test(id)) : [];
+      typeof id === 'string' && /^(waterway|vines|drops|gates|fork|delivery|finale):[1-9]\d{0,4}$/.test(id)) : [];
     saved.routes = [...new Set([...routeKeys(saved.routes), ...routeKeys(extra.routes)])];
     merged.savedAt = new Date().toISOString();
     return merged;
@@ -185,6 +185,27 @@ const OrchardExpedition = (() => {
 
   function proof(card) {
     return JSON.stringify(card.actions);
+  }
+
+  function packChallenge(id, variant, clock) {
+    return validInt(id, 1, engine.TOTAL) && (variant === 'campaign' || Object.hasOwn(engine.routeModes, variant)) &&
+      ['standard', 'relaxed', 'sprint'].includes(clock) ? 'FR13.' + id + '.' + variant + '.' + clock : null;
+  }
+
+  function openChallenge(text) {
+    const [, raw, variant, clock] = /^FR13\.([1-9]\d{0,4})\.([a-z]+)\.(standard|relaxed|sprint)$/.exec(String(text).trim()) ?? [];
+    return packChallenge(Number(raw), variant, clock) ? { id: Number(raw), variant, clock } : null;
+  }
+
+  function duelResult(scores, bestOf) {
+    const wins = [0, 0];
+    for (let i = 0; i + 1 < scores.length; i += 2) {
+      const [first, second] = scores.slice(i, i + 2);
+      const order = Number(first.won) - Number(second.won) || first.score - second.score || first.moves - second.moves ||
+        first.cascade - second.cascade;
+      if (order) wins[(order > 0 ? first.player : second.player) - 1]++;
+    }
+    return { wins, done: scores.length >= bestOf * 2 || wins.some(win => win > Math.floor(bestOf / 2)) };
   }
 
   function parseBackup(text) {
@@ -201,7 +222,7 @@ const OrchardExpedition = (() => {
     }
   }
 
-  return { cap, weekOf, weeklyLevel, playerName, teamName, replay, coordinate, drillLevel, order, orderMet, scoreCard, verifyCard, divisionOf, roleOf, roles, chain, mergeSave, proof, parseBackup };
+  return { cap, weekOf, weeklyLevel, playerName, teamName, replay, coordinate, drillLevel, order, orderMet, scoreCard, verifyCard, divisionOf, roleOf, roles, chain, mergeSave, proof, packChallenge, openChallenge, duelResult, parseBackup };
 })();
 
 if (typeof module !== 'undefined') module.exports = OrchardExpedition;
