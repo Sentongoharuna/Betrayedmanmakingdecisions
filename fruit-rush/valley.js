@@ -52,6 +52,7 @@
   }
 
   function renderTrail() {
+    window.designsTrail?.(data.restored, data.stamps);
     const completed = data.restored.map(id => storyTitles[id]).filter(Boolean);
     $('valley-story').textContent = completed.length ? 'Restored · ' + completed.join(' and ') :
       'Wind damaged both groves. Choose which one to restore first.';

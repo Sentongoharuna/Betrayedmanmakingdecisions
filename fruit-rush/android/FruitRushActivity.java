@@ -14,6 +14,7 @@ import android.content.pm.ShortcutManager;
 import android.graphics.drawable.Icon;
 import android.content.Intent;
 import android.graphics.Color;
+import android.graphics.Rect;
 import android.net.Uri;
 import android.media.AudioManager;
 import android.media.AudioAttributes;
@@ -44,6 +45,8 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.IOException;
 import java.util.Collections;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.util.Calendar;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -59,6 +62,11 @@ public final class FruitRushActivity extends Activity {
     private static final int OPEN_BACKUP = 411;
     private static final int SAVE_HIGHLIGHT = 412;
     private static final int LINK_CLOUD = 413;
+    private static final int SAVE_VIDEO = 414;
+    private Object foldingComponent;
+    private Object foldingListener;
+    private Method removeFoldingListener;
+    private String posture = "flat";
     private final ExecutorService cloudIo = Executors.newSingleThreadExecutor();
     private String selectingCloudProfile;
     private String comparedCloudKey;
@@ -113,6 +121,7 @@ public final class FruitRushActivity extends Activity {
             public void onPageFinished(WebView view, String url) {
                 if (!isGamePage(Uri.parse(url))) return;
                 pageReady = true;
+                notifyGame("designsPosture", posture);
                 deliverShortcut();
             }
 
@@ -147,6 +156,7 @@ public final class FruitRushActivity extends Activity {
         game.addJavascriptInterface(new OrchardDevice(), "OrchardDevice");
         setContentView(game);
         game.loadUrl("https://" + HOST + GAME_PATH);
+        connectFoldingListener();
     }
 
     @Override
@@ -251,6 +261,75 @@ public final class FruitRushActivity extends Activity {
         }
     }
 
+    private void connectFoldingListener() {
+        try {
+            Class<?> provider = Class.forName("androidx.window.extensions.WindowExtensionsProvider");
+            Object extensions = provider.getMethod("getWindowExtensions").invoke(null);
+            Class<?> api = Class.forName("androidx.window.extensions.WindowExtensions");
+            Object component = api.getMethod("getWindowLayoutComponent").invoke(extensions);
+            if (component == null) return;
+            Class<?> layout = Class.forName("androidx.window.extensions.layout.WindowLayoutComponent");
+            Class<?> listenerType;
+            Method add;
+            try {
+                listenerType = Class.forName("androidx.window.extensions.core.util.function.Consumer");
+                add = layout.getMethod("addWindowLayoutInfoListener", Context.class, listenerType);
+            } catch (ClassNotFoundException | NoSuchMethodException older) {
+                if (android.os.Build.VERSION.SDK_INT < 24) return;
+                listenerType = Class.forName("java.util.function.Consumer");
+                add = layout.getMethod("addWindowLayoutInfoListener", Activity.class, listenerType);
+            }
+            Method remove = layout.getMethod("removeWindowLayoutInfoListener", listenerType);
+            Object listener = Proxy.newProxyInstance(getClassLoader(), new Class<?>[]{listenerType}, (proxy, method, args) -> {
+                switch (method.getName()) {
+                    case "accept":
+                        handleLayout(args[0]);
+                        return null;
+                    case "hashCode":
+                        return System.identityHashCode(proxy);
+                    case "equals":
+                        return proxy == args[0];
+                    default:
+                        return "Fruit Rush folding listener";
+                }
+            });
+            add.invoke(component, this, listener);
+            foldingComponent = component;
+            foldingListener = listener;
+            removeFoldingListener = remove;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
+            // Standard layout and the manual tabletop choice both remain available.
+        }
+    }
+
+    private void handleLayout(Object info) {
+        try {
+            Class<?> layoutInfo = Class.forName("androidx.window.extensions.layout.WindowLayoutInfo");
+            Object entries = layoutInfo.getMethod("getDisplayFeatures").invoke(info);
+            if (!(entries instanceof Iterable)) return;
+            Class<?> featureType = Class.forName("androidx.window.extensions.layout.FoldingFeature");
+            int halfOpened = featureType.getField("STATE_HALF_OPENED").getInt(null);
+            boolean tabletop = false;
+            for (Object feature : (Iterable<?>) entries) {
+                if (!featureType.isInstance(feature)) continue;
+                Rect hinge = (Rect) featureType.getMethod("getBounds").invoke(feature);
+                int state = (Integer) featureType.getMethod("getState").invoke(feature);
+                if (hinge != null && hinge.width() > hinge.height() && state == halfOpened) tabletop = true;
+            }
+            final String next = tabletop ? "tabletop" : "flat";
+            runOnUiThread(() -> {
+                posture = next;
+                if (pageReady) notifyGame("designsPosture", posture);
+            });
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
+            // A fold posture is optional.
+        }
+    }
+
+    private File stagedVideo() {
+        return new File(getCacheDir(), "pending-fruit-rush-replay.webm");
+    }
+
     private File stagedHighlight() {
         return new File(getCacheDir(), "pending-fruit-rush-highlight.gif");
     }
@@ -301,6 +380,32 @@ public final class FruitRushActivity extends Activity {
                     .setType("image/gif").addCategory(Intent.CATEGORY_OPENABLE);
                 intent.putExtra(Intent.EXTRA_TITLE, "Fruit-Rush-Highlight.gif");
                 openPicker(intent, SAVE_HIGHLIGHT);
+            });
+        }
+
+        @JavascriptInterface
+        public boolean isPowerSaving() {
+            PowerManager manager = getSystemService(PowerManager.class);
+            return manager != null && manager.isPowerSaveMode();
+        }
+
+        @JavascriptInterface
+        public void saveReplayVideo(String encoded) {
+            if (encoded == null || encoded.length() > 6000000) return;
+            try {
+                byte[] bytes = Base64.decode(encoded, Base64.NO_WRAP);
+                if (bytes.length < 5 || bytes.length > MAX_BACKUP_BYTES || bytes[0] != 0x1a ||
+                        bytes[1] != 0x45 || bytes[2] != (byte) 0xdf || bytes[3] != (byte) 0xa3) return;
+                try (OutputStream out = new FileOutputStream(stagedVideo())) { out.write(bytes); }
+            } catch (IOException | IllegalArgumentException error) {
+                notifyGame("fruitHighlightStatus", "The replay video could not be prepared.");
+                return;
+            }
+            runOnUiThread(() -> {
+                Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                    .setType("video/webm").addCategory(Intent.CATEGORY_OPENABLE);
+                intent.putExtra(Intent.EXTRA_TITLE, "Fruit-Rush-Replay.webm");
+                openPicker(intent, SAVE_VIDEO);
             });
         }
 
@@ -613,24 +718,26 @@ public final class FruitRushActivity extends Activity {
             }
             return;
         }
-        if (request != SAVE_BACKUP && request != OPEN_BACKUP && request != SAVE_HIGHLIGHT) return;
+        if (request != SAVE_BACKUP && request != OPEN_BACKUP && request != SAVE_HIGHLIGHT && request != SAVE_VIDEO) return;
         Uri location = returned == null ? null : returned.getData();
         if (result != RESULT_OK || location == null) {
             if (request == SAVE_BACKUP) stagedBackup().delete();
             if (request == SAVE_HIGHLIGHT) stagedHighlight().delete();
+            if (request == SAVE_VIDEO) stagedVideo().delete();
             return;
         }
 
         new Thread(() -> {
             try {
-                if (request == SAVE_BACKUP || request == SAVE_HIGHLIGHT) {
-                    File staged = request == SAVE_BACKUP ? stagedBackup() : stagedHighlight();
+                if (request == SAVE_BACKUP || request == SAVE_HIGHLIGHT || request == SAVE_VIDEO) {
+                    File staged = request == SAVE_BACKUP ? stagedBackup() : request == SAVE_VIDEO ? stagedVideo() : stagedHighlight();
                     try (InputStream in = new FileInputStream(staged);
                          OutputStream out = getContentResolver().openOutputStream(location, "wt")) {
                         if (out == null) throw new IOException("Backup file unavailable");
                         copyBackup(in, out);
                     }
-                    if (request == SAVE_HIGHLIGHT) notifyGame("fruitHighlightStatus", "Replay GIF saved.");
+                    if (request == SAVE_VIDEO) notifyGame("fruitHighlightStatus", "Replay video saved.");
+                    else if (request == SAVE_HIGHLIGHT) notifyGame("fruitHighlightStatus", "Replay GIF saved.");
                     else notifyGame("fruitBackupStatus", "Backup saved.");
                 } else {
                     try (InputStream in = getContentResolver().openInputStream(location);
@@ -641,11 +748,12 @@ public final class FruitRushActivity extends Activity {
                     }
                 }
             } catch (IOException | SecurityException ignored) {
-                notifyGame(request == SAVE_HIGHLIGHT ? "fruitHighlightStatus" : "fruitBackupStatus",
+                notifyGame(request == SAVE_HIGHLIGHT || request == SAVE_VIDEO ? "fruitHighlightStatus" : "fruitBackupStatus",
                     "The document provider could not complete this transfer.");
             } finally {
                 if (request == SAVE_BACKUP) stagedBackup().delete();
                 if (request == SAVE_HIGHLIGHT) stagedHighlight().delete();
+                if (request == SAVE_VIDEO) stagedVideo().delete();
             }
         }, "fruit-rush-backup").start();
     }
@@ -672,6 +780,10 @@ public final class FruitRushActivity extends Activity {
     @Override
     protected void onDestroy() {
         releaseGameAudio();
+        if (removeFoldingListener != null) {
+            try { removeFoldingListener.invoke(foldingComponent, foldingListener); }
+            catch (ReflectiveOperationException | RuntimeException ignored) {}
+        }
         cloudIo.shutdown();
         if (speech != null) speech.shutdown();
         game.destroy();

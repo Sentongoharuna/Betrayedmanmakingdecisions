@@ -123,7 +123,7 @@ const FruitEngine = (() => {
       pick: random(level.refill), goals: level.goals,
       route: level.route ? {
         ...level.route, blockers: new Map(level.route.blockers), pods: level.route.pods.slice(), delivered: 0,
-        stage: 0, pending: new Set(level.route.gates[0]), finaleShown: false, turns: 0, direction: 1, axes: 0, produced: 0, opened: 0, lastRouteTurn: -1, lastValveTurn: -1, partnerCounts: [0, 0], wet: false, valve: 0, carry: null
+        stage: 0, pending: new Set(level.route.gates[0]), finaleShown: false, turns: 0, direction: 1, axes: 0, produced: 0, opened: 0, lastRouteTurn: -1, lastValveTurn: -1, partnerCounts: [0, 0], activeShelters: [], wet: false, valve: 0, carry: null
       } : null
     };
   }
@@ -132,10 +132,12 @@ const FruitEngine = (() => {
     if (goal.type === 'route') {
       const route = state.route;
       if (route.kind === 'teamharvest') return route.partnerCounts.filter((count, i) => count >= route.targets[i]).length;
-      if (['lift', 'drops', 'delivery', 'nursery'].includes(route.kind)) return route.delivered;
+      if (['weighted', 'lift', 'drops', 'delivery', 'nursery'].includes(route.kind)) return route.delivered;
+      if (route.kind === 'pressure') return route.stage;
+      if (['graft', 'compost'].includes(route.kind)) return route.opened;
       if (['bridge', 'lock'].includes(route.kind)) return route.opened;
       if (route.kind === 'crossgate') return Number(Boolean(route.axes & 1)) + Number(Boolean(route.axes & 2));
-      if (['ripe', 'draftsun', 'draftcanopy', 'draftrain', 'tide', 'storm', 'relay', 'sluice', 'switchlane', 'dispenser'].includes(route.kind)) return state.score;
+      if (['shelter', 'ripe', 'draftsun', 'draftcanopy', 'draftrain', 'tide', 'storm', 'relay', 'sluice', 'switchlane', 'dispenser'].includes(route.kind)) return state.score;
       if (route.kind === 'trek' || journeyModes[route.kind]) return route.stage;
       if (route.gates.length > 2 || route.kind === 'gates' || route.finale) return route.stage;
       if (route.kind === 'islands' || route.kind === 'chutes' || route.kind === 'lanes') return state.score;
@@ -177,7 +179,7 @@ const FruitEngine = (() => {
       crates: new Set(state.crates), frost: new Map(state.frost), nectar: new Set(state.nectar),
       pick: state.pick.fork(),
       route: state.route ? { ...state.route, blockers: new Map(state.route.blockers), pods: state.route.pods.slice(),
-        pending: new Set(state.route.pending), partnerCounts: state.route.partnerCounts.slice() } : null
+        pending: new Set(state.route.pending), partnerCounts: state.route.partnerCounts.slice(), activeShelters: state.route.activeShelters.slice() } : null
     };
   }
 
@@ -407,15 +409,16 @@ const FruitEngine = (() => {
       pending: [...route.pending], holes: route.holes, transport: route.transport, turns: route.turns,
       objective: route.steps?.[route.stage], nextObjective: route.steps?.[route.stage + 1],
       total: route.total, valve: route.valve, wet: route.wet, carry: route.carry, players: route.players, pockets: route.pockets,
-      partnerCounts: route.partnerCounts?.slice(), targets: route.targets, growth: route.growth, direction: route.direction, axes: route.axes, opened: route.opened, produced: route.produced, trigger: route.trigger, recipe: route.recipe, switchCell: route.switchCell, cargo: route.cargo, stage: route.stage, delivered: route.delivered, finaleShown: route.finaleShown
+      partnerCounts: route.partnerCounts?.slice(), shelters: route.activeShelters?.slice(), weights: route.weights, targets: route.targets, growth: route.growth, direction: route.direction, axes: route.axes, opened: route.opened, produced: route.produced, trigger: route.trigger, recipe: route.recipe, switchCell: route.switchCell, cargo: route.cargo, stage: route.stage, delivered: route.delivered, finaleShown: route.finaleShown
     } : null;
   }
 
   function advanceRoute(route, hits) {
     if (!route) return;
-    if (route.kind === 'lift') {
+    if (route.kind === 'lift' || route.kind === 'weighted') {
       route.pods = route.pods.flatMap(pod => {
-        const climb = hits.filter(cell => cell < pod && cell % WIDTH === pod % WIDTH).length;
+        let climb = hits.filter(cell => cell < pod && cell % WIDTH === pod % WIDTH).length;
+        if (route.kind === 'weighted' && hits.includes(route.weights[pod % WIDTH])) climb++;
         const next = pod - climb * WIDTH;
         if (next > route.exits[pod % WIDTH]) return [next];
         route.delivered++;
@@ -487,11 +490,35 @@ const FruitEngine = (() => {
     draftcanopy: { title: 'Seed Draft · Canopy', help: 'Play with the Canopy seed packet, led by purple passion fruit.' },
     draftrain: { title: 'Seed Draft · Rain', help: 'Play with both tropical fruits and the Rain seed packet.' },
     trek: { title: 'Three-board Trek', help: 'Cross three connected orchard boards on one move budget. Find the marked clearing on each board.' },
-    teamharvest: { title: 'Partner Goals', help: 'Alternate swaps. Each player completes their own fruit quota on the shared board.' }
+    teamharvest: { title: 'Partner Goals', help: 'Alternate swaps. Each player completes their own fruit quota on the shared board.' },
+    pressure: { title: 'Reservoir Pressure', help: 'Open both valves in each bank. When one valve is open, pressure travels to its paired valve.' },
+    graft: { title: 'Graft Sockets', help: 'Clear marked sockets to graft the newest fruit in that spot to a neighbouring colour.' },
+    weighted: { title: 'Counterweight Lift', help: 'Clear fruit above baskets and hit their counterweights to lift them faster.' },
+    shelter: { title: 'Storm Shelters', help: 'Clear the shelter posts to guard adjacent tiles from the rotating gust.' },
+    compost: { title: 'Compost Beds', help: 'Clear each compost pile. The last layer feeds a Crossbeam into the bed.' }
   };
+
+  const routeModifiers = {
+    standard: 'Standard', quick: 'Move limit', clean: 'No boosters'
+  };
+
+  function routeBoard(level, kind, modifier = 'standard') {
+    const board = routeLevel(level, kind);
+    if (modifier !== 'quick') return board;
+    return { ...board, moves: Math.max(board.solution.length + 1, Math.floor(board.moves * .73)) };
+  }
+
+  function boardFingerprint(level) {
+    const fields = [level.number, level.board, level.moves, level.crates, level.frost, level.nectar,
+      level.colors, level.palette, level.refill, level.goals, level.route ?? null];
+    let hash = 2166136261;
+    for (const symbol of JSON.stringify(fields)) hash = Math.imul(hash ^ symbol.charCodeAt(0), 16777619);
+    return (hash >>> 0).toString(16).padStart(8, '0');
+  }
 
   function routeLevel(level, kind) {
     if (!Object.hasOwn(routeModes, kind)) throw new RangeError('Unknown route');
+    if (['pressure', 'graft', 'weighted', 'shelter', 'compost'].includes(kind)) return workshopRoute(level, kind);
     if (kind === 'trek') return journeyRoute(level, kind);
     if (['ripe', 'lift', 'draftsun', 'draftcanopy', 'draftrain', 'teamharvest'].includes(kind)) return valleyRoute(level, kind);
     if (Object.hasOwn(journeyModes, kind)) return journeyRoute(level, kind);
@@ -706,6 +733,72 @@ const FruitEngine = (() => {
     draftcanopy: [9, 5, 2, 3, 0, 1, 6, 7, 8],
     draftrain: [9, 10, 6, 3, 4, 5, 2, 7, 8]
   };
+
+  function workshopRoute(level, kind) {
+    const index = level.number % WIDTH;
+    if (kind === 'weighted') {
+      const base = valleyRoute(level, 'lift');
+      const weights = {};
+      for (const pod of base.route.pods) {
+        const col = pod % WIDTH;
+        weights[col] = Math.floor(pod / WIDTH) * WIDTH + (col + 1 + index % 2) % WIDTH;
+      }
+      return { ...base, route: { ...base.route, kind, weights } };
+    }
+    const route = { kind, track: [], blockers: [], pods: [], gates: [[], []] };
+    const variant = { ...level, route, goals: [] };
+    if (kind === 'shelter') {
+      route.transport = Array.from({ length: WIDTH }, (_, col) => index * WIDTH + col);
+      route.track = [route.transport[index], route.transport[(index + 4) % WIDTH]];
+    }
+    const probe = createState(variant);
+    const solution = [];
+    const waves = [];
+    const depth = level.number % 4 === 0 ? 3 : 2;
+    for (let turn = 0; turn < depth; turn++) {
+      const moves = legalMoves(probe.board);
+      const move = moves[(level.number + turn * 19) % moves.length];
+      solution.push(move);
+      const frame = play(probe, ...move, true).frames.find(item => item.removed.length);
+      waves.push(frame.removed);
+    }
+    if (kind === 'pressure') route.gates = waves.map((cells, turn) => {
+      const first = (index + turn) % cells.length;
+      return [cells[first], cells[(first + 1) % cells.length]];
+    });
+    if (kind === 'graft' || kind === 'compost') {
+      route.blockers = waves[0].slice(0, 2 + level.number % 2).map(cell => [cell, 1]);
+    }
+    const amount = kind === 'pressure' ? route.gates.length : kind === 'shelter' ? probe.score : route.blockers.length;
+    route.total = amount;
+    return { ...variant, solution, goals: [{ type: 'route', amount }] };
+  }
+
+  function prepareWorkshop(state, removed) {
+    const route = state.route;
+    if (!route) return [];
+    if (route.kind === 'pressure') {
+      for (const cell of removed) if (route.pending.delete(cell)) route.valve++;
+      if (!route.pending.size && route.stage < route.gates.length) {
+        route.stage++;
+        route.pending = new Set(route.gates[route.stage]);
+        route.valve = 0;
+      }
+      return [];
+    }
+    if (route.kind === 'shelter') {
+      const ready = route.track.filter(cell => removed.includes(cell));
+      route.activeShelters = [...new Set([...route.activeShelters, ...ready])];
+      return [];
+    }
+    if (route.kind !== 'graft' && route.kind !== 'compost') return [];
+    return removed.flatMap(cell => {
+      if (!route.blockers.has(cell)) return [];
+      route.opened++;
+      const next = neighbors[cell].find(index => !removed.includes(index) && validTile(state.board[index]));
+      return [[cell, next === undefined ? color(state.board[cell]) : color(state.board[next])]];
+    });
+  }
 
   function valleyRoute(level, kind) {
     const route = { kind, track: [], blockers: [], pods: [], gates: [[], []] };
@@ -948,8 +1041,9 @@ const FruitEngine = (() => {
       for (const cell of route.pockets) state.board[cell] = route.wet ? VOID : state.pick(state.colors);
       return true;
     }
-    if (route.kind === 'storm') route.direction = (Math.floor(route.turns / 2) % 2 ? -1 : 1) * stormDirection(route);
-    const lane = route.transport;
+    if (route.kind === 'storm' || route.kind === 'shelter') route.direction = (Math.floor(route.turns / 2) % 2 ? -1 : 1) * stormDirection(route);
+    const activeCover = route.kind === 'shelter' ? new Set(route.activeShelters.flatMap(cell => [cell, ...neighbors[cell]])) : null;
+    const lane = activeCover ? route.transport.filter(cell => !activeCover.has(cell)) : route.transport;
     if (!lane?.length) return false;
     const tiles = lane.map(cell => state.board[cell]);
     if (route.kind === 'sluice') {
@@ -1030,6 +1124,7 @@ const FruitEngine = (() => {
       frame([...hits], [], [...fired], removed);
       const previousStage = state.route?.stage;
       const routeBonus = journeyHits(state, removed);
+      const conversions = prepareWorkshop(state, removed);
       harvestHits(state, removed, charged, fired);
       for (const index of hits) {
         const tileColor = color(board[index]);
@@ -1058,6 +1153,10 @@ const FruitEngine = (() => {
       state.score += hits.size * 10 * combo + routeBonus;
       const moved = [];
       for (let column = 0; column < WIDTH; column++) settleColumn(state, board, column, moved, animate);
+      for (const [cell, graft] of conversions) {
+        if (state.route.kind === 'graft') board[cell] = graft | power(board[cell]);
+        else board[cell] |= LINE;
+      }
       frame([], moved);
       const route = state.route;
       if (['carry', 'trek'].includes(route?.kind) && route.stage !== previousStage && route.stage < route.total) {
@@ -1234,7 +1333,7 @@ const FruitEngine = (() => {
     else state.board[advantage.cell] = color(state.board[advantage.cell]) | LINE;
   }
 
-  return { WIDTH, CELLS, TOTAL, seedPackets, VOID, LINE, BURST, PRISM, GIANT, TALENTS, MELON, MELON_LEVEL, GRAPE, GRAPE_LEVEL, PINEAPPLE, PINEAPPLE_LEVEL, isMystery, power, color, adjacent, runs, legalMoves, createState, generate, generateDaily, play, tap, replant, extend, cloneState, findHint, seedCrossbeam, seedGiant, giantChoices, fruitChoices, talentCells, talentPreview, trialValue, applyAdvantage, goalTargets, routeModes, routeLevel, routeView, levelFruitTypes, lessons, createLesson, complete, goalValue };
+  return { WIDTH, CELLS, TOTAL, seedPackets, VOID, LINE, BURST, PRISM, GIANT, TALENTS, MELON, MELON_LEVEL, GRAPE, GRAPE_LEVEL, PINEAPPLE, PINEAPPLE_LEVEL, isMystery, power, color, adjacent, runs, legalMoves, createState, generate, generateDaily, play, tap, replant, extend, cloneState, findHint, seedCrossbeam, seedGiant, giantChoices, fruitChoices, talentCells, talentPreview, trialValue, applyAdvantage, goalTargets, routeModes, routeLevel, routeBoard, routeModifiers, boardFingerprint, routeView, levelFruitTypes, lessons, createLesson, complete, goalValue };
 })();
 
 if (typeof module !== 'undefined') module.exports = FruitEngine;

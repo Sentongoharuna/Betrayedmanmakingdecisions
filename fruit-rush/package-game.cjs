@@ -12,7 +12,7 @@ function replace(tag, value) {
   html = html.replace(tag, () => value);
 }
 replace('<link rel="stylesheet" href="style.css">', '<style>\n' + read('style.css') + '</style>');
-const modules = ['fruit-guide.js', 'engine.js', 'scenery.js', 'journal.js', 'expedition.js', 'fruit-atlas.js', 'fruit-art.js', 'orchard-audio.js', 'game.js', 'expedition-ui.js', 'crossroads.js', 'jubilee.js', 'forge-core.js', 'forge.js', 'harvest.js', 'journey.js', 'valley.js'];
+const modules = ['fruit-guide.js', 'engine.js', 'scenery.js', 'journal.js', 'expedition.js', 'fruit-atlas.js', 'fruit-art.js', 'orchard-audio.js', 'game.js', 'expedition-ui.js', 'crossroads.js', 'jubilee.js', 'forge-core.js', 'forge.js', 'harvest.js', 'journey.js', 'valley.js', 'designs.js'];
 const scripts = modules.map(name => {
   replace('  <script defer src="' + name + '"></script>\n', '');
   return '<script>\n' + read(name) + '</script>\n';

@@ -20,8 +20,11 @@ const OrchardExpedition = (() => {
     if (run.week !== null && (!validInt(run.week, 0, 100000) || run.id !== weeklyLevel(run.week + (run.duel && validInt(run.round, 1, 3) ? run.round - 1 : 0), divisionOf(run.division)) ||
       run.day !== null || run.advantage || run.seed || run.giant || run.practice || run.variant)) return null;
     if (run.variant && !Object.hasOwn(engine.routeModes, run.variant)) return null;
+    if (run.routeModifier && (!run.variant || !Object.hasOwn(engine.routeModifiers, run.routeModifier))) return null;
+    if (run.routeModifier === 'clean' && (run.seed || run.giant || run.actions.some(action => action?.[0] !== 'swap'))) return null;
     const base = run.day === null ? engine.generate(run.id) : engine.generateDaily(run.day);
-    const level = run.variant ? engine.routeLevel(base, run.variant) : base;
+    const level = run.variant ? engine.routeBoard(base, run.variant, run.routeModifier) : base;
+    if (run.boardProof && engine.boardFingerprint(level) !== run.boardProof) return null;
     const state = engine.createState(level);
     if (run.advantage) {
       if (!['advantage', 'alternate'].includes(run.advantage) || !level.field) return null;
@@ -184,22 +187,82 @@ const OrchardExpedition = (() => {
       return Object.hasOwn(engine.routeModes, kind) && validInt(Number(level), 1, engine.TOTAL);
     }) : [];
     saved.routes = [...new Set([...routeKeys(saved.routes), ...routeKeys(extra.routes)])];
+    merged.extras = mergeExtras(current.extras, incoming.extras);
     merged.savedAt = new Date().toISOString();
     return merged;
+  }
+
+  const extraKeys = {
+    highlands: 'fruit-rush-highlands-v1',
+    crosswinds: 'fruit-rush-crosswinds-v1',
+    harvest: 'fruit-rush-harvest-v1',
+    designs: 'fruit-rush-designs-v1'
+  };
+
+  const displayFields = ['layout', 'captions', 'adaptive', 'flash', 'magnifier', 'ambience', 'serving',
+    'battery', 'narration', 'scan', 'fold', 'matchPulse', 'powerPulse', 'rewardPulse', 'scene'];
+  const record = value => !!value && typeof value === 'object' && !Array.isArray(value);
+  const labels = value => Array.isArray(value) ? value.filter(item =>
+    typeof item === 'string' && /^[a-z0-9:-]{1,60}$/.test(item)).slice(0, 150) : [];
+
+  function extras(input) {
+    if (!record(input)) return {};
+    const result = {};
+    for (const name of Object.keys(extraKeys)) {
+      const source = input[name];
+      if (!record(source)) continue;
+      const item = result[name] = {};
+      if (record(source.settings)) item.settings = Object.fromEntries(displayFields.flatMap(field => {
+        const value = source.settings[field];
+        return typeof value === 'boolean' || typeof value === 'number' && value >= 0 && value <= 100 ||
+          typeof value === 'string' && /^[a-z0-9-]{1,30}$/.test(value) ? [[field, value]] : [];
+      }));
+      for (const field of ['stamps', 'restored', 'medals']) if (Array.isArray(source[field])) item[field] = labels(source[field]);
+      if (record(source.patterns)) item.patterns = Object.fromEntries(['gate', 'vine', 'frost', 'lock'].flatMap(field =>
+        ['plain', 'stripe', 'dot', 'grid'].includes(source.patterns[field]) ? [[field, source.patterns[field]]] : []));
+      if (record(source.records)) item.records = Object.fromEntries(Object.entries(source.records).slice(-100).flatMap(([id, row]) => {
+        if (!/^[a-z]+:[0-9]{1,5}(?::[a-z]+)?$/.test(id) || !record(row) || !validInt(row.time, 1, 86400000)) return [];
+        const splits = Array.isArray(row.splits) ? row.splits.slice(0, 70).map(split =>
+          record(split) && validInt(split.score, 0, 100000000) && validInt(split.stage, 0, 99) ?
+            { score: split.score, stage: split.stage } : null) : [];
+        return [[id, { time: row.time, score: validInt(row.score, 0, 100000000) ? row.score : 0, splits }]];
+      }));
+    }
+    return result;
+  }
+
+  function mergeExtras(current, incoming) {
+    const own = extras(current);
+    for (const [name, other] of Object.entries(extras(incoming))) {
+      const item = own[name] ?? (own[name] = {});
+      for (const [field, value] of Object.entries(other)) {
+        if (Array.isArray(value)) item[field] = [...new Set([...(item[field] ?? []), ...value])];
+        else if (field === 'records') {
+          item.records ??= {};
+          for (const [id, row] of Object.entries(value)) {
+            if (!item.records[id] || row.time < item.records[id].time) item.records[id] = row;
+          }
+        } else if (!item[field]) item[field] = value;
+      }
+    }
+    return extras(own);
   }
 
   function proof(card) {
     return JSON.stringify(card.actions);
   }
 
-  function packChallenge(id, variant, clock) {
+  const newRoutes = ['pressure', 'graft', 'weighted', 'shelter', 'compost'];
+
+  function packChallenge(id, variant, clock, rules = 18) {
     return validInt(id, 1, engine.TOTAL) && (variant === 'campaign' || Object.hasOwn(engine.routeModes, variant)) &&
-      ['standard', 'relaxed', 'sprint'].includes(clock) ? 'FR13.' + id + '.' + variant + '.' + clock : null;
+      [13, 18].includes(rules) && (rules === 18 || !newRoutes.includes(variant)) &&
+      ['standard', 'relaxed', 'sprint'].includes(clock) ? 'FR' + rules + '.' + id + '.' + variant + '.' + clock : null;
   }
 
   function openChallenge(text) {
-    const [, raw, variant, clock] = /^FR13\.([1-9]\d{0,4})\.([a-z]+)\.(standard|relaxed|sprint)$/.exec(String(text).trim()) ?? [];
-    return packChallenge(Number(raw), variant, clock) ? { id: Number(raw), variant, clock } : null;
+    const [, rule, raw, variant, clock] = /^FR(13|18)\.([1-9]\d{0,4})\.([a-z]+)\.(standard|relaxed|sprint)$/.exec(String(text).trim()) ?? [];
+    return packChallenge(Number(raw), variant, clock, Number(rule)) ? { id: Number(raw), variant, clock, rules: Number(rule) } : null;
   }
 
   function duelResult(scores, bestOf) {
@@ -221,13 +284,14 @@ const OrchardExpedition = (() => {
         typeof data.progress !== 'object' || typeof data.supplies !== 'object' ||
         Array.isArray(data.progress) || Array.isArray(data.supplies)) return null;
       if (data.run && !replay(data.run)) return null;
+      if (data.extras !== undefined) data.extras = extras(data.extras);
       return data;
     } catch {
       return null;
     }
   }
 
-  return { cap, weekOf, weeklyLevel, playerName, teamName, replay, coordinate, drillLevel, order, orderMet, scoreCard, verifyCard, divisionOf, roleOf, roles, chain, mergeSave, proof, packChallenge, openChallenge, duelResult, parseBackup };
+  return { cap, weekOf, weeklyLevel, playerName, teamName, replay, coordinate, drillLevel, order, orderMet, scoreCard, verifyCard, divisionOf, roleOf, roles, chain, mergeSave, extraKeys, extras, proof, packChallenge, openChallenge, duelResult, parseBackup };
 })();
 
 if (typeof module !== 'undefined') module.exports = OrchardExpedition;

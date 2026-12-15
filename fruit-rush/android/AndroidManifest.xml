@@ -10,6 +10,7 @@
         android:label="Fruit Rush"
         android:usesCleartextTraffic="false"
         android:theme="@android:style/Theme.Material.NoActionBar">
+        <uses-library android:name="androidx.window.extensions" android:required="false" />
         <activity android:name=".FruitRushActivity" android:exported="true" android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

@@ -215,7 +215,7 @@ function restorePoints() {
   } catch { return []; }
 }
 window.forgeCheckpoint = label => {
-  const snapshot = JSON.stringify(saveEnvelope());
+  const snapshot = JSON.stringify(saveEnvelope(true));
   const record = { label, when: new Date().toISOString(), snapshot };
   const records = [record, ...restorePoints()].slice(0, 3);
   for (let size = records.length; size > 0; size--) {

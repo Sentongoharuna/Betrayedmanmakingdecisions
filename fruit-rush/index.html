@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#102728">
-  <title>Fruit Rush — Orchard Highlands</title>
+  <title>Fruit Rush — Orchard Designs</title>
   <link rel="stylesheet" href="style.css">
   <script defer src="fruit-guide.js"></script>
   <script defer src="engine.js"></script>
@@ -23,12 +23,13 @@
   <script defer src="harvest.js"></script>
   <script defer src="journey.js"></script>
   <script defer src="valley.js"></script>
+  <script defer src="designs.js"></script>
 </head>
 <body>
   <canvas id="landscape" aria-hidden="true"></canvas>
   <main class="shell">
     <header class="top">
-      <div class="brand"><span class="brand-mark" aria-hidden="true"><span class="fruit" data-color="0"></span></span><div><h1>Fruit Rush</h1><p>Orchard Highlands</p></div></div>
+      <div class="brand"><span class="brand-mark" aria-hidden="true"><span class="fruit" data-color="0"></span></span><div><h1>Fruit Rush</h1><p>Orchard Designs</p></div></div>
       <div class="navigation"><button class="coin-total" id="coin-total" aria-label="Gold shop">◉ <b id="gold-total">0</b></button><button id="sound" aria-pressed="false">Sound off</button><button class="map-button" id="map-open">▦ <span>Adventure map</span></button></div>
     </header>
     <nav class="journey" aria-label="Play sequence">
@@ -67,6 +68,12 @@
           <div class="effects" id="effects" aria-hidden="true"></div>
         </div>
         <p id="valley-ghost-live" hidden role="status"></p>
+        <span id="designs-goal-live" class="sr-status" aria-live="polite" aria-atomic="true"></span>
+        <div id="designs-switch" class="design-switch" hidden>
+          <label>First tile <select id="designs-from"></select></label>
+          <label>Adjacent tile <select id="designs-to"></select></label>
+          <button id="designs-swap" type="button">Swap selected tiles</button>
+        </div>
         <div id="valley-magnifier" class="valley-neighbours" hidden aria-label="Focused tile magnifier"></div>
         <div class="actions">
           <button id="hint">✦ Hint</button>
@@ -107,7 +114,7 @@
   </main>
 
   <dialog id="home" aria-labelledby="home-title">
-    <div class="dialog-head"><h2 id="home-title">Orchard Highlands</h2><button id="home-close" aria-label="Close Home">×</button></div>
+    <div class="dialog-head"><h2 id="home-title">Orchard Designs</h2><button id="home-close" aria-label="Close Home">×</button></div>
     <p id="home-next"></p>
     <p class="valley-cloud-note" id="valley-cloud-note" hidden><button id="valley-cloud-compare" type="button">Linked save changed · compare</button></p>
     <div class="home-expedition"><button id="home-expedition">Expedition board</button><button id="home-backup">Save and transfer</button><button id="home-routes">Orchard routes</button><button id="home-fusion">Fruit fusion lab</button><button id="home-jubilee">Gold and celebrations</button><button id="home-shareboard">Challenge codes</button><button id="home-recipes">Recipe book</button></div>
@@ -257,6 +264,7 @@
     <div class="expedition-actions">
       <label>Nutrition basis <select id="valley-serving"><option value="100">Per 100 g</option><option value="portion">USDA portion</option></select></label>
       <button id="valley-inspect" type="button">Inspect fruit</button>
+      <button id="designs-compare-fruit" type="button">Compare fruit</button>
     </div>
     <div id="fruit-guide-list"></div>
     <p><a href="https://www.ars.usda.gov/ARSUserFiles/80400535/Data/SR/SR28/reports/sr28fg09.pdf" target="_blank" rel="noopener noreferrer">USDA fruit nutrient data</a></p>
@@ -320,7 +328,7 @@
       <label>Clip <select id="harvest-highlight-trim"><option value="all">Selected move</option><option value="first">First cascade</option><option value="last">Last cascade</option></select></label>
       <label><input type="checkbox" id="harvest-highlight-caption"> Level caption</label>
     </div>
-    <button id="review-highlight" type="button" hidden>Export winning replay GIF</button><p id="review-highlight-status" role="status"></p>
+    <button id="review-highlight" type="button" hidden>Export winning replay GIF</button><button id="designs-video" type="button" hidden>Export captioned video</button><p id="review-highlight-status" role="status"></p>
     <button id="review-save-race" type="button" hidden>Save replay race</button>
     <section id="timeout-recap" class="trial-card" aria-label="Remaining targets" hidden></section>
     <button id="keep-review" type="button" hidden>Stay on Review</button>
@@ -412,6 +420,8 @@
       <h3>Side missions</h3>
       <label>Level <input id="route-level" type="number" min="1" max="10000" value="1"></label>
       <label>Route <select id="route-kind"></select></label>
+      <label>Route rules <select id="designs-modifier"><option value="standard">Standard</option><option value="quick">Move limit</option><option value="clean">No boosters</option></select></label>
+      <p id="designs-route-record"></p>
       <div class="expedition-actions"><button id="valley-race" type="button" hidden>Race your route record</button><button id="valley-pin" type="button">Pin route to Android Home</button></div>
     <p id="valley-pin-status" role="status"></p>
     <p id="route-help"></p>
@@ -469,6 +479,9 @@
     <p id="forge-plan-a-result"></p><p id="forge-plan-b-result"></p>
     <p>Preview both choices from the same board. The game board stays in place.</p>
     <button id="forge-plan-compare">Compare</button>
+    <label>Second swap after move A <select id="designs-second"></select></label>
+    <div id="designs-plan-board" class="board journey-mini"></div>
+    <p id="designs-plan-result" role="status"></p>
   </dialog>
   <dialog id="harvest-home" aria-labelledby="harvest-title">
     <div class="dialog-head"><h2 id="harvest-title">Harvest tools</h2><button id="harvest-close" aria-label="Close Harvest tools">×</button></div>
@@ -488,6 +501,14 @@
       <label><input id="valley-lowflash" type="checkbox"> Gentle light effects</label>
       <label><input id="valley-zoomboard" type="checkbox"> Show focused fruit magnifier</label>
       <label>Orchard ambience <input id="valley-ambience" type="range" min="0" max="100" value="0"></label>
+      <h3>Board controls and feedback</h3>
+      <label><input id="designs-fold" type="checkbox"> Follow tabletop posture</label>
+      <label><input id="designs-battery" type="checkbox"> Battery-saving graphics</label>
+      <label><input id="designs-narration" type="checkbox"> Announce goal changes</label>
+      <label><input id="designs-scan" type="checkbox"> Show button-only swaps</label>
+      <label>Vibration event <select id="designs-haptic-kind"><option value="matchPulse">Match</option><option value="powerPulse">Power</option><option value="rewardPulse">Reward</option></select></label>
+      <label>Strength <input id="designs-haptic-level" type="range" min="0" max="100" value="100"></label>
+      <button id="designs-haptic-preview" type="button">Preview vibration</button>
       <h3>Board display</h3>
       <label>Control placement <select id="journey-layout"><option value="standard">Standard</option><option value="tabletop">Tabletop</option></select></label>
       <label><input type="checkbox" id="journey-captions"> Caption board cues</label>
@@ -530,6 +551,11 @@
     <div class="dialog-head"><h2 id="valley-title">Highlands trail</h2><button id="valley-home-close" aria-label="Close Highlands trail">×</button></div>
     <h3>Restore the orchard</h3>
     <p id="valley-story"></p>
+    <div class="design-groves">
+      <figure id="designs-hillside"><div class="design-scenery hillside" aria-hidden="true"></div><figcaption>Hillside grove</figcaption></figure>
+      <figure id="designs-riverside"><div class="design-scenery riverside" aria-hidden="true"></div><figcaption>Riverside grove</figcaption></figure>
+    </div>
+    <label>Restored grove appearance <select id="designs-scene"><option value="morning">Morning</option><option value="golden">Golden hour</option><option value="moon">Moonlight</option></select></label>
     <div class="expedition-actions"><button id="valley-grove">Restore the hillside grove</button><button id="valley-marsh">Restore the riverside grove</button></div>
     <h3>Daily three-board trek</h3>
     <p id="valley-trek-status"></p><button id="valley-trek">Play today’s trek</button>
@@ -537,6 +563,8 @@
     <label>Fruit packet <select id="valley-draft"><option value="draftsun">Sun</option><option value="draftcanopy">Canopy</option><option value="draftrain">Rain</option></select></label>
     <p id="valley-draft-note"></p><button id="valley-draft-play">Plant this packet</button>
     <h3>Harvest stamp album</h3><div id="valley-album"></div>
+    <div id="designs-stamp-sets"></div>
+    <h3>Personal co-op medals</h3><p id="designs-partner-medals"></p>
     <button id="valley-home-return">Home</button>
   </dialog>
   <dialog id="valley-power-dialog" aria-labelledby="valley-power-title">
@@ -550,6 +578,15 @@
     <label>Fruit <select id="valley-inspect-fruit"></select></label>
     <label>Zoom <input id="valley-inspect-zoom" type="range" min="1" max="2" step=".1" value="1"></label>
     <div id="valley-fruit-images"><figure id="valley-whole"></figure><figure id="valley-section"></figure></div>
+  </dialog>
+  <dialog id="designs-nutrition" aria-labelledby="designs-nutrition-title">
+    <div class="dialog-head"><h2 id="designs-nutrition-title">Compare fruit by weight</h2><button id="designs-nutrition-close" aria-label="Close fruit comparison">×</button></div>
+    <div class="talent-selects">
+      <label>First fruit <select id="designs-fruit-a"></select></label>
+      <label>Second fruit <select id="designs-fruit-b"></select></label>
+      <label>Edible weight <select id="designs-grains"><option value="50">50 g</option><option value="100" selected>100 g</option><option value="150">150 g</option><option value="200">200 g</option></select></label>
+    </div>
+    <div id="designs-nutrition-result" class="journey-comparison"></div>
   </dialog>
 </body>
 </html>

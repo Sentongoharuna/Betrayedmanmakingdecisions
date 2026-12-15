@@ -9,7 +9,7 @@
   const recipes = extras.recipes ?? {};
   const comebacks = new Map(extras.comebacks ?? []);
   const beta = new Map(extras.beta ?? []);
-  const newerRoutes = new Set(Object.keys(engine.routeModes).slice(-23));
+  const newerRoutes = new Set(Object.keys(engine.routeModes).slice(-28));
   let lastFailure;
   let outfit = extras.outfit ?? 'classic';
   let heat = window.OrchardDevice?.thermalStatus?.() ?? 0;
@@ -50,6 +50,11 @@
       lantern: route.objective ? 'Lantern ' + (route.stage + 1) + ' of ' + route.total + ' · clue at ' + expedition.coordinate(route.objective.cell) : 'Hidden trail lit',
       storm: 'Next gust ' + ((Math.floor((route.turns + 1) / 2) % 2 ? -1 : 1) * (route.transport?.[0] % 16 ? -1 : 1) < 0 ? 'left' : 'right'),
       relay: window.journeyPlayer?.(route.turns % 2) + '’s turn · bonus for ' + nutrition.fruits[route.players?.[route.turns % 2]]?.name,
+      pressure: 'Bank ' + Math.min(route.stage + 1, route.total) + '/' + route.total + ' · ' + route.pending.length + ' valves left',
+      graft: route.opened + '/' + route.total + ' graft sockets used',
+      weighted: route.pods.length + ' baskets left · match the marked weight to lift faster',
+      shelter: (route.shelters?.length ?? 0) + ' active shelters · gust ' + (route.direction < 0 ? 'left' : 'right'),
+      compost: route.opened + '/' + route.total + ' compost beds converted',
       ripe: route.turns < 2 ? 'Ripens after ' + (2 - route.turns) + ' moves' : 'Ripe beds · extra points for clearing marked tiles',
       lift: route.pods.length ? route.pods.length + ' baskets climbing to the marked exits' : 'Baskets delivered to the canopy',
       trek: 'Trek board ' + Math.min(3, route.stage + 1) + '/3 · one move budget',
@@ -82,7 +87,7 @@
     $('harvest-preview-play').onclick = () => enterPreview(kind, enter);
     $('harvest-preview-practice').onclick = () => enterPreview(kind, () => {
       $('routes').close();
-      start(id, true, null, false, null, null, null, null, { variant: kind });
+      start(id, true, null, false, null, null, null, null, { variant: kind, modifier: $('designs-modifier').value });
     });
     return true;
   }
@@ -271,7 +276,7 @@
   $('harvest-outfit').addEventListener('change', event => { outfit = event.target.value; save(); });
   $('harvest-beta-reset').addEventListener('click', () => { beta.clear(); save(); showOptions(); });
   $('harvest-beta-export').addEventListener('click', () => {
-    const payload = JSON.stringify({ build: '1.17', boards: Object.fromEntries(beta) }, null, 2);
+    const payload = JSON.stringify({ build: '1.18', boards: Object.fromEntries(beta) }, null, 2);
     const url = URL.createObjectURL(new Blob([payload], { type: 'application/json' }));
     const link = document.createElement('a');
     link.href = url;

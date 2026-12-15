@@ -148,6 +148,24 @@ async function run() {
         await page.locator('#valley-draft-play').click();
         assert.match(await page.locator('#level-title').textContent(), /Seed Draft/);
         assert.ok(await page.locator('#board .cell[data-color="9"], #board .cell[data-color="10"]').count());
+        await page.locator('#step-home').click();
+        await page.locator('#home-routes').click();
+        await page.locator('#route-kind').selectOption('pressure');
+        await page.locator('#designs-modifier').selectOption('quick');
+        await page.locator('#route-practice').click();
+        await page.locator('#harvest-preview-practice').click();
+        assert.match(await page.locator('#level-title').textContent(), /Reservoir Pressure/);
+        await page.locator('#practice-plan').click();
+        assert.match(await page.locator('#designs-plan-result').textContent(), /After first swap/);
+        assert.equal(await page.locator('#designs-plan-board .cell').count(), 64);
+        await page.locator('#forge-plan-close').click();
+        await page.locator('#step-home').click();
+        await page.locator('#home-guide').click();
+        await page.locator('#designs-compare-fruit').click();
+        assert.match(await page.locator('#designs-nutrition-result').textContent(), /100 g raw edible portion/);
+        await page.locator('#designs-nutrition-close').click();
+        await page.locator('#guide-close').click();
+
 
 
       }

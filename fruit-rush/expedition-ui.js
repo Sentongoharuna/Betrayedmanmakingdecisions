@@ -271,7 +271,7 @@ $('home-backup').addEventListener('click', () => {
 $('backup-close').addEventListener('click', () => $('backup').close());
 $('backup-home').addEventListener('click', () => closeToHome('backup'));
 $('backup-save').addEventListener('click', () => {
-  const text = JSON.stringify(saveEnvelope());
+  const text = JSON.stringify(saveEnvelope(true));
   if (window.OrchardDevice) {
     window.OrchardDevice.saveBackup(text);
     return;
@@ -304,7 +304,7 @@ function storeBackup(merge) {
       $('backup-status').textContent = 'Storage could not keep a rollback copy. Export your current save first.';
       return;
     }
-    localStorage.setItem(slotKey, JSON.stringify(merge ? expedition.mergeSave(saveEnvelope(), pendingBackup) : pendingBackup));
+    localStorage.setItem(slotKey, JSON.stringify(merge ? expedition.mergeSave(saveEnvelope(true), pendingBackup) : pendingBackup));
     location.reload();
   } catch {
     $('backup-status').textContent = 'The selected backup could not be saved on this device.';

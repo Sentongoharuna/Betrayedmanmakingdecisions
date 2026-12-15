@@ -64,7 +64,7 @@ for (const [button, trial] of [['route-play', false], ['route-practice', true]])
     const kind = routeKind.value;
     const enter = () => {
       $('routes').close();
-      start(id, trial, null, false, null, null, null, null, { variant: kind });
+      start(id, trial, null, false, null, null, null, null, { variant: kind, modifier: $('designs-modifier').value });
     };
     if (!window.harvestPreview?.(kind, id, enter)) enter();
   });

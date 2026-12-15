@@ -268,6 +268,16 @@ const FruitArt = (() => {
         oval(ctx, x - size * .42, y - size * .55, size * .19, size * .09, -.45, '#ffffffce');
       }
     }
+    if (resolution >= 500) {
+      for (const [x, y, size] of dewPoints[id]) {
+        const sparkle = ctx.createRadialGradient(x - size * .38, y - size * .46, 0, x, y, size);
+        sparkle.addColorStop(0, '#ffffffa8');
+        sparkle.addColorStop(.48, '#fffce75c');
+        sparkle.addColorStop(1, '#fffce700');
+        oval(ctx, x, y, size * .92, size * .85, -.3, sparkle);
+        oval(ctx, x + size * .08, y + size * .69, size * .33, size * .14, -.34, '#d9ffe356');
+      }
+    }
     const rim = ctx.createLinearGradient(30, 29, 70, 83);
     rim.addColorStop(0, '#fff8cc8f');
     rim.addColorStop(.55, '#fff8cc00');
@@ -287,7 +297,7 @@ const FruitArt = (() => {
   let seedReady = false;
   function install(profile = 'balanced') {
     if (installed === profile) return;
-    const requested = { economy: 260, balanced: 544, detail: 832 }[profile];
+    const requested = { economy: 260, balanced: 560, detail: 864 }[profile];
     const root = document.documentElement;
     function put(id, resolution) {
       const src = render(id, resolution);

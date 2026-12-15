@@ -159,7 +159,7 @@ $('shareboard-close').addEventListener('click', () => {
 $('shareboard-generate').addEventListener('click', () => {
   const code = expedition.packChallenge($('shareboard-level').valueAsNumber, shareVariant.value, $('shareboard-clock').value);
   $('shareboard-code').value = code ?? '';
-  $('shareboard-status').textContent = code ? 'Code ready to share.' : 'Choose a level from 1 to 10,000.';
+  $('shareboard-status').textContent = code ? 'Code ready to share · rules v1.18.' : 'Choose a level from 1 to 10,000.';
 });
 $('shareboard-send').addEventListener('click', async () => {
   const field = $('shareboard-code');
@@ -185,7 +185,7 @@ $('shareboard-open').addEventListener('click', () => {
     return;
   }
   $('challenge-share').close();
-  start(challenge.id, false, null, false, null, null, null, null, { variant, clock: challenge.clock });
+  start(challenge.id, false, null, false, null, null, null, null, { variant, clock: challenge.clock, rules: challenge.rules });
 });
 
 function mascotColor() {

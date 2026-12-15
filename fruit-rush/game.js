@@ -30,7 +30,14 @@ const supplyKey = profileStorage('fruit-rush-supplies-v2');
 const slotKey = profileStorage('fruit-rush-save-v3');
 const expedition = OrchardExpedition;
 let savedSlot;
-try { savedSlot = expedition.parseBackup(localStorage.getItem(slotKey)); } catch {}
+try {
+  savedSlot = expedition.parseBackup(localStorage.getItem(slotKey));
+  for (const [name, values] of Object.entries(savedSlot?.extras ?? {})) {
+    const key = profileStorage(expedition.extraKeys[name]);
+    const old = JSON.parse(localStorage.getItem(key)) ?? {};
+    localStorage.setItem(key, JSON.stringify({ ...old, ...values, settings: { ...old.settings, ...values.settings } }));
+  }
+} catch {}
 let activeRun = null;
 let weeklyWeek = null;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -95,7 +102,7 @@ try {
   if (Array.isArray(saved.cosmetics)) supplies.cosmetics = skins.filter(item => item === 'orchard' || saved.cosmetics.includes(item));
   if (supplies.cosmetics.includes(saved.cosmetic)) supplies.cosmetic = saved.cosmetic;
   supplies.timeRecords = Object.fromEntries(Object.entries(saved.timeRecords ?? {}).filter(([id, entry]) =>
-    /^(campaign|waterway|vines|drops|gates|fork|delivery|finale|islands|chutes|lanes|weeds|shields|shortcut|detour|bridge|sluice|switchlane|nursery|lock|dispenser|crossgate|medley|pollinate|valves|packing|tide|lantern|storm|relay|carry|ripe|lift|draftsun|draftcanopy|draftrain|trek|teamharvest|fork|delivery|finale):[1-9]\d{0,4}:(standard|sprint|relaxed)$/.test(id) &&
+    /^(campaign|waterway|vines|drops|gates|fork|delivery|finale|islands|chutes|lanes|weeds|shields|shortcut|detour|bridge|sluice|switchlane|nursery|lock|dispenser|crossgate|medley|pollinate|valves|packing|tide|lantern|storm|relay|carry|ripe|lift|draftsun|draftcanopy|draftrain|trek|teamharvest|pressure|graft|weighted|shelter|compost|fork|delivery|finale):[1-9]\d{0,4}:(standard|sprint|relaxed)$/.test(id) &&
     Number.isInteger(entry) && entry > 0 && entry <= 1800));
   if (saved.race && saved.race.day === null && saved.race.week === null && Array.isArray(saved.race.actions) &&
     saved.race.actions.length <= 64) supplies.race = saved.race;
@@ -127,7 +134,7 @@ function readExpedition(raw = {}) {
         .map((score, index) => ({ ...score, player: score.player === 1 || score.player === 2 ? score.player : index % 2 + 1 }))
     } : null,
     routes: [...new Set((Array.isArray(raw.routes) ? raw.routes : []).filter(id =>
-      typeof id === 'string' && /^(waterway|vines|drops|gates|fork|delivery|finale|islands|chutes|lanes|weeds|shields|shortcut|detour|bridge|sluice|switchlane|nursery|lock|dispenser|crossgate|medley|pollinate|valves|packing|tide|lantern|storm|relay|carry|ripe|lift|draftsun|draftcanopy|draftrain|trek|teamharvest):[1-9]\d{0,4}$/.test(id)))],
+      typeof id === 'string' && /^(waterway|vines|drops|gates|fork|delivery|finale|islands|chutes|lanes|weeds|shields|shortcut|detour|bridge|sluice|switchlane|nursery|lock|dispenser|crossgate|medley|pollinate|valves|packing|tide|lantern|storm|relay|carry|ripe|lift|draftsun|draftcanopy|draftrain|trek|teamharvest|pressure|graft|weighted|shelter|compost):[1-9]\d{0,4}$/.test(id)))],
     medalOrchards: Object.fromEntries(Object.entries(raw.medalOrchards ?? {}).filter(([key, medals]) =>
       /^\d+$/.test(key) && Number(key) >= 1 && Number(key) <= 100 && Array.isArray(medals))
       .map(([key, medals]) => [key, ids(medals).filter(id => id < nutrition.fruits.length * 2)])),
@@ -232,17 +239,19 @@ function renderBoard(values = state.board, crates = state.crates, hits = [], mov
     const milestone = route?.objective;
     const trailMark = milestone?.cell === index ? route.kind : milestone?.valveCell === index ? 'valve' :
       milestone?.alternative === index ? 'carry-power' : route?.pockets?.includes(index) ? (route.kind === 'ripe' ? 'ripe' : 'tide') :
-        route?.kind === 'lift' && route.exits.includes(index) ? 'lift-exit' : '';
+        route?.kind === 'weighted' && Object.values(route.weights).includes(index) ? 'counterweight' :
+        ['weighted', 'lift'].includes(route?.kind) && route.exits.includes(index) ? 'lift-exit' : '';
     const routeTile = trailMark || (route?.trigger === index ? (route.kind === 'switchlane' ? 'switch' : route.kind) :
-      route?.pending.includes(index) ? 'gate' :
-      route?.transport?.includes(index) ? (['lanes', 'switchlane', 'medley', 'storm'].includes(route.kind) ? 'lane' : route.kind === 'sluice' ? 'sluice' : 'chute') : route?.pods.includes(index) ? (route.kind === 'lift' ? 'lift-basket' : 'pod') :
-      layers ? (['vines', 'weeds'].includes(route.kind) ? 'vine' : route.kind === 'shields' ? 'shield' : 'dam') : route?.track.includes(index) ? 'water' :
+      route?.pending.includes(index) ? (route.kind === 'pressure' ? 'pressure' : 'gate') :
+      route?.kind === 'shelter' && route.track.includes(index) ? 'shelter' :
+      route?.transport?.includes(index) ? (['shelter', 'lanes', 'switchlane', 'medley', 'storm'].includes(route.kind) ? 'lane' : route.kind === 'sluice' ? 'sluice' : 'chute') : route?.pods.includes(index) ? (['weighted', 'lift'].includes(route.kind) ? 'lift-basket' : 'pod') :
+      layers ? (['vines', 'weeds'].includes(route.kind) ? 'vine' : route.kind === 'shields' ? 'shield' : ['graft', 'compost'].includes(route.kind) ? route.kind : 'dam') : route?.track.includes(index) ? 'water' :
       ['drops', 'delivery'].includes(route?.kind) && (route.kind !== 'delivery' || route.podTags?.[col]) &&
       (row === engine.WIDTH - 1 || route.exits.includes(index)) ? 'exit' : '');
     cell.dataset.routeTile = routeTile;
     const podTag = route?.podTags?.[col];
     cell.dataset.podTag = podTag ?? '';
-    cell.children[3].textContent = routeTile === 'vine' ? layers : podTag && ['pod', 'exit'].includes(routeTile) ? podTag : ({ gate: '▦', pod: '❧', dam: '▤', water: '≈', exit: '⇣', lane: route?.kind === 'lanes' ? '↻' : route?.direction < 0 ? '←' : '→', chute: '⇄', shield: '◈', bridge: route?.opened ? '✓' : '⊕', sluice: index === route?.transport?.[0] ? '⇢' : '⇥', switch: '↶', nursery: route?.delivered ? '✓' : route?.produced ? '❧' : '♧', lock: route?.opened ? '✓' : '◇', dispenser: '◉', crossgate: '✚', pollinate: '✿', valves: '≋', valve: '↶', lantern: '◈', tide: '≈', ripe: route?.turns >= 2 ? '✺' : '·', trek: '◉', 'lift-exit': '⇡', 'lift-basket': '▥', carry: '+1', 'carry-power': '✦' }[routeTile] ?? '');
+    cell.children[3].textContent = routeTile === 'vine' ? layers : podTag && ['pod', 'exit'].includes(routeTile) ? podTag : ({ gate: '▦', pod: '❧', dam: '▤', water: '≈', exit: '⇣', lane: route?.kind === 'lanes' ? '↻' : route?.direction < 0 ? '←' : '→', chute: '⇄', shield: '◈', bridge: route?.opened ? '✓' : '⊕', sluice: index === route?.transport?.[0] ? '⇢' : '⇥', switch: '↶', nursery: route?.delivered ? '✓' : route?.produced ? '❧' : '♧', lock: route?.opened ? '✓' : '◇', dispenser: '◉', crossgate: '✚', pollinate: '✿', valves: '≋', valve: '↶', lantern: '◈', tide: '≈', ripe: route?.turns >= 2 ? '✺' : '·', trek: '◉', 'lift-exit': '⇡', 'lift-basket': '▥', pressure: '◉', graft: '✧', compost: '✦', shelter: route?.shelters?.includes(index) ? '▰' : '⌂', counterweight: '⇵', carry: '+1', 'carry-power': '✦' }[routeTile] ?? '');
     cell.classList.toggle('crate', boxed.has(index));
     cell.classList.toggle('charged', power !== 0);
     cell.classList.toggle('burst', power === engine.BURST);
@@ -285,6 +294,7 @@ function renderBoard(values = state.board, crates = state.crates, hits = [], mov
         selected >= 0 && engine.adjacent(selected, index) ? ', activate to swap' : ''));
   });
   window.valleyTools?.();
+  window.designsBoard?.();
 }
 
 function aimedTalent(values) {
@@ -379,11 +389,12 @@ function start(id, isPractice = false, day = null, withSeed = false, giant = nul
   dailyDay = day;
   weeklyWeek = week;
   const base = restored?.level ?? (day === null ? engine.generate(id) : engine.generateDaily(day));
-  level = !restored && mode.variant ? engine.routeLevel(base, mode.variant) : base;
+  level = !restored && mode.variant ? engine.routeBoard(base, mode.variant, mode.modifier) : base;
   state = restored?.state ?? engine.createState(level);
   activeRun = restored ? mode.run ?? savedSlot.run : { id, day, week, practice: isPractice, seed: false, giant: null, advantage,
     variant: mode.variant, division: mode.division, duel: mode.duel, round: mode.round, challengeClock: mode.clock,
-    ghost: mode.ghost, actions: [] };
+    ghost: mode.ghost, routeModifier: mode.modifier, rules: mode.rules,
+    boardProof: engine.boardFingerprint(level), actions: [] };
   review = restored?.review ?? { moves: 0, cascade: 0, fusions: 0, boosted: false, advantage: false, talents: new Set(), impact: 0 };
   if (!restored) {
     if (advantage && level.field) {
@@ -429,6 +440,7 @@ function start(id, isPractice = false, day = null, withSeed = false, giant = nul
   window.journeyPractice?.();
   OrchardAudio.setLandscape?.(Math.floor((level.orchard - 1) / 10));
   window.valleyRound?.();
+  window.designsRound?.();
   window.jubileeRound?.();
   window.forgeWeeklyStart?.();
   if (!restored || mode.run) persistSupplies();
@@ -511,6 +523,7 @@ function lock(locked) {
   busy = locked;
   window.journeyPractice?.();
   window.valleyTools?.();
+  window.designsBoard?.();
   $('hint').disabled = locked || finished || !supplies.settings.hints;
   for (const id of ['home', 'map', 'workshop', 'brief', 'play']) $('step-' + id).disabled = locked;
   $('step-review').disabled = locked || !finished;
@@ -607,7 +620,7 @@ async function showMove(result) {
       OrchardAudio.play(beat === 1 && result.fusion ? 'fusion' : frame.blasts.length && !frame.blasts.some(cell =>
         engine.TALENTS.includes(engine.power(frame.board[cell])) && supplies.options.talentSound !== 'classic') ? 'power' :
         frame.blasts.length ? 'quiet' : 'match', { beat });
-      if (beat === 1) buzz(result.fusion ? [25, 35, 28] : frame.blasts.length ? 25 : 12);
+      if (beat === 1) buzz(result.fusion ? [25, 35, 28] : frame.blasts.length ? 25 : 12, frame.blasts.length ? 'powerPulse' : 'matchPulse');
       animateJuice(frame);
       if (beat === 1 && result.fusion) showBoardEffect('combo-toast', result.fusion);
       else if (frame.blasts.some(cell => engine.power(frame.board[cell]) >= engine.GIANT)) showBoardEffect('combo-toast', 'Giant Harvest');
@@ -622,7 +635,7 @@ async function showMove(result) {
           const color = engine.color(tile);
           review.talents.add(color * 2 + mode);
           if (supplies.options.talentSound === 'signature') OrchardAudio.play('talent', { color, mode });
-          buzz(nutrition.talents[color].haptic[mode]);
+          buzz(nutrition.talents[color].haptic[mode], 'powerPulse');
         }
         showPower(cell, engine.power(tile));
       }
@@ -635,6 +648,7 @@ async function showMove(result) {
   window.jubileeGhost?.();
   window.forgeWeeklySplit?.();
   window.valleySplit?.();
+  window.designsProgress?.();
   lock(false);
   if (engine.complete(state)) finish(true);
   else if (!state.moves) finish(false);
@@ -704,10 +718,12 @@ function animateJuice(frame) {
   });
 }
 
-function buzz(pattern) {
-  if (!supplies.settings.haptics) return;
+function buzz(pattern, channel = 'matchPulse', preview = false) {
+  if (!preview && !supplies.settings.haptics) return;
   const intensity = { soft: .55, normal: 1, strong: 1.5 }[supplies.options.haptic];
-  const values = (Array.isArray(pattern) ? pattern : [pattern]).map(time => Math.round(time * intensity));
+  const strength = window.designsPulse?.(channel) ?? 1;
+  if (!strength) return;
+  const values = (Array.isArray(pattern) ? pattern : [pattern]).map(time => Math.round(time * intensity * strength));
   if (window.OrchardDevice) window.OrchardDevice.pulse(JSON.stringify(values));
   else if (typeof navigator.vibrate === 'function') navigator.vibrate(values);
 }
@@ -721,12 +737,20 @@ function localDay() {
   return [now.getFullYear(), now.getMonth() + 1, now.getDate()].join('-');
 }
 
-function saveEnvelope() {
-  return {
+function saveEnvelope(includeExtras = false) {
+  const snapshot = {
     format: 'Fruit Rush', version: 1, savedAt: new Date().toISOString(), progress, supplies,
     run: !finished && activeRun && (activeRun.actions.length || activeRun.deadline || activeRun.advantage || activeRun.giant || activeRun.seed || activeRun.variant || activeRun.practice || weeklyWeek !== null) &&
       activeRun.actions.length <= expedition.cap ? activeRun : null
   };
+  if (includeExtras) {
+    const raw = {};
+    for (const [name, key] of Object.entries(expedition.extraKeys)) {
+      try { raw[name] = JSON.parse(localStorage.getItem(profileStorage(key))); } catch {}
+    }
+    snapshot.extras = expedition.extras(raw);
+  }
+  return snapshot;
 }
 
 function logMove(action) {
@@ -749,8 +773,8 @@ function renderTools() {
   $('harvest-count').textContent = supplies.harvest;
   $('replant-count').textContent = supplies.replant;
   $('water-count').textContent = supplies.water;
-  $('harvest').disabled = weeklyWeek !== null || dailyDay !== null || finished || busy || (supplies.harvest === 0 && !practice);
-  $('replant').disabled = weeklyWeek !== null || dailyDay !== null || finished || busy || (supplies.replant === 0 && !practice);
+  $('harvest').disabled = activeRun?.routeModifier === 'clean' || weeklyWeek !== null || dailyDay !== null || finished || busy || (supplies.harvest === 0 && !practice);
+  $('replant').disabled = activeRun?.routeModifier === 'clean' || weeklyWeek !== null || dailyDay !== null || finished || busy || (supplies.replant === 0 && !practice);
   $('water').disabled = finished || busy || !canExtend();
   $('harvest').setAttribute('aria-pressed', String(tool === 'harvest'));
   window.forgePlanner?.();
@@ -762,7 +786,7 @@ function renderTools() {
 }
 
 function canExtend() {
-  return !activeRun?.expired && weeklyWeek === null && dailyDay === null && !state.extended && (practice || supplies.water > 0);
+  return activeRun?.routeModifier !== 'clean' && !activeRun?.expired && weeklyWeek === null && dailyDay === null && !state.extended && (practice || supplies.water > 0);
 }
 
 function useExtension() {
@@ -1185,7 +1209,7 @@ function finish(won) {
   $('hint').disabled = true;
   renderTools();
   OrchardAudio.play(won ? 'win' : 'miss');
-  if (won) buzz([25, 45, 38]);
+  if (won) buzz([25, 45, 38], 'rewardPulse');
   const stars = state.moves >= 6 ? 3 : state.moves >= 3 ? 2 : 1;
   let dailyReward = false;
   let mysteryReward = false;
@@ -1361,6 +1385,7 @@ function finish(won) {
   $('review-time').hidden = !activeRun.deadline;
   window.journeyReview?.(won);
   window.valleyReview?.(won);
+  window.designsReview?.(won);
   if (activeRun.deadline) $('review-time').textContent = activeRun.expired ? 'Countdown ended. This attempt is closed.' :
     Math.max(0, Math.ceil((activeRun.deadline - Date.now()) / 1000)) + ' seconds remaining';
   window.orchardLocalizeRound?.();
@@ -1442,7 +1467,7 @@ $('hint').addEventListener('click', () => {
 
 });
 function retryCurrent() {
-  if (level.route) start(level.number, practice, null, false, null, null, null, null, { variant: level.route.kind });
+  if (level.route) start(level.number, practice, null, false, null, null, null, null, { variant: level.route.kind, modifier: activeRun.routeModifier });
   else if (weeklyWeek !== null) startWeekly(weeklyWeek, activeRun.division, activeRun.duel, activeRun.round);
   else previewMission(level.number, practice, dailyDay);
 }
@@ -1757,7 +1782,7 @@ function refreshSettings() {
   document.body.dataset.pace = supplies.options.pace;
   document.body.dataset.readability = supplies.options.readability;
   const androidMode = supplies.options.gameMode === 'system' ? window.OrchardDevice?.gameMode?.() : 0;
-  const graphics = (window.harvestThermal?.() ?? 0) >= 3 ? 'economy' : androidMode === 3 ? 'economy' : androidMode === 2 ? 'detail' : supplies.options.graphics;
+  const graphics = window.designsEconomy?.() || (window.harvestThermal?.() ?? 0) >= 3 ? 'economy' : androidMode === 3 ? 'economy' : androidMode === 2 ? 'detail' : supplies.options.graphics;
   document.body.dataset.graphics = graphics;
   document.body.dataset.cosmetic = supplies.cosmetic;
   document.body.dataset.scoreFx = supplies.options.scoreFx;
@@ -1774,7 +1799,7 @@ function refreshSettings() {
   OrchardAudio.configure({
     effects: supplies.sound, music: supplies.settings.music,
     effectsVolume: supplies.options.effectsVolume / 100, musicVolume: supplies.options.musicVolume / 100,
-    ambience: window.valleyAudio?.() ?? 0, region: Math.floor((level.orchard - 1) / 10)
+    ambience: window.designsEconomy?.() ? 0 : window.valleyAudio?.() ?? 0, region: Math.floor((level.orchard - 1) / 10)
   });
   $('hint').disabled = busy || finished || !supplies.settings.hints;
 }

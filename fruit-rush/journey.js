@@ -25,6 +25,7 @@
     } catch {}
   }
 
+  window.journeyPartner = () => settings.partner;
   window.journeyPlayer = index => {
     const profileId = index ? settings.partner : profileBook.active;
     return profileBook.slots.find(slot => slot.id === profileId)?.name ?? 'Player 2';
@@ -254,7 +255,7 @@
   $('journey-cloud-write').addEventListener('click', () => {
     if (!cloudReady) return;
     cloudStatus('Updating the linked file…');
-    cloud?.writeCloudSave?.(cloudProfile, JSON.stringify(saveEnvelope()));
+    cloud?.writeCloudSave?.(cloudProfile, JSON.stringify(saveEnvelope(true)));
   });
 
   display();
