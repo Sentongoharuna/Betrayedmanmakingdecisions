@@ -132,6 +132,22 @@ const FruitEngine = (() => {
     return state.goals.length > 0 && state.goals.every(goal => goalValue(state, goal) >= goal.amount);
   }
 
+  const lessons = [
+    { id: 'canopy', name: 'Canopy Wave', powers: [LINE, BURST], tip: 'Pair a Crossbeam and a Sunburst to spread the blast.' },
+    { id: 'bloom', name: 'Prism Bloom', powers: [PRISM, LINE], tip: 'Pair a Prism and a Crossbeam to clear matching fruit and nearby tiles.' },
+    { id: 'aurora', name: 'Orchard Aurora', powers: [PRISM, PRISM], tip: 'Pair two Prisms to strike all 64 tiles.' }
+  ];
+
+  function createLesson(id) {
+    const lesson = lessons.find(item => item.id === id);
+    if (!lesson) throw new RangeError('Unknown fusion lesson');
+    const board = freshBoard(random(901 + lessons.indexOf(lesson)), 6);
+    const pair = [27, 28];
+    pair.forEach((cell, index) => { board[cell] |= lesson.powers[index]; });
+    const state = createState({ board, crates: [], frost: [], nectar: [], colors: 6, moves: 1, refill: 631, goals: [] });
+    return { state, pair };
+  }
+
   function findHint(state) {
     if (state.moves < 1 || complete(state)) return null;
     const initial = state.goals.map(goal => goalValue(state, goal));
@@ -456,7 +472,7 @@ const FruitEngine = (() => {
     return level;
   }
 
-  return { WIDTH, CELLS, TOTAL, LINE, BURST, PRISM, MELON, MELON_LEVEL, GRAPE, GRAPE_LEVEL, PINEAPPLE, PINEAPPLE_LEVEL, isMystery, power, color, adjacent, runs, legalMoves, createState, generate, generateDaily, play, tap, replant, extend, findHint, seedCrossbeam, complete, goalValue };
+  return { WIDTH, CELLS, TOTAL, LINE, BURST, PRISM, MELON, MELON_LEVEL, GRAPE, GRAPE_LEVEL, PINEAPPLE, PINEAPPLE_LEVEL, isMystery, power, color, adjacent, runs, legalMoves, createState, generate, generateDaily, play, tap, replant, extend, findHint, seedCrossbeam, lessons, createLesson, complete, goalValue };
 })();
 
 if (typeof module !== 'undefined') module.exports = FruitEngine;

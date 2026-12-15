@@ -22,7 +22,8 @@ const supplyKey = 'fruit-rush-supplies-v2';
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const formatter = new Intl.NumberFormat('en');
 const number = value => formatter.format(value);
-const delay = time => new Promise(resolve => setTimeout(resolve, reducedMotion.matches ? 0 : time));
+const motionOff = () => reducedMotion.matches || !supplies.settings.effects;
+const delay = time => new Promise(resolve => setTimeout(resolve, motionOff() ? 0 : time));
 
 let progress = {};
 try {
@@ -35,7 +36,10 @@ try {
 } catch {
   // Storage may be unavailable in a restricted browser session.
 }
-const supplies = { harvest: 3, replant: 2, water: 1, last: '', sound: false, journal: FruitJournal.read() };
+const supplies = {
+  harvest: 3, replant: 2, water: 1, last: '', sound: false, journal: FruitJournal.read(),
+  settings: { briefings: true, hints: true, effects: true }, lessons: []
+};
 const rewardNames = { harvest: 'Harvest', replant: 'Replant', water: '+3 moves' };
 try {
   const saved = JSON.parse(localStorage.getItem(supplyKey)) || {};
@@ -45,6 +49,12 @@ try {
   if (typeof saved.last === 'string') supplies.last = saved.last;
   supplies.sound = saved.sound === true;
   supplies.journal = FruitJournal.read(saved.journal);
+  for (const key of Object.keys(supplies.settings)) {
+    if (typeof saved.settings?.[key] === 'boolean') supplies.settings[key] = saved.settings[key];
+  }
+  if (Array.isArray(saved.lessons)) {
+    supplies.lessons = engine.lessons.map(lesson => lesson.id).filter(id => saved.lessons.includes(id));
+  }
 } catch {
   // Continue with the starting basket when storage is restricted.
 }
@@ -66,6 +76,7 @@ let suppressClick = false;
 let orchardShown = 1;
 let resultAction;
 let pendingMission;
+let review;
 
 function firstUncleared() {
   let next = 1;
@@ -226,6 +237,9 @@ function start(id, isPractice = false, day = null, withSeed = false) {
   dailyDay = day;
   level = day === null ? engine.generate(id) : engine.generateDaily(day);
   state = engine.createState(level);
+  review = { moves: 0, cascade: 0, fusions: 0 };
+  $('step-review').disabled = true;
+  $('step-review').removeAttribute('aria-current');
   if (withSeed && !isPractice && day === null && supplies.harvest > 0) {
     engine.seedCrossbeam(state);
     supplies.harvest--;
@@ -237,7 +251,7 @@ function start(id, isPractice = false, day = null, withSeed = false) {
   busy = false;
   finished = false;
   pointer = null;
-  $('hint').disabled = false;
+  $('hint').disabled = !supplies.settings.hints;
   $('retry').disabled = false;
   $('map-open').disabled = false;
   $('daily-open').disabled = false;
@@ -304,7 +318,9 @@ function activate(index) {
 
 function lock(locked) {
   busy = locked;
-  $('hint').disabled = locked || finished;
+  $('hint').disabled = locked || finished || !supplies.settings.hints;
+  for (const id of ['home', 'map', 'workshop', 'brief', 'play']) $('step-' + id).disabled = locked;
+  $('step-review').disabled = locked || !finished;
   $('retry').disabled = locked;
   $('map-open').disabled = locked;
   $('supplies').disabled = locked;
@@ -315,7 +331,7 @@ function lock(locked) {
 }
 
 async function slide(a, b, failed = false) {
-  if (reducedMotion.matches || typeof cells[a].firstChild.animate !== 'function') return;
+  if (motionOff() || typeof cells[a].firstChild.animate !== 'function') return;
   const from = cells[a].getBoundingClientRect();
   const to = cells[b].getBoundingClientRect();
   const x = to.x - from.x;
@@ -348,12 +364,15 @@ async function trySwap(a, b) {
     lock(false);
     return;
   }
+  review.moves++;
   await showMove(result);
 }
 
 async function showMove(result) {
   clearSelection();
   lock(true);
+  review.cascade = Math.max(review.cascade, result.combo);
+  if (result.fusion) review.fusions++;
   $('moves').textContent = state.moves;
   const message = result.fusion || (result.shuffled ? 'Fresh board' : result.combo > 1 ? result.combo + '× cascade!' : 'Good match!');
   setMessage(message);
@@ -383,7 +402,7 @@ async function showMove(result) {
 }
 
 function showBoardEffect(className, label = '') {
-  if (reducedMotion.matches) return null;
+  if (motionOff()) return null;
   const effect = document.createElement('span');
   effect.className = className;
   effect.textContent = label;
@@ -463,6 +482,7 @@ function canExtend() {
 function useExtension() {
   if (!canExtend() || !engine.extend(state)) return;
   if ($('result').open) $('result').close();
+  $('step-review').disabled = true;
   spend('water');
   finished = false;
   clearSelection();
@@ -702,6 +722,11 @@ function finish(won) {
     $('result-play').textContent = 'Play again';
     resultAction = () => previewMission(level.number, practice, dailyDay);
   }
+  $('review-moves').textContent = number(review.moves);
+  $('review-cascade').textContent = review.cascade ? review.cascade + '×' : '0';
+  $('review-fusions').textContent = number(review.fusions);
+  fillMissionGoals($('review-goals'), state.goals, state);
+  $('step-review').disabled = false;
   $('result').showModal();
 }
 
@@ -753,7 +778,7 @@ board.addEventListener('keydown', event => {
 });
 
 $('hint').addEventListener('click', () => {
-  if (finished || busy) return;
+  if (finished || busy || !supplies.settings.hints) return;
   selected = -1;
   tool = '';
   renderTools();
@@ -767,22 +792,32 @@ $('hint').addEventListener('click', () => {
 });
 $('retry').addEventListener('click', () => previewMission(level.number, practice, dailyDay));
 
-function previewMission(id, isPractice = false, day = null) {
-  const mission = day === null ? engine.generate(id) : engine.generateDaily(day);
-  pendingMission = { id, isPractice, day };
-  $('brief-title').textContent = day !== null ? 'Daily Orchard' : 'Level ' + number(id);
-  const mode = isPractice ? 'Practice' : day !== null ? 'Daily puzzle' : mission.mystery ? 'Mystery Grove' : 'Campaign';
-  $('brief-info').textContent = mode + ' · ' + number(mission.moves) + ' moves';
-  $('brief-goals').replaceChildren(...mission.goals.map(goal => {
+function fillMissionGoals(container, goals, playedState = null) {
+  container.replaceChildren(...goals.map(goal => {
     const row = document.createElement('div');
     const { name, icon } = goalPresentation(goal);
     const label = document.createElement('span');
     label.append(icon, name);
     const target = document.createElement('strong');
-    target.textContent = number(goal.amount);
+    const value = playedState ? engine.goalValue(playedState, goal) : null;
+    target.textContent = value === null ? number(goal.amount) :
+      (value >= goal.amount ? '✓ ' : '') + number(Math.min(value, goal.amount)) + ' / ' + number(goal.amount);
     row.append(label, target);
     return row;
   }));
+}
+
+function previewMission(id, isPractice = false, day = null, force = false) {
+  if (!supplies.settings.briefings && !force) {
+    start(id, isPractice, day);
+    return;
+  }
+  const mission = day === null ? engine.generate(id) : engine.generateDaily(day);
+  pendingMission = { id, isPractice, day };
+  $('brief-title').textContent = day !== null ? 'Daily Orchard' : 'Level ' + number(id);
+  const mode = isPractice ? 'Practice' : day !== null ? 'Daily puzzle' : mission.mystery ? 'Mystery Grove' : 'Campaign';
+  $('brief-info').textContent = mode + ' · ' + number(mission.moves) + ' moves';
+  fillMissionGoals($('brief-goals'), mission.goals);
   $('brief-seed').checked = false;
   $('brief-booster').hidden = isPractice || day !== null || supplies.harvest < 1;
   $('briefing').showModal();
@@ -878,4 +913,138 @@ $('result-play').addEventListener('click', () => {
   resultAction();
 });
 
+const journeyDialogs = { home: 'home', map: 'map', workshop: 'workshop', brief: 'briefing', review: 'result' };
+const journeyObserver = new MutationObserver(() => {
+  const step = Object.keys(journeyDialogs).find(id => $(journeyDialogs[id]).open) ?? 'play';
+  for (const id of [...Object.keys(journeyDialogs), 'play']) {
+    const button = $('step-' + id);
+    if (id === step) button.setAttribute('aria-current', 'step');
+    else button.removeAttribute('aria-current');
+  }
+});
+for (const id of Object.values(journeyDialogs)) journeyObserver.observe($(id), { attributeFilter: ['open'] });
+
+function refreshSettings() {
+  for (const button of document.querySelectorAll('[data-setting]')) {
+    const value = supplies.settings[button.dataset.setting];
+    button.setAttribute('aria-pressed', String(value));
+    button.querySelector('b').textContent = value ? 'On' : 'Off';
+  }
+  document.body.classList.toggle('effects-off', !supplies.settings.effects);
+  $('hint').disabled = busy || finished || !supplies.settings.hints;
+}
+
+for (const button of document.querySelectorAll('[data-setting]')) {
+  button.addEventListener('click', () => {
+    const key = button.dataset.setting;
+    supplies.settings[key] = !supplies.settings[key];
+    if (key === 'hints' && !supplies.settings.hints) {
+      hinted = [];
+      renderBoard();
+    }
+    refreshSettings();
+    persistSupplies();
+  });
+}
+
+function openHome() {
+  $('home-next').textContent = 'Campaign resumes at Level ' + number(unlocked) + '.';
+  $('home').showModal();
+}
+
+$('step-home').addEventListener('click', openHome);
+$('home-close').addEventListener('click', () => $('home').close());
+$('home-play').addEventListener('click', () => {
+  $('home').close();
+  if (finished) $('result').showModal();
+});
+$('step-map').addEventListener('click', openMap);
+$('home-map').addEventListener('click', () => {
+  $('home').close();
+  openMap();
+});
+$('step-brief').addEventListener('click', () => previewMission(level.number, practice, dailyDay, true));
+$('step-play').addEventListener('click', () => focusCell(Math.max(0, selected)));
+$('step-review').addEventListener('click', () => { if (finished) $('result').showModal(); });
+
+let activeLesson = engine.lessons[0];
+let lessonRound;
+let lessonPick = -1;
+let lessonHits = [];
+
+function renderWorkshop() {
+  $('workshop-progress').textContent = supplies.lessons.length + ' / ' + engine.lessons.length + ' fusions practised';
+  $('workshop-help').textContent = activeLesson.tip;
+  $('workshop-lessons').replaceChildren(...engine.lessons.map(lesson => {
+    const button = document.createElement('button');
+    button.textContent = (supplies.lessons.includes(lesson.id) ? '✓ ' : '') + lesson.name;
+    button.setAttribute('aria-pressed', String(lesson === activeLesson));
+    button.addEventListener('click', () => startLesson(lesson));
+    return button;
+  }));
+  const board = $('workshop-board');
+  board.replaceChildren(...lessonRound.board.map((tile, index) => {
+    const isPair = lessonRound.pair.includes(index);
+    const cell = document.createElement(isPair ? 'button' : 'span');
+    const power = engine.power(tile);
+    cell.className = 'cell';
+    cell.classList.toggle('selected', index === lessonPick);
+    cell.classList.toggle('charged', power !== 0);
+    cell.classList.toggle('burst', power === engine.BURST);
+    cell.classList.toggle('prism', power === engine.PRISM);
+    cell.classList.toggle('lesson-impact', lessonHits.includes(index));
+    cell.append(fruit(engine.color(tile)));
+    if (isPair) {
+      cell.disabled = lessonHits.length > 0;
+      cell.setAttribute('aria-pressed', String(index === lessonPick));
+      cell.setAttribute('aria-label', (power === engine.PRISM ? 'Prism' : power === engine.BURST ? 'Sunburst' : 'Crossbeam') + ' at column ' + (index % engine.WIDTH + 1));
+      cell.addEventListener('click', () => selectLessonFruit(index));
+    }
+    return cell;
+  }));
+}
+
+function startLesson(lesson) {
+  activeLesson = lesson;
+  const { state, pair } = engine.createLesson(lesson.id);
+  lessonRound = { state, pair, board: state.board.slice() };
+  lessonHits = [];
+  lessonPick = -1;
+  $('workshop-result').textContent = 'Select the two powered fruits.';
+  renderWorkshop();
+}
+
+function selectLessonFruit(index) {
+  if (lessonPick < 0 || lessonPick === index) {
+    lessonPick = lessonPick === index ? -1 : index;
+    renderWorkshop();
+    $('workshop-board').children[index].focus();
+    return;
+  }
+  const result = engine.play(lessonRound.state, lessonPick, index, true);
+  lessonHits = result.frames[1].hits;
+  lessonPick = -1;
+  if (!supplies.lessons.includes(activeLesson.id)) {
+    supplies.lessons.push(activeLesson.id);
+    persistSupplies();
+  }
+  renderWorkshop();
+  $('workshop-result').textContent = result.fusion + ' · ' + number(lessonHits.length) + ' tiles struck on the first blast.';
+  $('workshop-reset').focus();
+}
+
+function openWorkshop() {
+  startLesson(activeLesson);
+  $('workshop').showModal();
+}
+$('step-workshop').addEventListener('click', openWorkshop);
+$('home-workshop').addEventListener('click', () => {
+  $('home').close();
+  openWorkshop();
+});
+for (const id of ['workshop-done', 'workshop-close']) $(id).addEventListener('click', () => $('workshop').close());
+$('workshop-reset').addEventListener('click', () => startLesson(activeLesson));
+
 start(unlocked);
+refreshSettings();
+openHome();

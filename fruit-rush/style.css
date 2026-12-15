@@ -972,3 +972,42 @@ h1, h2 { letter-spacing: -.035em; }
 .brief-booster input { width: 18px; min-height: 18px; accent-color: #bade83; }
 .brief-booster small { display: block; color: var(--muted); }
 #brief-play { min-width: 10rem; background: #d4ed8d; color: #132b1d; }
+
+.journey {
+  display: flex;
+  gap: 4px;
+  padding: 5px;
+  margin-bottom: 7px;
+  border-radius: 12px;
+  background: #102724dc;
+  border: 1px solid #5b7964;
+}
+.journey button {
+  flex: 1;
+  min-width: 0;
+  min-height: 32px;
+  padding: 2px;
+  font-size: clamp(.67rem, 1.45vw, .85rem);
+}
+.journey button[aria-current="step"] { border-color: #def49a; background: #465d37; color: #f5ffde; }
+#home-next, #workshop-progress, #workshop-help, #workshop-result { margin: 10px 0; color: var(--muted); }
+.journey-settings { display: grid; gap: 5px; margin-bottom: 14px; }
+.journey-settings button { display: flex; align-items: center; justify-content: space-between; }
+.journey-settings b {
+  min-width: 2.6rem; border-radius: 8px; padding: 2px 5px; background: #473b3b; font-size: .8rem;
+}
+.journey-settings [aria-pressed="true"] b { background: #3d5c39; color: #e4fbb2; }
+.workshop-lessons { display: flex; flex-wrap: wrap; gap: 5px; }
+.workshop-lessons button { flex: 1; padding-inline: 7px; }
+.workshop-lessons button[aria-pressed="true"] { border-color: #def49a; color: #def49a; }
+.workshop-board { width: min(100%, 300px); margin: 8px auto; }
+.workshop-board span.cell { min-height: 0; }
+.workshop-board button.cell { border: 2px solid #def49a; }
+.workshop-board .lesson-impact { background: #637949; border-color: #c9ed8b; opacity: 1; }
+.review-metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 0 0 10px; }
+.review-metrics > div { background: #102d29; border-radius: 7px; padding: 6px 3px; }
+.review-metrics dt { color: var(--muted); font-size: .74rem; }
+.review-metrics dd { margin: 3px 0 0; color: var(--lime); font-weight: 700; }
+.effects-off .cell .fruit, .effects-off .cell.hinted, .effects-off .cell.hit .juice-splash { animation: none; }
+.effects-off .cell.hinted { outline: 2px solid #ebf7b8; outline-offset: -3px; }
+@media (max-width: 720px) { .journey { margin-bottom: 6px; } }

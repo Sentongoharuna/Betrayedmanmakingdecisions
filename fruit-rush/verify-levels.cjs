@@ -202,3 +202,19 @@ assert.equal(journalEngine.stats(mastery, cleared).nutrition, 2);
 assert.equal(journalEngine.claim(mastery, cleared, 'grove-master'), 'replant');
 assert.equal(journalEngine.claim(mastery, cleared, 'grove-master'), null);
 console.log('Verified objective hints, seeded powers, fusion, and one-time mastery rewards.');
+
+for (const lesson of engine.lessons) {
+  for (const reverse of [false, true]) {
+    const { state, pair } = engine.createLesson(lesson.id);
+    const order = reverse ? pair.slice().reverse() : pair;
+    assert.equal(engine.runs(state.board).length, 0);
+    assert.equal(state.moves, 1);
+    const result = engine.play(state, ...order, true);
+    assert.equal(result.fusion, lesson.name);
+    assert.equal(state.moves, 0);
+    assert.ok(result.frames[1].hits.length > 8);
+    if (lesson.id === 'aurora') assert.equal(result.frames[1].hits.length, engine.CELLS);
+  }
+}
+assert.throws(() => engine.createLesson('unknown'), RangeError);
+console.log('Verified all three workshop lessons in either selection order.');

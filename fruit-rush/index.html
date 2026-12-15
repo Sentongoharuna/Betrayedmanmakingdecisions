@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#102728">
-  <title>Fruit Rush — Orchard Tactics</title>
+  <title>Fruit Rush — Orchard Workshop</title>
   <link rel="stylesheet" href="style.css">
   <script defer src="fruit-guide.js"></script>
   <script defer src="engine.js"></script>
@@ -16,9 +16,17 @@
   <canvas id="landscape" aria-hidden="true"></canvas>
   <main class="shell">
     <header class="top">
-      <div class="brand"><span class="brand-mark" aria-hidden="true"><span class="fruit" data-color="0"></span></span><div><h1>Fruit Rush</h1><p>Orchard Tactics</p></div></div>
+      <div class="brand"><span class="brand-mark" aria-hidden="true"><span class="fruit" data-color="0"></span></span><div><h1>Fruit Rush</h1><p>Orchard Workshop</p></div></div>
       <div class="navigation"><button id="sound" aria-pressed="false">Sound off</button><button class="map-button" id="map-open">▦ <span>Adventure map</span></button></div>
     </header>
+    <nav class="journey" aria-label="Play sequence">
+      <button id="step-home" type="button">Home</button>
+      <button id="step-map" type="button">Map</button>
+      <button id="step-workshop" type="button">Workshop</button>
+      <button id="step-brief" type="button">Brief</button>
+      <button id="step-play" type="button">Play</button>
+      <button id="step-review" type="button" disabled>Review</button>
+    </nav>
     <section class="campaign" aria-label="Campaign progress">
       <div><strong id="world">Orchard 1</strong> <span> / 100</span></div>
       <div><strong id="progress">0</strong> <span>/ 10,000 cleared</span></div>
@@ -71,6 +79,27 @@
       </aside>
     </section>
   </main>
+
+  <dialog id="home" aria-labelledby="home-title">
+    <div class="dialog-head"><h2 id="home-title">Orchard Workshop</h2><button id="home-close" aria-label="Close Home">×</button></div>
+    <p id="home-next"></p>
+    <div class="journey-settings" aria-label="Play settings">
+      <button type="button" data-setting="briefings" aria-pressed="true">Mission briefings <b>On</b></button>
+      <button type="button" data-setting="hints" aria-pressed="true">Goal-aware hints <b>On</b></button>
+      <button type="button" data-setting="effects" aria-pressed="true">Match effects <b>On</b></button>
+    </div>
+    <div class="result-actions"><button id="home-workshop">Fusion Workshop</button><button id="home-map">Adventure map</button><button id="home-play">Continue</button></div>
+  </dialog>
+
+  <dialog id="workshop" aria-labelledby="workshop-title">
+    <div class="dialog-head"><h2 id="workshop-title">Fusion Workshop</h2><button id="workshop-close" aria-label="Close workshop">×</button></div>
+    <p id="workshop-progress"></p>
+    <div id="workshop-lessons" class="workshop-lessons" aria-label="Choose a fusion lesson"></div>
+    <p id="workshop-help"></p>
+    <div id="workshop-board" class="board workshop-board" aria-label="Fusion practice board"></div>
+    <p id="workshop-result" role="status"></p>
+    <div class="result-actions"><button id="workshop-reset">Reset lesson</button><button id="workshop-done">Return to game</button></div>
+  </dialog>
 
   <dialog id="map" aria-labelledby="map-title">
     <div class="dialog-head"><h2 id="map-title">Adventure map</h2><button id="map-close" aria-label="Close level map">×</button></div>
@@ -141,6 +170,12 @@
     <div class="result-mark" id="result-mark" aria-hidden="true"></div>
     <h2 id="result-title"></h2>
     <p id="result-detail"></p>
+    <dl class="review-metrics">
+      <div><dt>Moves used</dt><dd id="review-moves"></dd></div>
+      <div><dt>Best cascade</dt><dd id="review-cascade"></dd></div>
+      <div><dt>Power fusions</dt><dd id="review-fusions"></dd></div>
+    </dl>
+    <div id="review-goals" class="brief-goals"></div>
     <button id="result-rescue" hidden>Use +3 moves</button>
     <div class="result-actions">
       <button id="result-map">Level map</button>
