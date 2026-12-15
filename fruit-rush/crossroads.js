@@ -53,7 +53,9 @@ function describeRoute() {
   $('route-help').textContent = engine.routeModes[kind].help + ' ' + reward;
   const locked=kind==='crown'&&!engine.markets.every(k=>routeRecord.routes.includes(k+':'+id));
   if(locked)$('route-help').textContent+=' Earn the four city seals in Pearl Cup to play for rewards.';
-  $('route-play').disabled = locked || !Number.isInteger(id) || id < 1 || id > unlocked;
+  const secret=kind==='cavern'&&progress[id]!==3, boss=kind==='guardian'&&id%50!==0;
+  if(secret||boss)$('route-help').textContent+=secret?' Earn three stars in the campaign first.':' Guardian rewards open every 50 levels.';
+  $('route-play').disabled = secret || boss || locked || !Number.isInteger(id) || id < 1 || id > unlocked;
   $('route-practice').disabled = !Number.isInteger(id) || id < 1 || id > engine.TOTAL;
 }
 
@@ -226,7 +228,7 @@ function timeText(seconds) {
 }
 function timeLimit(mission, division, clock = supplies.options.clock) {
   const terrain = mission.crates.length + mission.frost.length + mission.nectar.length;
-  const seconds = Math.max(65, mission.moves * 7 + terrain + (mission.route ? 14 : 0));
+  const seconds = mission.full ? 120+Math.round((mission.moves-20)*7.5) : Math.max(65, mission.moves * 7 + terrain + (mission.route ? 14 : 0));
   return Math.round(seconds * (division ? 1 : ({ standard: 1, relaxed: 1.5, sprint: .75 })[clock]));
 }
 function stopClock() {
@@ -295,7 +297,8 @@ window.orchardPraise = text => {
   const language = supplies.options.language;
   const line = language === 'lg' ? praiseLuganda[text] ?? text : text;
   $('play-praise').textContent = line;
-  if (!supplies.settings.praise || !supplies.sound || Date.now() - praisedAt < 1400) return;
+  if (!supplies.settings.praise || !supplies.sound || (Date.now() - praisedAt < 1400 && !finished)) return;
+  if(window.voice24){praisedAt=Date.now();window.voice24(text);return;}
   const intensity = supplies.options.voiceFx === 'soft' ? .55 : 1;
   if (window.OrchardDevice?.cheerLocalized) {
     praisedAt = Date.now();
@@ -316,7 +319,7 @@ window.orchardPraise = text => {
 };
 
 window.orchardCelebration = (gold, previous) => {
-  window.orchardPraise('Orchard complete. Excellent!');
+  window.orchardPraise(level.number%100===0?'Orchard complete. Excellent!':level.route?.kind==='guardian'?'You did it!':review.cascade>3?'Incredible harvest!':'Level complete!');
   if (motionOff() || !gold || ['mascot', 'instant'].includes(supplies.options.ceremony) || supplies.options.coinsFx === 'off' || typeof Element.prototype.animate !== 'function') return;
   const panel = $('result');
   const top = $('review-gold').getBoundingClientRect();
@@ -337,13 +340,16 @@ window.orchardCelebration = (gold, previous) => {
     coin.style.setProperty('--target-x', top.left + top.width / 2 - mark.left - mark.width / 2 + 'px');
     coin.style.setProperty('--target-y', top.top + top.height / 2 - mark.top - mark.height / 2 + 'px');
     coin.style.animationDelay = Math.round(i * 29) + 'ms';
-    coin.textContent = '◉';
+    coin.textContent = '✦';
     panel.append(coin);
     coin.addEventListener('animationend', () => {
       coin.remove();
       if (panel.open && journal.coins === total)
         value.textContent = number(previous + Math.round(gold * (i + 1) / count));
-      if (i === count - 1) note([659, 880, 1175]);
+      if (panel.open && supplies.sound) {
+        if (i === count - 1) note([659, 880, 1175]);
+        else if (i % 4 === 0) note([523 * Math.pow(2, i / 12)]);
+      }
     }, { once: true });
   }
   panel.addEventListener('close', () => panel.querySelectorAll('.flying-gold').forEach(coin => coin.remove()), { once: true });
@@ -356,7 +362,7 @@ function cancelQuickNext() {
   $('keep-review').hidden = true;
   $('result-play').classList.remove('quick-next');
   if (finished && engine.complete(state) && weeklyWeek === null && dailyDay === null && !level.route && level.number < engine.TOTAL)
-    $('result-play').textContent = supplies.options.language === 'lg' ? 'Omutendera oguddako' : 'Next level';
+    $('result-play').textContent = supplies.options.language === 'lg' ? 'Omutendera oguddako' : 'Preview level '+number(level.number+1);
 }
 $('keep-review').addEventListener('click', cancelQuickNext);
 $('result').addEventListener('close', cancelQuickNext);
@@ -368,7 +374,7 @@ window.orchardQuickNext = eligible => {
   $('result-play').classList.add('quick-next');
   const tick = () => {
     if (document.querySelector('dialog[open]:not(#result)')) { cancelQuickNext(); return; }
-    $('result-play').textContent = (supplies.options.language === 'lg' ? 'Omutendera oguddako' : 'Next level') + ' · ' + remaining;
+    $('result-play').textContent = (supplies.options.language === 'lg' ? 'Omutendera oguddako' : 'Preview next level') + ' · ' + remaining;
     if (remaining-- === 0) {
       cancelQuickNext();
       $('result-play').click();

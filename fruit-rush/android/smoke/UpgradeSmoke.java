@@ -69,7 +69,7 @@ public final class UpgradeSmoke extends Instrumentation {
         await("original profile kept", "typeof profileBook !== 'undefined' && profileBook.active === 'main' && progress[1] === 3 && document.getElementById('home').open");
         click("home-play");
         await("timed board", "!document.getElementById('level-clock').hidden && activeRun.deadline > Date.now()");
-        JSONArray moves = new JSONArray(evaluate("engine.generate(2).solution"));
+        JSONArray moves = new JSONArray(evaluate("level.solution"));
         for (int index = 0; index < moves.length(); index++) {
             if ("true".equals(evaluate("document.getElementById('result').open"))) break;
             JSONArray pair = moves.getJSONArray(index);

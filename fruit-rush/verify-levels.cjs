@@ -466,7 +466,7 @@ assert.equal(Buffer.from(gif.subarray(0, 6)).toString(), 'GIF89a');
 assert.equal(gif.at(-1), 0x3b);
 console.log('Verified 45 recipes, non-mutating practice previews, QR layout and animated replay export.');
 
-assert.equal(Object.keys(engine.routeModes).length, 59);
+assert.equal(Object.keys(engine.routeModes).length, 64);
 assert.equal(engine.compostPower(0, 0), engine.PRISM);
 assert.equal(engine.compostPower(0, 1), engine.BURST);
 assert.equal(engine.compostPower(0, 2), engine.LINE);
@@ -583,3 +583,4 @@ console.log('Verified Uganda market replays, connected roots, traps, powers, rac
 
 require('./league-check.cjs');
 require('./festival-check.cjs');
+require('./cup-check.cjs');

@@ -32,6 +32,12 @@
   <script defer src="nearby.js"></script>
   <script defer src="motion.js"></script>
   <script defer src="studio.js"></script>
+  <script defer src="summit.js"></script>
+  <script defer src="sculpt.js"></script>
+  <script defer src="cup-core.js"></script>
+  <script defer src="cup.js"></script>
+  <script defer src="cinema.js"></script>
+  <script defer src="voices.js"></script>
 </head>
 <body>
   <canvas id="landscape" aria-hidden="true"></canvas>
@@ -128,6 +134,7 @@
   <dialog id="home" aria-labelledby="home-title">
     <div class="dialog-head"><h2 id="home-title">Fruit Rush</h2><button id="home-close" aria-label="Close Home">×</button></div>
     <p id="home-next"></p>
+    <button id="summit-open"><span aria-hidden="true">✦</span><span>Cloud Forest<small>Guardians · 3D fruit · Team Cup</small></span><b>›</b></button>
     <button id="pearl-open"><span id="pearl-icon"></span><span>Pearl Cup<small id="pearl-home">Four cities · Seasonal cards</small></span><b>›</b></button>
     <button id="market-open"><span id="market-cover"></span><span>Uganda Market Trail<small id="market-next">Four cities · collector cards · friends</small></span><span>›</span></button>
     <button id="lost-open"><span>✦</span><span>Explore the Lost Orchard<small id="lost-home-note">Treasure map · companions · team chests</small></span><span>›</span></button>
@@ -144,7 +151,7 @@
       <button type="button" data-setting="symbols" aria-pressed="false">Fruit symbols <b>Off</b></button>
       <button type="button" data-setting="aim" aria-pressed="true">Talent aim preview <b>On</b></button>
       <button type="button" data-setting="timed" aria-pressed="true">Level timer <b>On</b></button>
-      <button type="button" data-setting="autoNext" aria-pressed="false">Quick next level <b>Off</b></button>
+      <button type="button" data-setting="autoNext" aria-pressed="false">Quick next preview <b>Off</b></button>
       <button type="button" data-setting="praise" aria-pressed="false">Spoken praise <b>Off</b></button>
       <button type="button" data-setting="trials" aria-pressed="true">Live field trial tracker <b>On</b></button>
       <button type="button" data-setting="haptics" aria-pressed="false">Vibration <b>Off</b></button>

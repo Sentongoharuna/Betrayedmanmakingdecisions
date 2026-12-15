@@ -40,6 +40,42 @@
     c.hidden=false;g.fillStyle='#fff';g.fillRect(0,0,264,264);g.fillStyle='#122721';
     qr.forEach((row,y)=>row.forEach((bit,x)=>{if(bit)g.fillRect((4+x)*8,(4+y)*8,8,8);}));
   };
+  const camera=document.createElement('button'),video=document.createElement('video');
+  camera.textContent='Scan live QR';camera.className='m-wide';camera.id='live-camera';
+  video.playsInline=video.muted=true;video.hidden=true;video.style.cssText='width:100%;max-height:38vh';
+  $('pearl-scan').before(camera,video);
+  let stream,scanTimer,waiting=false;
+  function release(){
+    waiting=false;clearTimeout(scanTimer);
+    stream?.getTracks().forEach(t=>t.stop());stream=null;
+    video.srcObject=null;video.hidden=true;camera.textContent='Scan live QR';
+  }
+  function read(){
+    if(!stream)return;
+    if(video.readyState>=2){
+      const c=document.createElement('canvas'),ctx=c.getContext('2d',{willReadFrequently:true});
+      c.width=Math.min(720,video.videoWidth);c.height=Math.round(c.width*video.videoHeight/video.videoWidth);
+      ctx.drawImage(video,0,0,c.width,c.height);
+      const code=window.jsQR(ctx.getImageData(0,0,c.width,c.height).data,c.width,c.height)?.data;
+      if(/^FR:[.\d:]+#\d{6}$/.test(code)&&privateRoom(code.slice(3,-7))){
+        release();stop();$('m-room').value=code.slice(3);info('Room found · tap Join to confirm.');return;
+      }
+    }
+    scanTimer=setTimeout(read,165);
+  }
+  camera.onclick=async()=>{
+    if(waiting||stream){release();return;}
+    try{
+      if(!window.jsQR)throw Error();
+      waiting=true;camera.textContent='Cancel camera';
+      const next=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
+      if(!waiting||!$('market').open||document.hidden){next.getTracks().forEach(t=>t.stop());release();return;}
+      stream=next;video.srcObject=stream;video.hidden=false;await video.play();camera.textContent='Stop camera';read();
+    }catch{release();info('Camera unavailable · choose a room photo or use the address.');}
+  };
+  $('market').addEventListener('close',release);
+  $('m-tabs').addEventListener('click',release);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)release();});
   const scan=$('pearl-image');
   $('pearl-scan').onclick=()=>{if(!window.jsQR){info('Image scanning is available in the Android package.');return;}scan.click();};
   scan.onchange=async()=>{

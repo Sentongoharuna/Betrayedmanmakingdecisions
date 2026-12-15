@@ -208,5 +208,11 @@ const OrchardAudio = (() => {
     applyGains();
     trackMusic();
   };
-  return { drive, configure, unlock, play, setLandscape: value => { landscape = value; } };
+  function downbeat(){
+    if(!ctx||!musicOn||!focusGain||ctx.state!=='running'||!musicBus)return 0;
+    const at=Math.max(ctx.currentTime+.01,nextBeat);
+    [392,493.88,587.33,783.99].forEach((f,j)=>tone(musicBus,f,at+j*.16,.275,.115,'triangle'));
+    return Math.min(360,Math.max(0,1000*(at-ctx.currentTime)));
+  }
+  return { downbeat, drive, configure, unlock, play, setLandscape: value => { landscape = value; } };
 })();

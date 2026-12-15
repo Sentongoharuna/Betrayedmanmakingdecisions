@@ -93,7 +93,7 @@ async function run() {
       await page.locator('#jubilee-close').click();
 
       const cells = page.locator('#board .cell');
-      for (const [a, b] of game.generate(1).solution) {
+      for (const [a, b] of game.campaign(1).solution) {
         if (await page.locator('#result[open]').count()) break;
         await cells.nth(a).click();
         await cells.nth(b).click();
@@ -398,6 +398,41 @@ async function run() {
         assert.equal(await page.locator('#p-spin').inputValue(),'bold');
         assert.equal(await page.evaluate(()=>saveEnvelope(true).extras.festival.cups.includes(1)),true);
         console.log('Verified room QR, Pearl Cup championship and three challenges, seasonal deck, saved controls and highlight reel.');
+        await page.locator('#p-home').click();
+        await page.locator('#summit-open').click();
+        await page.locator('#s-modes button').nth(3).click();
+        await page.screenshot({path:path.join(target,'cloud-forest.png')});
+        await page.locator('#s-practice').click();
+        await page.locator('#s-meter').waitFor({timeout:4000});
+        assert.equal(await page.evaluate(()=>activeRun.variant),'guardian');
+        await page.locator('#board').evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+        await page.screenshot({path:path.join(target,'guardian.png')});
+        await page.evaluate(async()=>{for(const move of level.solution){if(finished)break;await trySwap(...move);}});
+        await page.locator('#result[open]').waitFor({timeout:5000});
+        assert.match(await page.locator('#result-title').textContent(),/cleared/i);
+        await page.locator('#result-home').click();
+        await page.locator('#summit-open').click();
+        await page.locator('#summit .s-tabs button').nth(1).click();
+        for(let i=0;i<15;i++){
+          await page.locator('#s-pick').selectOption(String(i));
+          assert.ok(Number(await page.locator('#s-model').getAttribute('data-mesh'))>200);
+          if(i===8)await page.screenshot({path:path.join(target,'fruit-360.png')});
+        }
+        await page.locator('#s-cut').click();
+        await page.locator('#s-fallback').waitFor({timeout:4000});
+        await page.locator('#summit .s-tabs button').nth(2).click();
+        await page.locator('#c-team').fill('UG24');
+        assert.equal(await page.locator('#c-seats span').count(),4);
+        await page.locator('#s-home').click();
+        await page.locator('#v-open').click();
+        await page.locator('#v-speaker').selectOption('deep');
+        await page.locator('#v-all').click();
+        await page.locator('#v-choice').selectOption('off');
+        assert.equal(await page.locator('#v-line option').count(),10);
+        await page.screenshot({path:path.join(target,'praise-voices.png')});
+        await page.locator('#v-none').click();
+        assert.equal(await page.evaluate(()=>supplies.settings.praise),false);
+        console.log('Verified guardian, 15 fruit meshes, cutaway, four team jobs and 10 voice choices with mute.');
         console.log('Verified four Uganda market victories, card album, per-profile effects and friend list.');
         console.log('Verified trail seals, treasure, village restoration, weekly chest, saved claim and companion launch.');
       }

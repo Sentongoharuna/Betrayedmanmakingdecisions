@@ -11,11 +11,25 @@ async function bake(file) {
     args:['--no-sandbox','--disable-dev-shm-usage']});
   try {
     const page = await browser.newPage();
-    await page.addScriptTag({path: path.join(__dirname,'fruit-art.js')});
+    const sheet=fs.readFileSync(path.join(__dirname,'orchard24.webp')).toString('base64');
+    await page.evaluate(async data=>{
+      window.sheet=new Image();
+      sheet.src='data:image/webp;base64,'+data;
+      await sheet.decode();
+      if(sheet.width!==1536||sheet.height!==1024)throw Error('Unexpected orchard artwork');
+    },sheet);
     for (const size of [260,560,864]) {
       for (let id=0; id<15; id++) {
         const url = await page.evaluate(async ([id,size])=>{
-          const c=FruitArt.sprite(id,size);
+          const c=document.createElement('canvas');c.width=c.height=size;
+          const ctx=c.getContext('2d');
+          const col=id%5,row=Math.floor(id/5);
+          const x=[0,306,615,922,1226,1536],y=[0,324,669,1024];
+          const w=x[col+1]-x[col],h=y[row+1]-y[row];
+          const scale=size/Math.max(w,h);
+          ctx.imageSmoothingQuality='high';
+          ctx.drawImage(sheet,x[col],y[row],w,h,(size-w*scale)/2,(size-h*scale)/2,w*scale,h*scale);
+          if(ctx.getImageData(size/2,size/2,1,1).data[3]<128)throw Error('Missing fruit '+id);
           const src=c.toDataURL('image/webp',.95);
           c.width=c.height=0;
           const img=new Image();
@@ -32,7 +46,7 @@ async function bake(file) {
     }
     const html=fs.readFileSync(file,'utf8');
     assert.match(html,/<html lang="en">/);
-    fs.writeFileSync(file,html.replace('<html lang="en">','<html lang="en" data-fruit-pack="23">'));
+    fs.writeFileSync(file,html.replace('<html lang="en">','<html lang="en" data-fruit-pack="24">'));
     console.log('Baked and decoded all 45 fruit textures at 260, 560 and 864 px.');
   } finally {
     await browser.close();

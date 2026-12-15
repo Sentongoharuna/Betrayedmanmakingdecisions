@@ -97,6 +97,42 @@ public final class FruitRushActivity extends Activity {
     };
     private boolean voiceReady;
     private String queuedCheer;
+    private String announcer="auto";
+    private float pitch=1.12f,rate=1.04f;
+    private android.webkit.PermissionRequest mediaRequest;
+    private String webMedia;
+    private String androidMedia;
+    private boolean allowedMedia(android.webkit.PermissionRequest r){
+        return pageReady && !isDestroyed() && game.getUrl()!=null && isGamePage(Uri.parse(game.getUrl())) &&
+              "https".equals(r.getOrigin().getScheme()) && HOST.equals(r.getOrigin().getHost());
+    }
+    @Override public void onRequestPermissionsResult(int code,String[] requested,int[] grants){
+        super.onRequestPermissionsResult(code,requested,grants);
+        if(code!=524||mediaRequest==null)return;
+        android.webkit.PermissionRequest request=mediaRequest;mediaRequest=null;
+        if(allowedMedia(request)&&requested.length==1&&androidMedia.equals(requested[0])&&grants.length==1&&grants[0]==0)
+            request.grant(new String[]{webMedia});
+        else request.deny();
+    }
+    private void initVoices(){
+        if(speech!=null){availableVoices();speakIfReady();return;}
+        speech=new TextToSpeech(this,status->runOnUiThread(()->{
+            if(status!=TextToSpeech.SUCCESS||isDestroyed()||speech==null){
+                if(!isDestroyed())notifyGame("fruitVoices","[]");return;
+            }
+            voiceReady=true;availableVoices();speakIfReady();
+        }));
+    }
+    private void availableVoices(){
+        if(!voiceReady||speech==null||speech.getVoices()==null)return;
+        JSONArray options=new JSONArray();
+        for(Voice v:speech.getVoices()){
+            String lang=v.getLocale().getLanguage();
+            if(v.isNetworkConnectionRequired()||(!"lg".equals(lang)&&!"en".equals(lang)))continue;
+            options.put(new JSONArray().put(v.getName()).put(v.getLocale().toLanguageTag()));
+        }
+        notifyGame("fruitVoices",options.toString());
+    }
     private String cheerLanguage = "en";
     private float cheerVolume = 1;
     private String shortcut;
@@ -166,11 +202,23 @@ public final class FruitRushActivity extends Activity {
         });
         pearl=new PearlDevice(this,(name,value)->{if(pageReady)notifyGame(name,value);});
         game.setWebChromeClient(new android.webkit.WebChromeClient(){
+            @Override public void onPermissionRequest(android.webkit.PermissionRequest req) {
+                if(mediaRequest!=null||!allowedMedia(req)||req.getResources().length!=1){req.deny();return;}
+                String res=req.getResources()[0];
+                if(android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res))androidMedia=android.Manifest.permission.RECORD_AUDIO;
+                else if(android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(res))androidMedia=android.Manifest.permission.CAMERA;
+                else {req.deny();return;}
+                if(checkSelfPermission(androidMedia)==0)req.grant(new String[]{res});
+                else {mediaRequest=req;webMedia=res;requestPermissions(new String[]{androidMedia},524);}
+            }
+            @Override public void onPermissionRequestCanceled(android.webkit.PermissionRequest req){
+                if(req==mediaRequest)mediaRequest=null;
+            }
             @Override public boolean onShowFileChooser(WebView view,android.webkit.ValueCallback<Uri[]> callback,FileChooserParams params){
                 if(!pageReady||view.getUrl()==null||!isGamePage(Uri.parse(view.getUrl()))||qrPick!=null)return false;
                 qrPick=callback;
                 try{
-                    startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"),416);
+                    startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(java.util.Arrays.asList(params.getAcceptTypes()).contains("audio/*")?"audio/*":"image/*"),416);
                 }catch(ActivityNotFoundException e){qrPick=null;callback.onReceiveValue(null);}
                 return true;
             }
@@ -250,9 +298,13 @@ public final class FruitRushActivity extends Activity {
         for (Voice voice : speech.getVoices()) {
             if (voice.isNetworkConnectionRequired() || !cheerLanguage.equals(voice.getLocale().getLanguage())) continue;
             if (fallback == null) fallback = voice;
-            if (voice.getName().matches("(?i).*(female|samantha|zira|susan|karen|aria).*")) preferred = voice;
+            if(voice.getName().equals(announcer)){preferred=voice;break;}
+            boolean feminine=voice.getName().matches("(?i).*(female|samantha|zira|susan|karen|aria).*");
+            boolean masculine=!feminine&&voice.getName().matches("(?i).*(male|david|daniel|james).*");
+            if((announcer.equals("deep")&&masculine)||(!announcer.equals("deep")&&feminine))preferred=voice;
         }
         if (fallback == null || speech.setVoice(preferred != null ? preferred : fallback) != TextToSpeech.SUCCESS) return;
+        speech.setPitch(pitch);speech.setSpeechRate(rate);
         Bundle volume = new Bundle();
         volume.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, cheerVolume);
         speech.speak(text, TextToSpeech.QUEUE_FLUSH, volume, "fruit-rush-cheer");
@@ -412,6 +464,13 @@ public final class FruitRushActivity extends Activity {
         public synchronized void raceSend(String message){ if(room!=null)room.send(message); }
         @JavascriptInterface
         public synchronized void raceClose(){if(room!=null)room.close();room=null;runOnUiThread(()->pearl.announce(0));}
+        @JavascriptInterface
+        public boolean canFilm60(int w,int h){return OrchardMontage.can60(w,h);}
+        @JavascriptInterface public synchronized boolean filmStart(int w,int h,int frames,String song,boolean fast,String speech){
+            abortMontage();
+            try{montage=new OrchardMontage(mp4(),w,h,frames,song,fast,speech);return true;}
+            catch(IOException|RuntimeException e){abortMontage();return false;}
+        }
         @JavascriptInterface
         public synchronized boolean beginMontage(int w,int h,int frames,String song){
             abortMontage();
@@ -713,10 +772,27 @@ public final class FruitRushActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void listCheerVoices(){runOnUiThread(()->initVoices());}
+        @JavascriptInterface public void stopCheer(){runOnUiThread(()->{queuedCheer=null;if(speech!=null)speech.stop();});}
+        @JavascriptInterface public void cheerStyle(String name,double tone,double speed){
+            if(name==null||name.length()>170||!Double.isFinite(tone)||!Double.isFinite(speed))return;
+            runOnUiThread(()->{
+                announcer=name;
+                pitch=(float)Math.max(.55,Math.min(1.65,tone));
+                rate=(float)Math.max(.6,Math.min(1.55,speed));
+            });
+        }
+        @JavascriptInterface
         public void cheerLocalized(String phrase, String language, double volume) {
             final boolean luganda = "lg".equals(language);
             final String text;
             switch (phrase) {
+                case "Sweet match!": text=luganda?"Okwataganya okulungi!":phrase;break;
+                case "Excellent work!": text=luganda?"Okoze bulungi nnyo!":phrase;break;
+                case "What a combo!": text=luganda?"Bibadde birungi nnyo!":phrase;break;
+                case "Incredible harvest!": text=luganda?"Amakungula amalungi!":phrase;break;
+                case "You did it!": text=luganda?"Okikoze!":phrase;break;
+                case "Level complete!": text=luganda?"Omutendera guwedde!":phrase;break;
                 case "Sweet cascade!": text = luganda ? "Okoze bulungi!" : phrase; break;
                 case "Brilliant harvest!": text = luganda ? "Ebibala bingi!" : phrase; break;
                 case "Orchard complete. Excellent!": text = luganda ? "Okoze bulungi nnyo!" : phrase; break;
@@ -727,13 +803,7 @@ public final class FruitRushActivity extends Activity {
                 queuedCheer = text;
                 cheerLanguage = luganda ? "lg" : "en";
                 cheerVolume = Double.isFinite(volume) ? (float) Math.max(0, Math.min(1, volume)) : 0.5f;
-                if (speech != null) { speakIfReady(); return; }
-                speech = new TextToSpeech(FruitRushActivity.this, status -> runOnUiThread(() -> {
-                    if (status != TextToSpeech.SUCCESS || isDestroyed() || speech == null) return;
-                    voiceReady = true;
-                    speech.setPitch(1.12f);
-                    speakIfReady();
-                }));
+                initVoices();
             });
         }
 
@@ -906,6 +976,7 @@ public final class FruitRushActivity extends Activity {
             try { removeFoldingListener.invoke(foldingComponent, foldingListener); }
             catch (ReflectiveOperationException | RuntimeException ignored) {}
         }
+        if(mediaRequest!=null){mediaRequest.deny();mediaRequest=null;}
         pearl.release();
         if(qrPick!=null)qrPick.onReceiveValue(null);
         if(room!=null)room.close();

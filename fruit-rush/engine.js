@@ -119,7 +119,7 @@ const FruitEngine = (() => {
       board: level.board.slice(), crates: new Set(level.crates),
       frost: new Map(level.frost), thawed: 0, nectar: new Set(level.nectar), collected: 0,
       colors: level.colors, palette: level.palette, extended: false,
-      moves: level.moves, score: 0, counts: Array(level.palette ? nutrition.fruits.length : level.colors).fill(0), broken: 0,
+      swaps:0, moves: level.moves, score: 0, counts: Array(level.palette ? nutrition.fruits.length : level.colors).fill(0), broken: 0,
       pick: random(level.refill), goals: level.goals,
       route: level.route ? {
         ...level.route, blockers: new Map(level.route.blockers), pods: level.route.pods.slice(), delivered: 0,
@@ -129,9 +129,10 @@ const FruitEngine = (() => {
   }
 
   function goalValue(state, goal) {
+    if(goal.type==='turns')return state.swaps;
     if (goal.type === 'route') {
       const route = state.route;
-      if (markets.includes(route.kind)||festival.includes(route.kind)) return route.opened;
+      if (markets.includes(route.kind)||festival.includes(route.kind)||heights.includes(route.kind)) return route.opened;
       if (route.kind === 'minerals') return nutrition.mineralTotal(state.counts, route.mineral);
       if (route.kind === 'flutter' || route.kind === 'glow') return route.opened;
       if (route.kind === 'goldgate') return route.stage;
@@ -238,6 +239,7 @@ const FruitEngine = (() => {
   function goalTargets(state, goals = state.goals) {
     return goals.flatMap(goal => {
       if (goalValue(state, goal) >= goal.amount) return [];
+      if(goal.type==='turns')return [];
       if (goal.type === 'route') {
         const { blockers, pods, pending } = state.route;
         return [...blockers.keys(), ...pods, ...pending, ...(['roots','monkey'].includes(state.route.kind) ? state.route.track.slice(0,1):[])];
@@ -297,7 +299,7 @@ const FruitEngine = (() => {
       return null;
     }
     const targets = new Map([[a, color(board[b])], [b, color(board[a])]]);
-    state.moves--;
+    state.moves--;state.swaps=(state.swaps||0)+1;
     return resolve(state, activated, animate, [b, a], targets, describeFusion(board, activated), true);
   }
 
@@ -424,6 +426,7 @@ const FruitEngine = (() => {
 
   function advanceRoute(route, hits, rays) {
     if (!route) return;
+    if(heights.includes(route.kind))return;
     if(festival.includes(route.kind)){
       for(const [cell,layers] of route.blockers){
         if(route.track.includes(cell) ? !rays?.has(cell) : !hits.includes(cell)&&!neighbors[cell].some(x=>hits.includes(x)))continue;
@@ -510,9 +513,91 @@ const FruitEngine = (() => {
     carry: { title: 'Carryover Finale', help: 'Clear either marked reward tile to advance. One grants an extra move on the next board, and one brings a Crossbeam.' }
   };
 
+  const heights=['orchid','prismfall','press','guardian','cavern'];
+  // Use the actual cascade solver to select attainable targets. Never give
+  // the player credit during this pass or mutate the campaign board.
+  function summitBoard(level,kind){
+    const id=level.number,k=heights.indexOf(kind),n=id+167*(k+1);
+    const palette=Array.from({length:level.colors},(_,i)=>(n*11+i*7)%15);
+    const board=level.board.map(tile=>palette[color(tile)]|power(tile));
+    const anchor=(n*23)%64;
+    board[anchor]=color(board[anchor])|[BURST,LINE,TALENTS[n%2],BURST,LINE][k];
+    board[anchor^1]=color(board[anchor^1])|LINE;
+    const route={kind,blockers:[],gates:[[],[]],pods:[],track:[],total:0,prize:0,cargo:color(board[anchor])};
+    if(kind==='prismfall')route.track=[(anchor+13)%64,(anchor+33)%64,(anchor+51)%64];
+    if(kind==='press'){
+      const r=8*(n%8);
+      route.track=Array.from({length:8},(_,i)=>r+(n%3?i:7-i));
+      route.blockers.push([route.track[0],1]);
+    }
+    const result={...level,board,palette,route,goals:[],solution:[]};
+    const proof=createState(result),waves=[];
+    for(let i=0;i<6+n%3;i++){
+      const legal=legalMoves(proof.board);
+      const pair=i?legal[(n*11+17*i)%legal.length]:[anchor,anchor^1];
+      result.solution.push(pair);
+      const move=play(proof,...pair,kind==='orchid'||kind==='cavern');
+      for(const f of move.frames)if(f.removed.length>=2)waves.push(f.removed);
+    }
+    if(kind==='orchid'||kind==='cavern'){
+      const used=new Set();
+      for(const hits of waves){
+        const row=hits.filter(c=>!used.has(c));
+        if(kind==='orchid'&&row.length>=2) {
+          used.add(row[0]);used.add(row.at(-1));
+        } else if(kind==='cavern'&&row.length)used.add(row[n%row.length]);
+        if(used.size>=(kind==='orchid'?6:4)+2*(n%2))break;
+      }
+      route.track=[...used];
+      route.total=used.size/(kind==='orchid'?2:1);
+      route.prize=kind==='cavern'?used.size*4:used.size;
+    }else{
+      route.total=Math.max(1,Math.floor(proof.route.opened*(kind==='guardian'?.91:.82)));
+      route.prize=kind==='guardian'?25:5;
+    }
+    result.goals=[{type:'route',amount:route.total},{type:'score',amount:Math.max(10,Math.floor(proof.score*.84/10)*10)}];
+    return result;
+  }
+  function summitHits(state,removed,combo,fired) {
+    const r=state.route;
+    if(!r||!heights.includes(r.kind))return;
+    const hit=c=>removed.includes(c);
+    const touching=c=>hit(c)||neighbors[c].some(hit);
+    if(r.kind==='guardian'){
+      const affinity=removed.filter(c=>color(state.board[c])===r.cargo).length;
+      const shield=(r.turns+1)%3===0&&!fired.size&&!affinity;
+      r.opened+=(shield?Math.floor(removed.length/2):removed.length)+fired.size*4+affinity*2+Math.min(5,combo-1);
+      r.output=shield?'Shield absorbed half':affinity?'Affinity bonus':fired.size?'Power strike':'Direct hit';
+    }
+    if(r.kind==='orchid'){
+      const left=[];
+      for(let j=0;j<r.track.length;j+=2){
+        if(touching(r.track[j])&&touching(r.track[j+1]))r.opened++;
+        else left.push(r.track[j],r.track[j+1]);
+      }
+      r.track=left;
+    }
+    if(r.kind==='press'){
+      // A matched inlet activates all consecutive pipes already primed.
+      for(const c of r.track)if(touching(c))r.blockers.set(c,1);
+      while(r.stage<8&&r.blockers.has(r.track[r.stage]))r.stage++;
+      r.opened+=r.stage+removed.filter(c=>color(state.board[c])===r.cargo).length;
+    }
+    if(r.kind==='cavern'&&r.track.length&&hit(r.track[0])){
+      r.opened++;r.track=r.track.slice(1);
+    }
+    if(r.kind==='prismfall')r.opened+=r.track.filter(hit).length*3+removed.filter(c=>color(state.board[c])===r.cargo).length;
+  }
+
+
   const festival=['crystal','blanket','baskets','crown'];
   const markets=['honey','roots','cache','monkey'];
   const routeModes = {
+    orchid:{title:'Twin orchids',help:'Charge both flowers with the same number in one cascade wave. Clear on or beside each.'},
+    prismfall:{title:'Changing colours',help:'Each marked tile cycles to the next fruit after a turn. Hit it for 3 drops, or collect the featured fruit for 1.'},
+    press:{title:'Juice factory',help:'Clear beside pipes to prime them. Every connected pipe from 1 pumps juice per wave. Featured fruit adds a drop.'},
+    guardian:{title:'Summit guardian',help:'Clear fruit to wear down the guardian. Every third turn use a power or the featured fruit to break its shield.'},
+    cavern:{title:'Secret orchard',help:'Match on the lit gem. Each discovery lights the next one. Three campaign stars open this orchard.'},
     waterway: { title: 'Irrigation', help: 'Clear the marked gates to carry water across the orchard.' },
     drops: { title: 'Seed Drop', help: 'Clear fruit on or below the seed pods to drop them through the bottom edge.' },
     gates: { title: 'Two-stage Orchard', help: 'Clear the first gate markers to reveal the second set. Both share the same moves.' },
@@ -587,6 +672,7 @@ const FruitEngine = (() => {
 
   function routeLevel(level, kind) {
     if (!Object.hasOwn(routeModes, kind)) throw new RangeError('Unknown route');
+    if (heights.includes(kind)) return summitBoard(level,kind);
     if (festival.includes(kind)) return festivalRoute(level,kind);
     if (markets.includes(kind)) return marketRoute(level,kind);
     if (lostKinds.includes(kind)) return lostRoute(level, kind);
@@ -1369,6 +1455,13 @@ const FruitEngine = (() => {
     const route = state.route;
     if (!route) return false;
     route.turns++;
+    if(route.kind==='prismfall'){
+      for(const c of route.track){
+        const p=state.palette;
+        state.board[c]=p[(p.indexOf(color(state.board[c]))+1)%p.length]|power(state.board[c]);
+      }
+      return true;
+    }
     if(route.kind==='monkey'){
       if(route.guard>0)route.guard--;
       else { const steal=Math.min(2,route.opened);route.stolen+=steal;route.opened-=steal; }
@@ -1510,6 +1603,7 @@ const FruitEngine = (() => {
       const previousStage = state.route?.stage;
       const routeBonus = journeyHits(state, removed);
       const conversions = prepareWorkshop(state, removed);
+      summitHits(state,removed,combo,fired);
       harvestHits(state, removed, charged, fired);
       const guarded=state.route?.kind==='monkey'&&[...fired].some(index=>color(board[index])===13 && TALENTS.includes(power(board[index])));
       for (const index of hits) {
@@ -1592,6 +1686,23 @@ const FruitEngine = (() => {
     return { frames, combo, shuffled, fusion };
   }
 
+  // Version the longer campaign separately so old runs, seeded league
+  // challenges and practice drills can still be replayed byte-for-byte.
+  function campaign(levelNumber){
+    const l=generate(levelNumber);
+    const floor=10+(levelNumber-1)%5;
+    const target=Math.max(floor,l.solution.length);
+    const base={...l,moves:20+(levelNumber*7+2)%9,
+      goals:[...l.goals,{type:'turns',amount:floor}],solution:l.solution.slice(),full:true};
+    const s=createState(base);
+    for(const m of base.solution)play(s,...m);
+    while(base.solution.length<target){
+      const list=legalMoves(s.board),pair=list[(base.solution.length*23+levelNumber)%list.length];
+      if(!pair||!play(s,...pair))throw new Error('Unplayable harvest '+levelNumber);
+      base.solution.push(pair);
+    }
+    return base;
+  }
   function generate(levelNumber) {
     return buildLevel(levelNumber);
   }
@@ -1738,7 +1849,7 @@ const FruitEngine = (() => {
     else state.board[advantage.cell] = color(state.board[advantage.cell]) | LINE;
   }
 
-  return { WIDTH, CELLS, TOTAL, markets, festival, lostKinds, bringCompanion, choose, compostPower, seedPackets, VOID, LINE, BURST, PRISM, GIANT, TALENTS, MELON, MELON_LEVEL, GRAPE, GRAPE_LEVEL, PINEAPPLE, PINEAPPLE_LEVEL, isMystery, power, color, adjacent, runs, legalMoves, createState, generate, generateDaily, play, tap, replant, extend, cloneState, findHint, seedCrossbeam, seedGiant, giantChoices, fruitChoices, talentCells, talentPreview, trialValue, applyAdvantage, goalTargets, routeModes, routeLevel, routeBoard, routeModifiers, boardFingerprint, routeView, levelFruitTypes, lessons, createLesson, complete, goalValue };
+  return { WIDTH, CELLS, TOTAL, campaign, markets, heights, festival, lostKinds, bringCompanion, choose, compostPower, seedPackets, VOID, LINE, BURST, PRISM, GIANT, TALENTS, MELON, MELON_LEVEL, GRAPE, GRAPE_LEVEL, PINEAPPLE, PINEAPPLE_LEVEL, isMystery, power, color, adjacent, runs, legalMoves, createState, generate, generateDaily, play, tap, replant, extend, cloneState, findHint, seedCrossbeam, seedGiant, giantChoices, fruitChoices, talentCells, talentPreview, trialValue, applyAdvantage, goalTargets, routeModes, routeLevel, routeBoard, routeModifiers, boardFingerprint, routeView, levelFruitTypes, lessons, createLesson, complete, goalValue };
 })();
 
 if (typeof module !== 'undefined') module.exports = FruitEngine;

@@ -28,6 +28,7 @@ jobs:
       - name: Verify campaign and package offline game
         run: |
           node fruit-rush/verify-levels.cjs
+          node fruit-rush/campaign-check.cjs
           mkdir -p build/visuals
           node fruit-rush/difficulty-report.cjs build/difficulty.json
           npm install --prefix "$RUNNER_TEMP/orchard-ui" --no-audit --no-fund --ignore-scripts playwright-core@1.51.1 jsqr@1.4.0
@@ -40,7 +41,7 @@ jobs:
           mkdir -p build/visuals
           export NODE_PATH="$RUNNER_TEMP/orchard-ui/node_modules"
           export CHROME_BIN="$(command -v google-chrome || command -v chromium)"
-          export ORCHARD_GOLDENS_FILE="$PWD/build/visuals/goldens.json"
+          export ORCHARD_GOLDENS_FILE="$PWD/build/visuals/goldens-24.json"
           export ORCHARD_DECODE_QR=1
           previous=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow fruit-rush-android.yml --branch codex/fruit-rush-10000 --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
           if [[ -n "$previous" ]]; then
@@ -50,6 +51,7 @@ jobs:
             export ORCHARD_REFRESH_GOLDENS=1
             echo "First visual run. Establishing screenshot references." >> "$GITHUB_STEP_SUMMARY"
           fi
+          node fruit-rush/collect-cup.cjs build/visuals/cup-archive.json build/assets/index.html
           node fruit-rush/bake-fruit.cjs build/assets/index.html
           node fruit-rush/visual-check.cjs build/assets/index.html build/visuals
           cp build/difficulty.json build/visuals/difficulty.json
@@ -65,7 +67,7 @@ jobs:
           log-accepted-android-sdk-licenses: 'false'
       - name: Build and verify the APK
         env:
-          FRUIT_RUSH_VERSION_NAME: '1.23'
+          FRUIT_RUSH_VERSION_NAME: '1.24'
           FRUIT_RUSH_REQUIRE_STABLE_SIGNING: ${{ vars.FRUIT_RUSH_REQUIRE_STABLE_SIGNING }}
           FRUIT_RUSH_KEYSTORE_B64: ${{ secrets.FRUIT_RUSH_KEYSTORE_B64 }}
           FRUIT_RUSH_KEYSTORE_PASSWORD: ${{ secrets.FRUIT_RUSH_KEYSTORE_PASSWORD }}

@@ -504,6 +504,7 @@ const FruitArt = (() => {
     return sprite ? canvas : canvas.toDataURL('image/webp', .95);
   }
 
+  const artwork=[];
   let installed;
   let seedReady = false;
   function install(profile = 'balanced') {
@@ -516,9 +517,10 @@ const FruitArt = (() => {
       return Boolean(src);
     }
     installed = profile;
-    if (root.dataset.fruitPack==='23' && requested) {
+    if (root.dataset.fruitPack==='24' && requested) {
       colors.forEach((_,id)=>{
         const url=new URL('fruit-'+requested+'-'+id+'.webp',location.href);
+        const img=new Image();img.src=url.href;artwork[id]=img;
         root.style.setProperty('--art-'+id,'url("'+url.href+'")');
       });
       root.classList.add('fruit-illustrations');
@@ -545,5 +547,11 @@ const FruitArt = (() => {
     idle(upgrade);
   }
 
-  return { install, interior: id=>render(id,224,true,true), sprite: (id,size=96) => render(id, size, false, true), section: id => render(id, 640, true) };
+  return { install, interior: id=>render(id,224,true,true), sprite: (id,size=96) => {
+    const img=artwork[id];
+    if(!img?.naturalWidth)return render(id,size,false,true);
+    const c=document.createElement('canvas');c.width=c.height=size;
+    const ctx=c.getContext('2d');ctx.imageSmoothingQuality='high';ctx.drawImage(img,0,0,size,size);
+    return c;
+  }, section: id => render(id, 640, true) };
 })();

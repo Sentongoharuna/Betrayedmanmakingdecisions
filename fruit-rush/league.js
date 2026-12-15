@@ -16,7 +16,25 @@
   window.pearlProgress=()=>{
     if(window.leagueRace()&&paired)send('progress',activeRun.actions.map(a=>a.slice(0,3)));
   };
+  let again=null;
+  function rematch(){
+    if(!paired||!race?.local||!race?.other||!race.me||!race.them||!$('result').open)return;
+    const next={id:race.id,kind:race.kind};
+    gameRace=null;race=next;again=null;
+    $('result').close();panel.showModal();begin();
+  }
+  window.raceAgain=holder=>{
+    if(!window.leagueRace())return;
+    const prior=race;
+    again=document.createElement('button');again.textContent='Request rematch';
+    again.onclick=()=>{
+      if(!paired||race!==prior)return;
+      race.me=true;again.disabled=true;again.textContent='Waiting for rival…';send('again',race.id);rematch();
+    };
+    holder.append(again);
+  };
   function reset(){
+    if(again){again.disabled=true;again.textContent='Disconnected';again=null;}
     window.pearlDisconnect?.();
     native?.raceClose?.();host=paired=false;gameRace=race=null;
     ready.hidden=true;address.textContent='';$('market-live').hidden=true;
@@ -56,6 +74,9 @@
     if(!paired||!s.startsWith('packet:'))return;
     try{
       const {type,body}=JSON.parse(s.slice(7));
+      if(type==='again'&&gameRace&&race?.id===body){
+        race.them=true;if(again&&!race.me)again.textContent='Accept rematch';rematch();return;
+      }
       if(type==='trade'&&!gameRace){window.pearlTradePacket?.(body);return;}
       if(type==='progress'&&gameRace&&race&&!race.other&&movesOK(body)&&body.length>(race.progress||0)){
         const p=expedition.replay({day:null,week:null,id:race.id,variant:race.kind,routeModifier:'clean',practice:true,actions:body});
@@ -78,7 +99,7 @@
         const check=expedition.replay({day:null,week:null,id:race.id,variant:race.kind,routeModifier:'clean',practice:true,actions:body});
         if(check){
           race.other={score:check.state.score,moves:check.state.moves,won:check.won};
-          standings();
+          standings();rematch();
         }
       }
     }catch{}

@@ -36,7 +36,8 @@ const OrchardExpedition = (() => {
     if (run.variant && !Object.hasOwn(engine.routeModes, run.variant)) return null;
     if (run.routeModifier && (!run.variant || !Object.hasOwn(engine.routeModifiers, run.routeModifier))) return null;
     if (run.routeModifier === 'clean' && (run.seed || run.giant || run.actions.some(action => action?.[0] !== 'swap'))) return null;
-    const base = run.day === null ? engine.generate(run.id) : engine.generateDaily(run.day);
+    if(run.full && (run.week!==null||run.day!==null||run.variant))return null;
+    const base = run.full ? engine.campaign(run.id) : run.day === null ? engine.generate(run.id) : engine.generateDaily(run.day);
     let level = run.variant ? engine.routeBoard(base, run.variant, run.routeModifier) : base;
     if (run.focusGoal !== undefined) {
       if (!run.practice || run.week !== null || !validInt(run.focusGoal, 0, level.goals.length - 1)) return null;
@@ -224,7 +225,7 @@ const OrchardExpedition = (() => {
     designs: 'fruit-rush-designs-v1'
   };
 
-  const displayFields = ['spin','flex','tilt','refresh','gleam','gift','ending','peer','skin',...Array.from({length:15},(_,i)=>'bend'+i),'lighting','motion','slice','pool','musicDrive',...Array.from({length:15},(_,i)=>'touch'+i),'animal','affinity','petStyle','dock','hintSlot','boosterOrder','slowFinish','finishMotion',
+  const displayFields = ['sky','splash','lens','shine','tempo','autoTune','pulse24',...Array.from({length:15},(_,i)=>'light'+i),'cut24','transition','impact24',...Array.from({length:15},(_,i)=>'skin'+i),...Array.from({length:15},(_,i)=>'feel'+i),'spin','flex','tilt','refresh','gleam','gift','ending','peer','skin',...Array.from({length:15},(_,i)=>'bend'+i),'lighting','motion','slice','pool','musicDrive',...Array.from({length:15},(_,i)=>'touch'+i),'animal','affinity','petStyle','dock','hintSlot','boosterOrder','slowFinish','finishMotion',
     'syncPulses','juice','performance','parade','conflict','layout', 'captions', 'adaptive', 'flash', 'magnifier', 'ambience', 'serving',
     'interval', 'cue', 'contrast', 'stereo', 'trip', 'ornament0', 'ornament1', 'ornament2', 'ornament3', 'battery', 'narration', 'scan', 'fold', 'matchPulse', 'powerPulse', 'rewardPulse', 'scene'];
   const record = value => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -309,14 +310,14 @@ const OrchardExpedition = (() => {
   const newRoutes = ['pressure', 'graft', 'weighted', 'shelter', 'compost'];
 
   const gardenRoutes = ['reservoir', 'scion', 'pulley', 'monsoon', 'mulch'];
-  function packChallenge(id, variant, clock, rules = engine.festival.includes(variant) ? 23 : engine.markets.includes(variant) ? 22 : engine.lostKinds.includes(variant) ? 21 : gardenRoutes.includes(variant) ? 19 : 18) {
+  function packChallenge(id, variant, clock, rules = engine.heights.includes(variant) ? 24 : engine.festival.includes(variant) ? 23 : engine.markets.includes(variant) ? 22 : engine.lostKinds.includes(variant) ? 21 : gardenRoutes.includes(variant) ? 19 : 18) {
     return validInt(id, 1, engine.TOTAL) && (variant === 'campaign' || Object.hasOwn(engine.routeModes, variant)) &&
-      [13, 18, 19, 21, 22, 23].includes(rules) && (rules>=23 || !engine.festival.includes(variant)) && (rules>=22 || !engine.markets.includes(variant)) && (rules >= 21 || !engine.lostKinds.includes(variant)) && (rules >= 18 || !newRoutes.includes(variant)) && (rules >= 19 || !gardenRoutes.includes(variant)) &&
+      [13, 18, 19, 21, 22, 23, 24].includes(rules) && (rules>=24 || !engine.heights.includes(variant)) && (rules>=23 || !engine.festival.includes(variant)) && (rules>=22 || !engine.markets.includes(variant)) && (rules >= 21 || !engine.lostKinds.includes(variant)) && (rules >= 18 || !newRoutes.includes(variant)) && (rules >= 19 || !gardenRoutes.includes(variant)) &&
       ['standard', 'relaxed', 'sprint'].includes(clock) ? 'FR' + rules + '.' + id + '.' + variant + '.' + clock : null;
   }
 
   function openChallenge(text) {
-    const [, rule, raw, variant, clock] = /^FR(13|18|19|21|22|23)\.([1-9]\d{0,4})\.([a-z]+)\.(standard|relaxed|sprint)$/.exec(String(text).trim()) ?? [];
+    const [, rule, raw, variant, clock] = /^FR(13|18|19|21|22|23|24)\.([1-9]\d{0,4})\.([a-z]+)\.(standard|relaxed|sprint)$/.exec(String(text).trim()) ?? [];
     return packChallenge(Number(raw), variant, clock, Number(rule)) ? { id: Number(raw), variant, clock, rules: Number(rule) } : null;
   }
 

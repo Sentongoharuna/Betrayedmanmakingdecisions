@@ -33,16 +33,34 @@ final class OrchardMontage implements Closeable {
         }
     }
     OrchardMontage(File output,int width,int height,int count,String song) throws IOException {
+        this(output,width,height,count,song,false,"");
+    }
+    static boolean can60(int w,int h){
+        try{
+            MediaCodecInfo[] codecs=new MediaCodecList(MediaCodecList.REGULAR_CODECS).getCodecInfos();
+            for(MediaCodecInfo info:codecs)if(info.isEncoder()){
+                for(String type:info.getSupportedTypes())if(type.equalsIgnoreCase("video/avc")){
+                    return info.getCapabilitiesForType(type).getVideoCapabilities().areSizeAndRateSupported(w,h,60.0);
+                }
+            }
+        }catch(RuntimeException ignored){}
+        return false;
+    }
+    OrchardMontage(File output,int width,int height,int count,String song,boolean fast,String voice) throws IOException{
         boolean full=(width==1920&&height==1080)||(width==1080&&(height==1920||height==1080));
-        rate=full?24:12;
+        if(fast&&(!full||!can60(width,height)))throw new IOException("60 fps unavailable");
+        rate=fast?60:full?24:12;
+        if(voice==null||voice.length()>1280000)throw new IOException("Voice too long");
+        byte[] speech=Base64.decode(voice,Base64.NO_WRAP);
         if((!full&&((width!=512&&width!=768)||(height!=512&&height!=768)))||count<2||count>20*rate)throw new IOException();
         this.width=width;this.height=height;maximum=count;pixels=new int[width*height];
         try{
             mux=new MediaMuxer(output.getAbsolutePath(),MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
-            if("lake".equals(song)||"sun".equals(song))sound("lake".equals(song));
+            boolean music="lake".equals(song)||"sun".equals(song);
+            if(music||speech.length>0)sound("lake".equals(song),music,speech);
             MediaFormat format=MediaFormat.createVideoFormat("video/avc",width,height);
             format.setInteger(MediaFormat.KEY_COLOR_FORMAT,MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible);
-            format.setInteger(MediaFormat.KEY_BIT_RATE,full?6600000:1100000);
+            format.setInteger(MediaFormat.KEY_BIT_RATE,fast?11200000:full?6600000:1100000);
             format.setInteger(MediaFormat.KEY_FRAME_RATE,rate);
             format.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL,1);
             video=MediaCodec.createEncoderByType("video/avc");
@@ -50,7 +68,7 @@ final class OrchardMontage implements Closeable {
             video.start();
         }catch(IOException|RuntimeException e){close();throw e;}
     }
-    private void sound(boolean lake) throws IOException{
+    private void sound(boolean lake,boolean backing,byte[] speech) throws IOException{
         MediaCodec codec=MediaCodec.createEncoderByType("audio/mp4a-latm");
         try{
             MediaFormat format=MediaFormat.createAudioFormat("audio/mp4a-latm",SAMPLE,1);
@@ -72,7 +90,10 @@ final class OrchardMontage implements Closeable {
                             int p=at+i, index=(p/step)%notes.length;
                             double t=(p%step)/(double)SAMPLE, a=t*notes[index]*Math.PI*2;
                             double gain=Math.min(1,t*100)*Math.exp(-11*t)*Math.min(1,(end-p)/2400.);
-                            in.putShort((short)((Math.sin(a)+.29*Math.sin(1.5*a))*gain*9100));
+                            int j=2*p;
+                            int spoken=j+1<speech.length?(short)((speech[j]&255)|(speech[j+1]<<8)):0;
+                            double melody=backing?(Math.sin(a)+.29*Math.sin(1.5*a))*gain*(j<speech.length?3300:9100):0;
+                            in.putShort((short)Math.max(-32767,Math.min(32767,spoken+melody)));
                         }
                         eof=len==0;
                         codec.queueInputBuffer(slot,0,len*2,at*1000000L/SAMPLE,eof?MediaCodec.BUFFER_FLAG_END_OF_STREAM:0);at+=len;

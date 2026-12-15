@@ -10,7 +10,7 @@
   box.innerHTML=`<summary>Victory studio</summary>
     <p id="p-best"></p><button id="p-use">Select best move</button>
     <label>Highlight style <select id="p-metric"><option value="mixed">Biggest moment</option><option value="points">Most points</option><option value="chain">Longest cascade</option></select></label>
-    <label>Quality <select id="p-quality"><option value="small">Compact · 12 fps</option><option value="hd">Full HD · 24 fps</option></select></label>
+    <label>Quality <select id="p-quality"><option value="small">Compact · 12 fps</option><option value="hd">Full HD · 24 fps</option><option value="fast">Full HD · 60 fps</option></select></label>
     <label>Intro and finale <select id="p-ending"><option value="gold">Gold celebration</option><option value="blue">Lake lights</option><option value="off">Off</option></select></label>
     <button id="p-add">Add selected moves</button><ol id="p-reels"></ol>
     <label>Export <select id="p-source"><option value="one">Selected moves</option><option value="all">Saved highlights</option></select></label>
@@ -67,7 +67,7 @@
     const multi=$('p-source').value==='all'&&reels.length>0;
     if(multi)edit.frames=reels.flatMap(row=>row.frames);
     edit.frames=edit.frames.map((s,i)=>({...s,movie:true,phase:i}));
-    edit.hd=$('p-quality').value==='hd';
+    edit.fast=$('p-quality').value==='fast';edit.hd=edit.fast||$('p-quality').value==='hd';
     const theme=$('p-ending').value;
     if(theme!=='off'){
       const grade=FruitJournal.skillTrack(journal,progress).grade;
@@ -75,7 +75,7 @@
       edit.frames.unshift(podium(grade.name,'Grade '+grade.label+'  •  '+(edit.custom||'Fruit Rush'),false));
       edit.frames.push(podium(multi?'Harvest highlights':'Level '+activeRun.id+' cleared',multi?reels.length+' winning clips':'★'.repeat(stars)+'  •  '+number(state.score)+' points',true));
     }
-    return edit;
+    return window.filmPrep?.(edit)??edit;
   };
   window.pearlTitle=(g,step,t)=>{
     const w=g.canvas.width,h=g.canvas.height,m=Math.min(w,h),gold=step.theme==='gold';
@@ -111,6 +111,7 @@
       if(!seg||!$('result').open||!box.open){stop();return;}
       const f=1-(seg.end-t)/seg.seconds;
       if(seg.step.podium)pearlTitle(ctx,seg.step,f);else paintReplay(ctx,seg.step,true,f);
+      window.filmFX(ctx,seg.step,f);
       preview=requestAnimationFrame(tick);
     }
     preview=requestAnimationFrame(tick);

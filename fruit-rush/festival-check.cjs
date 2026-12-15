@@ -2,11 +2,11 @@ const vm=require('node:vm'),fs=require('node:fs'),assert=require('node:assert/st
 const engine=require(__dirname+'/engine'),expedition=require(__dirname+'/expedition'),FruitJournal=require(__dirname+'/journal');
 function game(){
  const ui={},storage={},queue=[];
- const $=id=>ui[id]??={id,open:true,hidden:false,children:[],dataset:{},value:'',addEventListener(){},
+ const $=id=>ui[id]??={id,open:true,hidden:false,children:[],style:{},before(){},dataset:{},value:'',addEventListener(){},
   append(...items){this.children.push(...items)},close(){this.open=false;},showModal(){this.open=true;},
   setAttribute(k,v){this[k]=v;},replaceChildren(...items){this.children=items;this.value=items[0]?.value||'';},
   get options(){return this.children;}};
- const ctx={window:null,document:{createElement:n=>$(n+'_'+Math.random()),body:{append(){}},createTextNode:t=>t},Option:class{constructor(name,value){this.text=name;this.value=String(value);}},
+ const ctx={window:null,document:{addEventListener(){},createElement:n=>$(n+'_'+Math.random()),body:{append(){}},createTextNode:t=>t},Option:class{constructor(name,value){this.text=name;this.value=String(value);}},
     $,crypto:require('node:crypto').webcrypto,console,profileStorage:k=>k,localStorage:{setItem(k,v){storage[k]=v;},getItem:k=>storage[k]??null},
     engine,expedition,FruitJournal,nutrition:require(__dirname+'/fruit-guide.js'),unlocked:1,number:String,fruit:i=>i,
     supplies:{expedition:{routes:[]},giants:0,harvest:0},persistSupplies(){},OrchardAudio:{play(){}},pearlSend:(type,body)=>queue.push({type,body}),pearlPaired:()=>true};

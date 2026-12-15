@@ -184,6 +184,8 @@
     if(prefs.musicDrive==='off')OrchardAudio.drive(0);
   }
   const playing=()=>!motionOff()&&document.body.dataset.graphics!=='economy'&&!document.body.classList.contains('valley-lowflash');
+  window.summitStrength=c=>(prefs['touch'+c]??70)/70;
+  window.summitSlices=()=>prefs.slice;
   window.marketPulse=(color,mode,preview=false)=>{
     const strength=(prefs['touch'+color]??70)/70;
     if(!strength)return true;
@@ -284,7 +286,7 @@ $('m-mp4').onclick=async()=>{
   const device=window.OrchardDevice, edit=window.pearlCut?.()??clipData(activeRun);
   if(!device?.beginMontage||!edit)return;
   const canvas=document.createElement('canvas'), notify=window.fruitHighlightStatus;
-  const rate=edit.hd?24:12;
+  const rate=edit.fast?60:edit.hd?24:12;
   canvas.width=edit.frame==='landscape'?768:512;canvas.height=edit.frame==='portrait'?768:512;
   if(edit.hd){canvas.width=edit.frame==='landscape'?1920:1080;canvas.height=edit.frame==='portrait'?1920:1080;}
   const ink=canvas.getContext('2d');
@@ -298,7 +300,9 @@ $('m-mp4').onclick=async()=>{
   $('m-mp4').disabled=true;
   try{
     notify('Preparing montage…');
-    if(!device.beginMontage(canvas.width,canvas.height,sequence.length,edit.music))throw Error();
+    if(edit.fast&&!device.canFilm60(canvas.width,canvas.height)){notify('60 fps unavailable for this frame. Choose 24 fps or change orientation.');return;}
+    const pcm=await window.filmVoice();
+    if(!(device.filmStart?device.filmStart(canvas.width,canvas.height,sequence.length,edit.music,edit.fast,pcm):device.beginMontage(canvas.width,canvas.height,sequence.length,edit.music)))throw Error();
     for(let i=0;i<sequence.length;i++){
       if(!$('result').open){device.abortMontage();return;}
       const [step,t]=sequence[i];
@@ -307,6 +311,7 @@ $('m-mp4').onclick=async()=>{
       ink.translate(canvas.width*(1-zoom)/2,canvas.height*(1-zoom)/2);
       ink.scale(zoom,zoom);
       if(step.podium)window.pearlTitle(ink,step,t);else paintReplay(ink,step,true,t);ink.restore();
+      window.filmFX(ink,step,t);
       if(!device.montageFrame(canvas.toDataURL('image/jpeg',.91).split(',')[1]))throw Error();
       if(i%3===0){notify('Rendering MP4 · '+Math.round(100*(i+1)/sequence.length)+'%');await new Promise(r=>setTimeout(r,1));}
     }

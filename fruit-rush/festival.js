@@ -163,7 +163,7 @@
     save();persistSupplies();showCollection(period);OrchardAudio.play('win');
   }
   for(const k of ['cash','chest','finish'])$('p-'+k).onclick=()=>transaction(k);
-  window.Pearl={album,month,names,prefs,save,market};
+  window.Pearl={album,month,names,prefs,save,market,cupClaims:data.medals??=[]};
   window.pearlHome=()=>{$('pearl-home').textContent=badges(unlocked)+'/4 cities · '+album().qty.filter(Boolean).length+'/15 seasonal cards · Motion';};
   window.pearlRound=()=>{
     const r=state.route, t=$('pearl-track');t.hidden=!r||!engine.festival.includes(r.kind);
