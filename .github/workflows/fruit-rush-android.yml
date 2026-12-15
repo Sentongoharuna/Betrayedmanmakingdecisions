@@ -28,9 +28,10 @@ jobs:
         run: |
           node fruit-rush/verify-levels.cjs
           node fruit-rush/package-game.cjs build/assets/index.html
-      - uses: android-actions/setup-android@v3
-      - name: Install Android build tools
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platforms;android-35 build-tools;35.0.0'
+          log-accepted-android-sdk-licenses: 'false'
       - name: Build and verify the APK
         env:
           FRUIT_RUSH_KEYSTORE_B64: ${{ secrets.FRUIT_RUSH_KEYSTORE_B64 }}
