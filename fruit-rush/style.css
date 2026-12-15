@@ -1387,8 +1387,8 @@ body {
 @keyframes next-level-edge { to { box-shadow:0 0 1.15rem #ffe198b3; } }
 @media (prefers-reduced-motion: reduce) { #result-play.quick-next { animation:none; } }
 
-/* The native-size board atlas is ready on first paint. Large portraits retain full-resolution art. */
-#board .cell:not(.prism) .fruit, #fusion-grid .cell .fruit, #replay-board .cell .fruit {
+/* Use the compact sheet only until the individual fruit sprites have loaded. */
+html:not(.fruit-illustrations) :is(#board, #fusion-grid, #replay-board) .cell:not(.prism) .fruit {
   background-image:var(--board-art);
   background-size:300% 300%;
   background-position:var(--atlas-x, 0%) var(--atlas-y, 0%);

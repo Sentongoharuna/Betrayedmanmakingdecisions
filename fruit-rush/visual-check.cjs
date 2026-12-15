@@ -291,6 +291,12 @@ async function run() {
           await page.locator('#m-places button').nth(i).click();
           await page.locator('#m-start').click();
           assert.equal(await page.evaluate(()=>activeRun.variant),kind);
+          assert.ok(await page.evaluate(() => Array.from(document.querySelectorAll('#board .cell:not(.prism) .fruit')).every(tile=>{
+            const style=getComputedStyle(tile);
+            const root=getComputedStyle(document.documentElement);
+            const src=root.getPropertyValue('--art-'+tile.dataset.color).trim();
+            return src.startsWith('url(')&&style.backgroundImage.replaceAll('"','')===src.replaceAll('"','');
+          })),kind+' must show each individual fruit on the actual board');
           await page.screenshot({path:path.join(target,'uganda-'+kind+'.png')});
           await page.evaluate(async()=>{
             for(const pair of level.solution){if(finished)break;await trySwap(...pair);}

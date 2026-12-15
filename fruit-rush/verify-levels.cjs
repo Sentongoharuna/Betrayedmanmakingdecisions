@@ -579,3 +579,4 @@ for(const id of [1,2,18,199,2600,7250,10000]){
 assert.deepEqual(expedition.mergeSave({progress:{},supplies:{},extras:{market:{stamps:['c1','r1']}}},{progress:{},supplies:{},extras:{market:{stamps:['r1','c12']}}}).extras.market.stamps,['c1','r1','c12']);
 console.log('Verified Uganda market replays, connected roots, traps, powers, race rules and card recovery.');
 
+require('./league-check.cjs');

@@ -95,7 +95,7 @@
   const checked=new Set();
   const status=s=>text('m-wstatus',s);
   function accept(row){
-    if(!tagPattern.test(row?.tag)||row.week!==week()||!['rookie','advanced'].includes(row.division)||!movesOK(row.actions))return;
+    if(typeof row?.tag!=='string'||!tagPattern.test(row.tag)||row.week!==week()||!['rookie','advanced'].includes(row.division)||!movesOK(row.actions))return;
     const token=row.tag+row.division+JSON.stringify(row.actions);
     if(checked.has(token))return;
     if(checked.size>300)checked.clear();
@@ -130,7 +130,7 @@
   }
   let loaded=false;
   window.leaguePanel=(id,city)=>{
-    if(!paired)selection={id,kind:engine.markets[city]};
+    if(!paired){selection={id,kind:engine.markets[city]};text('m-host','Host level '+id);}
     if(!native?.raceOpen){$('m-host').disabled=$('m-join').disabled=true;say('Nearby races are available in the Android app.');}
     if(!loaded){for(const row of read('scores',[]))accept(row);loaded=true;}
     personal().forEach(accept);render();
@@ -225,7 +225,7 @@
   if(!native?.readCloudSave){auto.disabled=true;syncNote('Choose a cloud document in the Android app to sync.');}
   let syncing=false,writing=null;
   function fingerprint(value){
-    const plain=JSON.stringify([value.progress,value.supplies.journal,value.supplies.giants,value.supplies.harvest,value.supplies.water,value.supplies.replant,value.supplies.expedition?.routes,value.extras?.market?.stamps]);
+    const plain=JSON.stringify([value.progress,value.supplies,value.extras??{},value.run??null]);
     let hash=2166136261;
     for(let i=0;i<plain.length;i++) hash=Math.imul(hash^plain.charCodeAt(i),16777619);
     return plain.length+'-'+(hash>>>0).toString(16);
@@ -254,6 +254,7 @@
       }
       return reviewSync('Progress changed on the other device. Compare, merge or select a save before publishing.');
     }
+    if(other&&prior===remoteID&&$('home').open){syncNote('Linked save checked · Automatic upload after wins.');return;}
     if(!other&&prior)return reviewSync('The linked document was emptied. Check it before replacing it.');
     writing=localID;
     native.writeCloudSave(profile,JSON.stringify(local));
