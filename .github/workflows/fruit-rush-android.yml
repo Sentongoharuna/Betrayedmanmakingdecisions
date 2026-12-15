@@ -28,6 +28,7 @@ jobs:
         run: |
           node fruit-rush/verify-levels.cjs
           node fruit-rush/package-game.cjs build/assets/index.html
+      - uses: android-actions/setup-android@v3
       - name: Install Android build tools
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
       - name: Build and verify the APK
@@ -38,8 +39,9 @@ jobs:
           FRUIT_RUSH_KEY_PASSWORD: ${{ secrets.FRUIT_RUSH_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          tools="$ANDROID_HOME/build-tools/35.0.0"
-          platform="$ANDROID_HOME/platforms/android-35/android.jar"
+          sdk="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          tools="$sdk/build-tools/35.0.0"
+          platform="$sdk/platforms/android-35/android.jar"
           android=fruit-rush/android
           mkdir -p build/classes build/dex dist
           "$tools/aapt2" compile --dir "$android/res" -o build/resources.zip
