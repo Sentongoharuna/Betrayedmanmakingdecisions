@@ -212,7 +212,8 @@ dialog::backdrop { background: #090b20b8; backdrop-filter: blur(5px); }
   .actions button { padding-inline: 8px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+  /* A non-zero duration enables transitions even on otherwise static tiles. */
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: 0s !important; }
   .cell.hinted { outline: 2px solid var(--lime); animation: none; }
 }
 

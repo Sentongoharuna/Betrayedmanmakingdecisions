@@ -294,12 +294,25 @@ async function run() {
           await page.locator('#m-places button').nth(i).click();
           await page.locator('#m-start').click();
           assert.equal(await page.evaluate(()=>activeRun.variant),kind);
-          assert.ok(await page.evaluate(() => Array.from(document.querySelectorAll('#board .cell:not(.prism) .fruit')).every(tile=>{
-            const style=getComputedStyle(tile);
+          const pictures=await page.evaluate(async () => {
+            // Inspect the painted board, after style recalculation and the first frame.
+            await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));
             const root=getComputedStyle(document.documentElement);
-            const src=root.getPropertyValue('--art-'+tile.dataset.color).trim();
-            return src.startsWith('url(')&&style.backgroundImage.replaceAll('"','')===src.replaceAll('"','');
-          })),kind+' must show each individual fruit on the actual board');
+            const tiles=Array.from(document.querySelectorAll('#board .cell:not(.prism) .fruit'));
+            const errors=[];
+            for(const tile of tiles){
+              const id=tile.dataset.color;
+              const src=root.getPropertyValue('--art-'+id).trim();
+              const bg=getComputedStyle(tile).backgroundImage;
+              if(!src.startsWith('url(')||bg.replaceAll('"','')!==src.replaceAll('"','')||
+                  id!==tile.parentElement.dataset.color) {
+                errors.push({id,cell:tile.parentElement.dataset.index,src:src.length,actual:bg.length,image:bg.slice(0,32)});
+              }
+            }
+            return {count:tiles.length,errors:errors.slice(0,4)};
+          });
+          assert.ok(pictures.count>0,kind+' requires visible fruit');
+          assert.deepEqual(pictures.errors,[],kind+' must show each individual fruit on the actual board');
           await page.screenshot({path:path.join(target,'uganda-'+kind+'.png')});
           await page.evaluate(async()=>{
             for(const pair of level.solution){if(finished)break;await trySwap(...pair);}
