@@ -59,7 +59,7 @@ try {
   // Storage may be unavailable in a restricted browser session.
 }
 const supplies = {
-  harvest: 3, replant: 2, water: 1, giants: 0, last: '', sound: false, journal: FruitJournal.read(),
+  grove: Grove25.read(), harvest: 3, replant: 2, water: 1, giants: 0, last: '', sound: false, journal: FruitJournal.read(),
   settings: { briefings: true, hints: true, effects: true, particles: true, music: false, haptics: false, symbols: false, trials: true, aim: true, timed: true, praise: false, autoNext: false }, lessons: [],
   options: { input: 'both', pace: 'normal', trialView: 'both', effectsVolume: 100, musicVolume: 100,
     readability: 'standard', graphics: 'balanced', talentSound: 'signature', haptic: 'normal', language: 'en', handedness: 'both', layout: 'auto', clock: 'standard', gameMode: 'system', coinsFx: 'full', winFx: 'full', scoreFx: 'full', voiceFx: 'soft', alerts: 'both', ceremony: 'full', mascot: 'adaptive', audioFocus: 'duck' },
@@ -74,6 +74,7 @@ try {
     if (Number.isSafeInteger(saved[key]) && saved[key] >= 0) supplies[key] = saved[key];
   }
   if (typeof saved.last === 'string') supplies.last = saved.last;
+  supplies.grove=Grove25.read(saved.grove);
   supplies.sound = saved.sound === true;
   supplies.journal = FruitJournal.read(saved.journal);
   for (const key of Object.keys(supplies.settings)) {
@@ -281,6 +282,7 @@ function renderBoard(values = state.board, crates = state.crates, hits = [], mov
     cell.classList.toggle('charged', power !== 0);
     cell.classList.toggle('burst', power === engine.BURST);
     cell.classList.toggle('giant', power >= engine.GIANT);
+    cell.classList.toggle('gilded', !!activeRun?.gilded&&power>=engine.GIANT);
     cell.classList.toggle('talented', talent !== -1);
     cell.children[2].textContent = nutrition.talents[c].symbol;
     cell.classList.toggle('prism', power === engine.PRISM);
@@ -416,11 +418,18 @@ function start(id, isPractice = false, day = null, withSeed = false, giant = nul
   if(!isPractice && ((mode.variant==='guardian'&&id%50!==0)||(mode.variant==='cavern'&&progress[id]!==3)))isPractice=true;
   dailyDay = day;
   weeklyWeek = week;
+  if(!restored&&activeRun?.full&&!finished&&activeRun.actions.length&&supplies.grove.tour?.next===activeRun.id){
+    supplies.grove.tour=null;
+  }
   const full=!mode.variant && !mode.rules && !isPractice && day===null && week===null;
   const base = restored?.level ?? (full?engine.campaign(id):day === null ? engine.generate(id) : engine.generateDaily(day));
   level = !restored && mode.variant ? engine.routeBoard(base, mode.variant, mode.modifier) : base;
+  const battle=mode.variant==='guardian'&&mode.battle===true;
+  const assist=full&&!restored?Grove25.assist(supplies.grove,id):0;
+  if(!restored&&battle)level=engine.guardianBattle(level);
+  if(assist)level={...level,moves:level.moves+assist};
   state = restored?.state ?? engine.createState(level);
-  activeRun = restored ? mode.run ?? savedSlot.run : { id, day, week, full, practice: isPractice, seed: false, giant: null, advantage,
+  activeRun = restored ? mode.run ?? savedSlot.run : { id, day, week, full, battle, assist, practice: isPractice, seed: false, giant: null, advantage,
     variant: mode.variant, division: mode.division, duel: mode.duel, round: mode.round, challengeClock: mode.clock,
     ghost: mode.ghost, routeModifier: mode.modifier, rules: mode.rules,
     boardProof: engine.boardFingerprint(level), actions: [] };
@@ -439,6 +448,7 @@ function start(id, isPractice = false, day = null, withSeed = false, giant = nul
         (giant.mode === null || talentUnlocked(giant.fruit)) && engine.seedGiant(state, giant.fruit, giant.mode, giant.placement,
           journal.fruitBadges.includes(giant.fruit) ? giant.exact ?? null : null)) {
       supplies.giants--;
+      if(supplies.grove.stock>0&&full){supplies.grove.stock--;activeRun.gilded=true;state.moves++;}
       activeRun.giant = giant;
       review.boosted = true;
     } else if (withSeed && !isPractice && day === null && week === null && supplies.harvest > 0 && engine.seedCrossbeam(state)) {
@@ -479,6 +489,7 @@ function start(id, isPractice = false, day = null, withSeed = false, giant = nul
   window.marketRound?.();
   window.pearlRound?.();
   window.summitRound?.();
+  window.groveStart?.();
   window.jubileeRound?.();
   window.forgeWeeklyStart?.();
   if (!restored || mode.run) persistSupplies();
@@ -605,6 +616,7 @@ async function trySwap(a, b) {
   if (busy || finished) return;
   clearSelection();
   const choice = window.gardenChoice?.();
+  window.groveCompare?.(a,b);
   const result = engine.play(state, a, b, true);
   lock(true);
   if (result) {
@@ -653,7 +665,7 @@ async function showMove(result) {
       hadFinale = true;
       showBoardEffect('combo-toast', 'Finale board open!');
     }
-    if(frame.moved.length) {window.marketDrop?.(frame);window.pearlImpact?.(frame);}
+    if(frame.moved.length) {window.groveDrop?.(frame);window.marketDrop?.(frame);window.pearlImpact?.(frame);}
     const gained = frame.score - priorScore;
     if (gained > 0 && supplies.options.scoreFx !== 'off') {
       showBoardEffect('score-pop', '+' + number(gained));
@@ -670,6 +682,7 @@ async function showMove(result) {
       window.lostLiquid?.(frame,factor);
       window.marketSplash?.(frame,beat,factor);
       window.summitSplash?.(frame,factor);
+      window.groveSplash?.(frame,beat,factor);
       OrchardAudio.play(beat === 1 && result.fusion ? 'fusion' : frame.blasts.length && !frame.blasts.some(cell =>
         engine.TALENTS.includes(engine.power(frame.board[cell])) && supplies.options.talentSound !== 'classic') ? 'power' :
         frame.blasts.length ? 'quiet' : 'match', { beat, pan: window.gardenPan?.(frame.hits) });
@@ -707,6 +720,7 @@ async function showMove(result) {
   renderStats();
   window.journeyBoardCue?.();
   window.jubileeGhost?.();
+  window.groveMeter?.();
   window.forgeWeeklySplit?.();
   window.valleySplit?.();
   if (activeRun.variant) persistSupplies();
@@ -1285,6 +1299,12 @@ function finish(won) {
   let talentRewards = [];
   const expeditionNotes = [];
   const previousGold = journal.coins;
+  const payment=activeRun.full&&!practice&&!level.route&&weeklyWeek===null&&dailyDay===null&&!activeRun.coached?
+    Grove25.award(supplies.grove,{id:level.number,won,stars,clean:!review.boosted&&!state.extended,assisted:!!activeRun.assist,juice:state.counts.reduce((a,b)=>a+b,0)>=30+level.number%5*5,left:state.moves}):null;
+  if(payment){
+    supplies.harvest+=payment.harvest;supplies.giants+=payment.giants;
+    if(payment.gold){journal.coins+=payment.gold;recordGold('Harvest bonuses',payment.gold);}
+  }
   const goldKey = level.route ? level.route.kind + ':' + level.number : weeklyWeek !== null ? 'weekly:' + weeklyWeek :
     dailyDay !== null ? 'daily:' + dailyDay : 'campaign:' + level.number;
   const freshGold = won && !practice && !activeRun.duel && !journal.coinClaims.includes(goldKey);
@@ -1473,6 +1493,7 @@ function finish(won) {
   window.pearlReview?.(won,stars);
   window.studioReview?.(won,stars);
   window.summitReview?.(won,stars,campaignWin);
+  window.groveReview?.(won,payment);
   if(activeRun.deadline && typeof timeText==='function') {
     const elapsed=Math.max(0,Math.ceil((Math.min(Date.now(),activeRun.deadline)-activeRun.startedAt)/1000));
     $('review-time').textContent=(activeRun.expired?'Time up':'Level closed')+' · '+timeText(elapsed)+' played · '+timeText(Math.max(0,Math.ceil((activeRun.deadline-Date.now())/1000)))+' left';
@@ -1480,8 +1501,9 @@ function finish(won) {
   window.orchardLocalizeRound?.();
   if (won) {
     $('review-gold-value').textContent = number(journal.coins);
-    $('review-gold-added').textContent = gold ? '+' + number(gold) + ' gold' : 'Gold balance';
-    window.orchardCelebration?.(gold, previousGold);
+    const allGold=gold+(payment?.gold||0);
+    $('review-gold-added').textContent = allGold ? '+' + number(allGold) + ' gold' : 'Gold balance';
+    window.orchardCelebration?.(gold+(payment?.gold||0), previousGold);
   }
   window.orchardQuickNext?.(campaignWin && !last && level.number%50!==0);
   if (won && particlesOn() && supplies.options.ceremony === 'full' && supplies.options.winFx !== 'off') addSparks($('result-sparks'),
@@ -1557,7 +1579,7 @@ $('hint').addEventListener('click', () => {
 });
 function retryCurrent() {
   if (window.lostRetry?.() || window.gardenRetry?.()) return;
-  if (level.route) start(level.number, practice, null, false, null, null, null, null, { variant: level.route.kind, modifier: activeRun.routeModifier });
+  if (level.route) start(level.number, practice, null, false, null, null, null, null, { variant: level.route.kind, modifier: activeRun.routeModifier, battle:activeRun.battle });
   else if (weeklyWeek !== null) startWeekly(weeklyWeek, activeRun.division, activeRun.duel, activeRun.round);
   else previewMission(level.number, practice, dailyDay);
 }
@@ -1618,7 +1640,7 @@ function prepareGiant(mission, unavailable) {
   const choices = unavailable ? [] : engine.fruitChoices(mission.board)
     .filter(index => nutrition.fruits[index].grade === 'A' || talentUnlocked(index));
   $('giant-prep').hidden = !choices.length || supplies.giants === 0;
-  $('giant-balance').textContent = supplies.giants + ' available';
+  $('giant-balance').textContent = supplies.giants + ' available'+(supplies.grove.stock?' · Golden Giant gives +1 move':'');
   $('brief-giant').replaceChildren(new Option('Play without a Giant', ''), ...choices.map(index =>
     new Option(nutrition.fruits[index].name + (talentUnlocked(index) ? ' · Talents unlocked' : ' · Original Giant'), index)));
   updateGiantPreview();
@@ -1700,11 +1722,14 @@ function previewMission(id, isPractice = false, day = null, force = false) {
     start(id, isPractice, day);
     return;
   }
-  const mission = day === null ? (isPractice?engine.generate(id):engine.campaign(id)) : engine.generateDaily(day);
+  let mission = day === null ? (isPractice?engine.generate(id):engine.campaign(id)) : engine.generateDaily(day);
+  const assist=mission.full?Grove25.assist(supplies.grove,id):0;
+  if(assist)mission={...mission,moves:mission.moves+assist};
   pendingMission = { id, isPractice, day, mission };
   $('brief-title').textContent = day !== null ? 'Daily Orchard' : 'Level ' + number(id);
   const mode = isPractice ? 'Practice' : day !== null ? 'Daily puzzle' : mission.mystery ? 'Mystery Grove' : 'Campaign';
   $('brief-info').textContent = mode + ' · ' + number(mission.moves) + ' moves';
+  if(assist)$('brief-info').textContent+=' · includes '+assist+' assist moves';
   $('brief-time').textContent = isPractice || !supplies.settings.timed ? 'Untimed' :
     (window.orchardClock?.allowance(mission, false) ?? 'Standard') + ' per attempt';
   const prior = supplies.expedition.best[mission.number];
@@ -1942,6 +1967,7 @@ function openHome() {
   window.lostHome?.();
   window.marketHome?.();
   window.pearlHome?.();
+  window.groveHome?.();
 }
 
 $('step-home').addEventListener('click', openHome);

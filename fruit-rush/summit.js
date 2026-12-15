@@ -52,7 +52,8 @@
   function trail(){
     lv=Math.min(10000,Math.max(1,Math.trunc(+$('s-level').value)||1));$('s-level').value=lv;
     const cleared=k=>supplies.expedition.routes.includes(k+':'+lv);
-    const data=engine.routeBoard(engine.generate(lv),kind,$('s-rule').value);
+    let data=engine.routeBoard(engine.generate(lv),kind,$('s-rule').value);
+    if(kind==='guardian'&&supplies.grove.stages)data=engine.guardianBattle(data);
     const lock=lv>unlocked?'Campaign locked':kind==='guardian'&&lv%50?'Every 50 levels':kind==='cavern'&&progress[lv]!==3?'Earn 3 stars':'';
     $('s-unlock').textContent=lock||(cleared(kind)?'Completed':'Ready • '+data.moves+' moves');
     $('s-name').textContent=engine.routeModes[kind].title;
@@ -71,7 +72,7 @@
   $('s-now').onclick=()=>{$('s-level').value=unlocked;trail();};
   for(const practiceMode of [true,false])$(practiceMode?'s-practice':'s-play').onclick=()=>{
     trail();if(!practiceMode&&$('s-play').disabled)return;
-    dialog.close();start(lv,practiceMode,null,false,null,null,null,null,{variant:kind,modifier:$('s-rule').value});
+    dialog.close();start(lv,practiceMode,null,false,null,null,null,null,{variant:kind,modifier:$('s-rule').value,battle:kind==='guardian'&&supplies.grove.stages});
   };
   const pick=$('s-pick');pick.replaceChildren(...names.map((n,i)=>new Option(n,i)));
   function detail(){
@@ -176,8 +177,9 @@
       meter.dataset.kind=r.kind;meter.innerHTML=(boss?owl:'')+'<div><strong></strong><progress></progress></div>';
     }
     const bar=meter.querySelector('progress');
+    const phase=boss&&r.cuts?['1/3 · Match the target','2/3 · Fire powers','3/3 · Chain cascades','Shield broken'][r.phase]:'';
     if(boss&&bar.value>hp&&awake())meter.querySelector('svg').animate?.([{transform:'scale(.74) rotate(-12deg)'},{transform:'scale(1)'}],{duration:330});
-    meter.querySelector('strong').textContent=desc;bar.max=r.total;bar.value=boss?hp:r.opened;
+    meter.querySelector('strong').textContent=phase?phase+' · '+desc:desc;bar.max=r.total;bar.value=boss?hp:r.opened;
   };
   window.summitRound=()=>{sky();meter.dataset.kind='';window.summitMeter(engine.routeView(state.route));};
   window.summitReview=(won,stars,campaign)=>{

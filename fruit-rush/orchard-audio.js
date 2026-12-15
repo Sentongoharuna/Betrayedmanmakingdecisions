@@ -81,6 +81,27 @@ const OrchardAudio = (() => {
     source.start(start);
   }
 
+  let crescendo=0,lastCascade=0;
+  function layer(fruit,position,combo,power,level,style){
+    if(!ctx||ctx.state!=='running'||!focusGain)return;
+    if(style!=='classic'&&combo>1){
+      crescendo=Math.max(crescendo*Math.max(0,1-(ctx.currentTime-lastCascade)/5),Math.min(1,(combo-1)*.22));
+      lastCascade=ctx.currentTime;
+    }
+    if(!effectsOn||level<=0)return;
+    const pan=ctx.createStereoPanner?.(),volume=ctx.createGain();
+    volume.gain.value=level*.44;
+    if(pan){pan.pan.value=Math.min(1,Math.max(-1,position));volume.connect(pan).connect(effects);}
+    else volume.connect(effects);
+    const f=[587,330,440,392,784,494,196,698,523,370,247,415,294,220,659][fruit];
+    if(!f){volume.disconnect();pan?.disconnect();return;}
+    const t=ctx.currentTime+.009;
+    burst(t,.18,900+fruit*146,volume);
+    tone(volume,f*(power?1.5:1),t,.14,.24,'sine',f*.58);
+    const drops=[2,3,2,2,3,1,4,5,3,4,5,2,3,1,4][fruit];
+    for(let j=0;j<drops;j++)tone(volume,f*(1.2+j*.23),t+.035+j*.028,.092,.084,'sine',f*(1.8+j*.13));
+    setTimeout(()=>{volume.disconnect();pan?.disconnect();},900);
+  }
   let momentum=0;
   let lastAccent=0;
   function drive(intensity){
@@ -118,6 +139,14 @@ const OrchardAudio = (() => {
           tone(musicBus,key*[1,1.5,2,1.5][beat%4],nextBeat,.14,.063*energy,'sine');
           if(energy>.57 && step%2===0)tone(musicBus,key/2,nextBeat,.17,.11*energy,'sine',61);
           if(energy>.72)tone(musicBus,key*3,nextBeat+.085,.072,.026*energy,'triangle');
+        }
+        const swell=crescendo*Math.max(0,1-(ctx.currentTime-lastCascade)/6);
+        const mode=window.comboScoreMode?.();
+        if(musicOn&&swell>.04&&mode!=='classic'){
+          const root=[130.81,146.83,164.81,174.61][Math.floor(step/8)];
+          if(mode!=='drums')tone(musicBus,root*[3,4,5,6,5,6,8,6][step%8],nextBeat+.08,.18,.068*swell,'triangle');
+          if(mode==='drums'||swell>.38)tone(musicBus,step%2?116:168,nextBeat,.159,.125*swell,'sine',54);
+          if(swell>.66||mode==='drums')burst(nextBeat+.139,.036*swell,5400,musicBus);
         }
         beat++;
         nextBeat += beatLength*(1-.13*energy);
@@ -214,5 +243,5 @@ const OrchardAudio = (() => {
     [392,493.88,587.33,783.99].forEach((f,j)=>tone(musicBus,f,at+j*.16,.275,.115,'triangle'));
     return Math.min(360,Math.max(0,1000*(at-ctx.currentTime)));
   }
-  return { downbeat, drive, configure, unlock, play, setLandscape: value => { landscape = value; } };
+  return { layer, downbeat, drive, configure, unlock, play, setLandscape: value => { landscape = value; } };
 })();

@@ -416,7 +416,7 @@ const FruitEngine = (() => {
 
   function routeView(route) {
     return route ? {
-      kind: route.kind, guard:route.guard, stolen:route.stolen, mineral: route.mineral, escaped: route.escaped, west: route.west, east: route.east, output: route.output, track: route.track, podTags: route.podTags, exits: Object.values(route.exits ?? {}), blockers: [...route.blockers], pods: route.pods.slice(),
+      kind: route.kind, phase:route.phase, cuts:route.cuts, guard:route.guard, stolen:route.stolen, mineral: route.mineral, escaped: route.escaped, west: route.west, east: route.east, output: route.output, track: route.track, podTags: route.podTags, exits: Object.values(route.exits ?? {}), blockers: [...route.blockers], pods: route.pods.slice(),
       pending: [...route.pending], holes: route.holes, transport: route.transport, turns: route.turns,
       objective: route.steps?.[route.stage], nextObjective: route.steps?.[route.stage + 1],
       total: route.total, valve: route.valve, wet: route.wet, carry: route.carry, players: route.players, pockets: route.pockets,
@@ -558,6 +558,21 @@ const FruitEngine = (() => {
     result.goals=[{type:'route',amount:route.total},{type:'score',amount:Math.max(10,Math.floor(proof.score*.84/10)*10)}];
     return result;
   }
+  // Calibrate three separate health bars against the route's legal solution.
+  function guardianBattle(l){
+    if(l.route?.kind!=='guardian')return l;
+    const s=createState(l),bars=[];
+    for(let i=0;i<l.solution.length;i++){
+      play(s,...l.solution[i]);
+      bars[Math.floor(3*i/l.solution.length)]=s.route.opened;
+    }
+    const cuts=[];let total=0,prev=0;
+    for(const hp of bars){
+      total+=Math.max(1,Math.floor((hp-prev)*.82));cuts.push(total);prev=hp;
+    }
+    return {...l,route:{...l.route,total,cuts,phase:0,shieldTurn:-1,prize:40},
+      goals:[{type:'route',amount:total},l.goals[1]]};
+  }
   function summitHits(state,removed,combo,fired) {
     const r=state.route;
     if(!r||!heights.includes(r.kind))return;
@@ -566,7 +581,15 @@ const FruitEngine = (() => {
     if(r.kind==='guardian'){
       const affinity=removed.filter(c=>color(state.board[c])===r.cargo).length;
       const shield=(r.turns+1)%3===0&&!fired.size&&!affinity;
-      r.opened+=(shield?Math.floor(removed.length/2):removed.length)+fired.size*4+affinity*2+Math.min(5,combo-1);
+      let damage=(shield?Math.floor(removed.length/2):removed.length)+fired.size*4+affinity*2+Math.min(5,combo-1);
+      if(r.cuts){
+        if(r.shieldTurn===state.swaps||r.phase>=3)return;
+        if(r.phase===0)damage+=affinity;
+        else if(r.phase===1)damage+=fired.size*6;
+        else damage+=Math.max(0,combo-1)*4;
+        r.opened=Math.min(r.cuts[r.phase],r.opened+damage);
+        if(r.opened===r.cuts[r.phase]){r.phase++;r.shieldTurn=state.swaps;}
+      }else r.opened+=damage;
       r.output=shield?'Shield absorbed half':affinity?'Affinity bonus':fired.size?'Power strike':'Direct hit';
     }
     if(r.kind==='orchid'){
@@ -1849,7 +1872,7 @@ const FruitEngine = (() => {
     else state.board[advantage.cell] = color(state.board[advantage.cell]) | LINE;
   }
 
-  return { WIDTH, CELLS, TOTAL, campaign, markets, heights, festival, lostKinds, bringCompanion, choose, compostPower, seedPackets, VOID, LINE, BURST, PRISM, GIANT, TALENTS, MELON, MELON_LEVEL, GRAPE, GRAPE_LEVEL, PINEAPPLE, PINEAPPLE_LEVEL, isMystery, power, color, adjacent, runs, legalMoves, createState, generate, generateDaily, play, tap, replant, extend, cloneState, findHint, seedCrossbeam, seedGiant, giantChoices, fruitChoices, talentCells, talentPreview, trialValue, applyAdvantage, goalTargets, routeModes, routeLevel, routeBoard, routeModifiers, boardFingerprint, routeView, levelFruitTypes, lessons, createLesson, complete, goalValue };
+  return { WIDTH, CELLS, TOTAL, campaign, guardianBattle, markets, heights, festival, lostKinds, bringCompanion, choose, compostPower, seedPackets, VOID, LINE, BURST, PRISM, GIANT, TALENTS, MELON, MELON_LEVEL, GRAPE, GRAPE_LEVEL, PINEAPPLE, PINEAPPLE_LEVEL, isMystery, power, color, adjacent, runs, legalMoves, createState, generate, generateDaily, play, tap, replant, extend, cloneState, findHint, seedCrossbeam, seedGiant, giantChoices, fruitChoices, talentCells, talentPreview, trialValue, applyAdvantage, goalTargets, routeModes, routeLevel, routeBoard, routeModifiers, boardFingerprint, routeView, levelFruitTypes, lessons, createLesson, complete, goalValue };
 })();
 
 if (typeof module !== 'undefined') module.exports = FruitEngine;

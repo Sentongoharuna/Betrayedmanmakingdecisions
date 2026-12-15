@@ -260,7 +260,7 @@ window.jubileeReview = (won, gold, moveGold, stars, firstWin) => {
   $('review-first').textContent = firstWin ? '✦ First-attempt medal earned' : '';
   $('review-gold-breakdown').hidden = !gold;
   $('review-gold-breakdown').textContent = gold ? 'Clear +10 · ' + stars + ' stars +' + stars * 5 +
-    ' · Spare moves +' + moveGold + ' · Total +' + gold : '';
+    ' · Spare moves +' + moveGold + ' · Base +' + gold : '';
   $('review-mascot-caption').textContent = won
     ? supplies.options.language === 'lg' ? 'Okoze bulungi!' : (firstWin ? 'First try! Splendid work.' :
       stars >= 3 ? 'Three stars. What a harvest!' : 'Harvest complete!')

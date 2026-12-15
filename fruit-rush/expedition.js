@@ -39,6 +39,14 @@ const OrchardExpedition = (() => {
     if(run.full && (run.week!==null||run.day!==null||run.variant))return null;
     const base = run.full ? engine.campaign(run.id) : run.day === null ? engine.generate(run.id) : engine.generateDaily(run.day);
     let level = run.variant ? engine.routeBoard(base, run.variant, run.routeModifier) : base;
+    if(run.battle){
+      if(run.variant!=='guardian')return null;
+      level=engine.guardianBattle(level);
+    }
+    if(run.assist){
+      if(!run.full||![2,4].includes(run.assist))return null;
+      level={...level,moves:level.moves+run.assist};
+    }
     if (run.focusGoal !== undefined) {
       if (!run.practice || run.week !== null || !validInt(run.focusGoal, 0, level.goals.length - 1)) return null;
       level = focusedLevel(level, run.focusGoal);
@@ -51,6 +59,7 @@ const OrchardExpedition = (() => {
       if (!['advantage', 'alternate'].includes(run.advantage) || !level.field) return null;
       engine.applyAdvantage(state, level.field[run.advantage]);
     }
+    if(run.gilded){if(!run.giant||!run.full)return null;state.moves++;}
     if (run.giant) {
       const { fruit, mode, placement } = run.giant;
       if (!['center', 'edge', 'goal'].includes(placement) || !engine.seedGiant(state, fruit, mode, placement, run.giant.exact ?? null)) return null;
@@ -197,6 +206,10 @@ const OrchardExpedition = (() => {
       own.dailyScore = Math.max(own.dailyScore, other.dailyScore);
     }
     merged.supplies.journal = own;
+    if(current.supplies.grove||incoming.supplies.grove){
+      const grove=typeof module==='undefined'?Grove25:require('./grove-core');
+      merged.supplies.grove=grove.merge(current.supplies.grove,incoming.supplies.grove);
+    }
     const saved = merged.supplies.expedition ?? (merged.supplies.expedition = {});
     const extra = incoming.supplies.expedition ?? {};
     for (const key of ['stamps', 'orders', 'teamRewards', 'chainClaims', 'weeklyWins']) {

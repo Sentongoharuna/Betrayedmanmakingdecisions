@@ -517,12 +517,20 @@ const FruitArt = (() => {
       return Boolean(src);
     }
     installed = profile;
-    if (root.dataset.fruitPack==='24' && requested) {
-      colors.forEach((_,id)=>{
-        const url=new URL('fruit-'+requested+'-'+id+'.webp',location.href);
-        const img=new Image();img.src=url.href;artwork[id]=img;
-        root.style.setProperty('--art-'+id,'url("'+url.href+'")');
-      });
+    if (root.dataset.fruitPack==='25' && requested) {
+      window.refreshDew=which=>{
+        const g=supplies.grove;
+        colors.forEach((_,id)=>{
+          if(which!==undefined&&which!==id)return;
+          const prefix='fruit-'+requested+'-'+id;
+          const raw=new URL(prefix+'.webp',location.href),lit=new URL(prefix+'-lit.webp',location.href);
+          const t=(g.skins[id]-1)/100*({dew:1,silk:.52,original:0}[g.material]);
+          const img=new Image();img.src=t>=.34?lit.href:raw.href;artwork[id]=img;
+          const mix='-webkit-cross-fade(url("'+raw.href+'"),url("'+lit.href+'"),'+t+')';
+          root.style.setProperty('--art-'+id,t>0&&t<1&&profile!=='economy'&&CSS.supports('background-image',mix)?mix:'url("'+img.src+'")');
+        });
+      };
+      window.refreshDew();
       root.classList.add('fruit-illustrations');
       if(!seedReady)performance.mark('fruit-first-sprites');
       seedReady=true;

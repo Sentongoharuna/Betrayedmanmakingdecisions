@@ -50,7 +50,7 @@ async function run() {
   fs.mkdirSync(target, { recursive: true });
   const html = fs.readFileSync(file);
   const server = http.createServer((req, response) => {
-    if (/^[/]fruit-(260|560|864)-([0-9]|1[0-4])[.]webp$/.test(req.url)) {
+    if (/^[/]fruit-(260|560|864)-([0-9]|1[0-4])(-lit)?[.]webp$/.test(req.url)) {
       response.setHeader('content-type','image/webp');
       response.end(fs.readFileSync(path.join(path.dirname(file),req.url.slice(1))));
     } else {
@@ -320,7 +320,10 @@ async function run() {
               const id=tile.dataset.color;
               const src=root.getPropertyValue('--art-'+id).trim();
               const bg=getComputedStyle(tile).backgroundImage;
-              if(!src.startsWith('url(')||bg.replaceAll('"','')!==src.replaceAll('"','')||
+              const urls=value=>[...value.matchAll(/fruit-(?:260|560|864)-[0-9]+(?:-lit)?[.]webp/g)].map(m=>m[0]);
+              const expected=urls(src),actual=urls(bg);
+              if(!expected.length||expected.join()!=actual.join()||
+                  !expected.every(url=>url.endsWith('-'+id+'.webp')||url.endsWith('-'+id+'-lit.webp'))||
                   id!==tile.parentElement.dataset.color) {
                 errors.push({id,cell:tile.parentElement.dataset.index,src:src.length,actual:bg.length,image:bg.slice(0,32)});
               }
@@ -440,13 +443,72 @@ async function run() {
         await page.locator('#v-upload').setInputFiles({name:'test.wav',mimeType:'audio/wav',buffer:tone});
         await page.waitForFunction(()=>!document.getElementById('v-listen').disabled&&document.getElementById('v-choice').value==='mine',null,{timeout:6000});
         await page.locator('#v-listen').click();
+        await page.locator('#v-take').selectOption('1');
+        await page.locator('#v-upload').setInputFiles({name:'second.wav',mimeType:'audio/wav',buffer:tone});
+        await page.waitForFunction(()=>document.getElementById('v-takes').textContent.includes('Take 2 ✓'),null,{timeout:6000});
+        await page.locator('#v-balance').selectOption('soft');
+        await page.locator('#v-clean').selectOption('strong');
+        await page.locator('#v-take').selectOption('0');
+        await page.waitForFunction(()=>document.getElementById('v-takes').textContent.includes('Take 1 ✓'));
+        await page.screenshot({path:path.join(target,'voice-takes.png')});
         await page.locator('#v-delete').click();
         await page.waitForFunction(()=>document.getElementById('v-listen').disabled,null,{timeout:4000});
         await page.locator('#v-none').click();
         assert.equal(await page.evaluate(()=>supplies.settings.praise),false);
+        await page.locator('#v-close').click();
+        await page.locator('#su-open').click();
+        await page.locator('#su-palette button').nth(8).click();
+        await page.locator('#su-focus').click();
+        await page.locator('#su-spray').selectOption('slice');
+        assert.equal(await page.evaluate(()=>supplies.grove.sprays[8]),'slice');
+        await page.locator('#sun25 .su-nav button').nth(2).click();
+        await page.locator('#su-assist').selectOption('adaptive');
+        await page.locator('#sun25 .su-nav button').nth(4).click();
+        await page.locator('#wo-nation').selectOption('UG');
+        await page.locator('#wo-team').fill('HARVEST');
+        assert.ok(await page.locator('#wo-share').isDisabled());
+        await page.screenshot({path:path.join(target,'world-cup.png')});
+        await page.locator('#sun25 .su-nav button').nth(1).click();
+        await page.screenshot({path:path.join(target,'golden-prizes.png')});
+        await page.reload();
+        assert.ok(await page.evaluate(()=>supplies.grove.assist==='adaptive'&&supplies.grove.sprays[8]==='slice'));
+        console.log('Verified audio takes, personalised effects, team screen, recovery and coaching settings.');
         console.log('Verified guardian, 15 fruit meshes, cutaway, four team jobs and 10 voice choices with mute.');
         console.log('Verified four Uganda market victories, card album, per-profile effects and friend list.');
         console.log('Verified trail seals, treasure, village restoration, weekly chest, saved claim and companion launch.');
+      }
+      if(name==='phone'){
+        const trial=await browser.newPage({viewport:{width,height},reducedMotion:'reduce'});
+        trial.on('pageerror', e=>{errors.push(e.message);console.error(e);});
+        await trial.goto(url);
+        await trial.locator('#su-open').waitFor({timeout:6000});
+        await trial.screenshot({path:path.join(target,'golden-home.png')});
+        await trial.locator('#su-open').click();
+        await trial.locator('#sun25 .su-nav button').nth(1).click();
+        await trial.locator('#su-tour').click();
+        for(let i=1;i<=5;i++){
+          await trial.evaluate(async()=>{for(const move of level.solution){if(finished)break;await trySwap(...move);}});
+          await trial.locator('#result[open]').waitFor({timeout:4500});
+          if(i<5){
+            await trial.locator('#result-play').click();
+            await trial.locator('#brief-play').click();
+          }
+        }
+        assert.equal(await trial.evaluate(()=>supplies.grove.cups.length),1);
+        await trial.screenshot({path:path.join(target,'unbeaten.png')});
+        await trial.locator('#result-home').click();
+        await trial.locator('#su-open').click();
+        await trial.evaluate(()=>document.querySelectorAll('#su-palette button')[journal.fruitCleared.indexOf(Math.max(...journal.fruitCleared))].click());
+        await trial.screenshot({path:path.join(target,'my-trees.png')});
+        await trial.locator('.su-nav button').nth(3).click();
+        await trial.locator('#su-fruit').selectOption('8');
+        await trial.emulateMedia({reducedMotion:'no-preference'});
+        await trial.locator('#su-demo').click();
+        await trial.locator('#su-sample canvas').waitFor({timeout:3000});
+        await trial.waitForTimeout(320);
+        await trial.screenshot({path:path.join(target,'pineapple-cut.png')});
+        await trial.close();
+        console.log('Five actual campaign victories, orchard growth and sliced pineapple animation verified.');
       }
       const bench = await browser.newPage({ viewport: { width, height }, reducedMotion: 'no-preference' });
       try {

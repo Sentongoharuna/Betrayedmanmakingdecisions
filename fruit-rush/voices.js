@@ -23,6 +23,11 @@
     <h3>My voice</h3>
     <label>Phrase <select id="v-line"></select></label>
     <div id="v-script"></div>
+    <label>My take<select id="v-take"><option value="0">1 · Everyday</option><option value="1">2 · Excited</option><option value="2">3 · Big win</option></select></label>
+    <label>Take selection<select id="v-order"><option value="cycle">Rotate saved takes</option><option value="fixed">Selected take</option><option value="random">Shuffle</option></select></label>
+    <label>Noise reduction<select id="v-clean"><option value="gentle">Gentle</option><option value="strong">Strong</option><option value="off">Off</option></select></label>
+    <label>Level balance<select id="v-balance"><option value="steady">Automatic</option><option value="soft">Soft</option><option value="raw">Original</option></select></label>
+    <small id="v-takes"></small>
     <label>For this phrase<select id="v-choice"></select></label>
     <div class="s-duo"><button id="v-rec">Record</button><button id="v-import">Import audio</button>
     <button id="v-listen">Play my clip</button><button id="v-preview">Test phrase</button></div>
@@ -35,11 +40,21 @@
   const notice=s=>$('v-status').textContent=s;
   const choose=$('v-choice'),speaker=$('v-speaker'),select=$('v-line');
   const line=()=>phrases[+select.value],lang=()=>supplies.options.language;
-  const key=()=>slot+'-'+lang()+'-'+select.value;
+  const baseKey=i=>slot+'-'+lang()+'-'+i;
+  const take=i=>prefs['take'+lang()+i]||0;
+  const key=()=>VoiceMix.key(baseKey(select.value),take(select.value));
+  const rotation=new Map();
+  for(const name of ['order','clean','balance']){
+    const el=$('v-'+name);
+    if([...el.options].some(x=>x.value===prefs[name]))el.value=prefs[name];
+    prefs[name]=el.value;
+    el.onchange=()=>{stop();prefs[name]=el.value;save();};
+  }
+  $('v-take').onchange=e=>{stop();prefs['take'+lang()+select.value]=+e.target.value;save();show();};
   const text=i=>lang()==='lg'?praiseLuganda[phrases[i]]:phrases[i];
   const preset=[['auto','Original announcer'],['deep','Deep male · low pitch'],['warm','Warm narrator'],['bright','Bright coach'],['mine','My recordings']];
   const update=()=>{$('v-master').textContent='Spoken praise · '+(supplies.settings.praise&&supplies.sound?'On':'Off');};
-  let db,rec=null,playing=null,url='',request=0,voices=[];
+  let db,rec=null,playing=null,url='',request=0,voices=[],context,source;
   const recording=(k,op='get',blob)=>new Promise((resolve,reject)=>{
     const use=()=>{
       const tx=db.transaction('clips',op==='get'?'readonly':'readwrite'),clips=tx.objectStore('clips');
@@ -52,6 +67,7 @@
   });
   function stop(){
     request++;native?.stopCheer?.();window.speechSynthesis?.cancel();
+    if(source){try{source.stop();}catch{}source=null;}
     if(playing){playing.pause();playing=null;}
     if(url){URL.revokeObjectURL(url);url='';}
   }
@@ -67,10 +83,13 @@
   window.fruitVoices=data=>{voices=JSON.parse(data);options();};
   async function show(){
     const name=key();options();update();$('v-script').textContent=text(+select.value);
-    const blob=await recording(name).catch(()=>null);
+    $('v-take').value=take(select.value);
+    const copies=await Promise.all([0,1,2].map(j=>recording(VoiceMix.key(baseKey(select.value),j)).catch(()=>null)));
+    const blob=copies[take(select.value)];
     if(name!==key())return;
-    $('v-delete').disabled=$('v-listen').disabled=!blob;
-    notice(blob?'Saved on this phone. Record again to replace it.':'No clip yet. Missing clips use the device voice.');
+    $('v-takes').textContent=copies.map((v,j)=>'Take '+(j+1)+(v?' ✓':' —')).join('     ');
+    $('v-delete').disabled=$('v-listen').disabled=!blob||!!rec;
+    if(!rec)notice(blob?'Saved on this phone. Record again to replace this take.':'Empty take. Select a saved take or record a new one.');
   }
   function master(on){
     if(on&&!supplies.sound)toggleSetting('sound');
@@ -102,9 +121,29 @@
     stop();const ticket=request;
     const volume=prefs.volume/100*(preview?1:supplies.options.effectsVolume/100*(supplies.options.voiceFx==='soft'?.55:1));
     if(clip||name==='mine'){
-      const blob=await recording(slot+'-'+lang()+'-'+i).catch(()=>null);
+      const base=baseKey(i);
+      const audio=window.AudioContext||window.webkitAudioContext;
+      if(audio){try{context??=new audio();context.resume().catch(()=>{});}catch{}}
+      const copies=await Promise.all([0,1,2].map(j=>recording(VoiceMix.key(base,j)).catch(()=>null)));
+      const usable=copies.filter(Boolean),pos=rotation.get(base)||0;
+      let blob=copies[take(i)];
+      if(!clip&&usable.length){
+        if(prefs.order==='cycle'){blob=usable[pos%usable.length];rotation.set(base,pos+1);}
+        else if(prefs.order==='random')blob=usable[Math.floor(Math.random()*usable.length)];
+        else blob=blob||usable[0];
+      }
       if(ticket!==request)return;
       if(blob){
+        if(context)try{
+          const decoded=await context.decodeAudioData(await blob.arrayBuffer());
+          if(ticket!==request)return;
+          const pcm=context.createBuffer(decoded.numberOfChannels,decoded.length,decoded.sampleRate);
+          for(let j=0;j<pcm.numberOfChannels;j++)pcm.copyToChannel(VoiceMix.mix(decoded.getChannelData(j),decoded.sampleRate,prefs.clean,prefs.balance),j);
+          const gain=context.createGain();gain.gain.value=volume;
+          source=context.createBufferSource();source.buffer=pcm;source.connect(gain).connect(context.destination);
+          source.start();return;
+        }catch{}
+        if(ticket!==request)return;
         url=URL.createObjectURL(blob);playing=new Audio(url);playing.volume=volume;
         try{await playing.play();return;}catch{if(preview)notice('The clip cannot play. Try another recording.');}
       }
@@ -126,7 +165,7 @@
   $('v-preview').onclick=()=>{master(true);say(line(),true);};
   $('v-delete').onclick=async()=>{stop();await recording(key(),'delete');show();};
   function lockRec(on){
-    for(const id of ['line','import','next','preview','delete','listen'])$('v-'+id).disabled=on;
+    for(const id of ['line','take','clean','balance','order','import','next','preview','delete','listen'])$('v-'+id).disabled=on;
     $('v-rec').textContent=on?'Stop and save':'Record';
   }
   async function keep(blob,k,index){
@@ -149,7 +188,7 @@
     stop();const k=key(),index=select.value;
     let stream;
     try{
-      $('v-rec').disabled=true;stream=await navigator.mediaDevices.getUserMedia({audio:true});
+      $('v-rec').disabled=true;stream=await navigator.mediaDevices.getUserMedia({audio:{noiseSuppression:prefs.clean!=='off',echoCancellation:true,autoGainControl:false}});
       if(!dialog.open||document.hidden||k!==key()){stream.getTracks().forEach(t=>t.stop());return;}
       const r=rec=new MediaRecorder(stream),chunks=[];
       r.ondataavailable=e=>chunks.push(e.data);

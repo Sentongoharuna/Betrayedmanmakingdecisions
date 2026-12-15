@@ -30,6 +30,7 @@ jobs:
           node fruit-rush/verify-levels.cjs
           node fruit-rush/campaign-check.cjs
           node fruit-rush/cup-sessions.cjs
+          node fruit-rush/check25.cjs
           mkdir -p build/visuals
           node fruit-rush/difficulty-report.cjs build/difficulty.json
           npm install --prefix "$RUNNER_TEMP/orchard-ui" --no-audit --no-fund --ignore-scripts playwright-core@1.51.1 jsqr@1.4.0
@@ -42,7 +43,7 @@ jobs:
           mkdir -p build/visuals
           export NODE_PATH="$RUNNER_TEMP/orchard-ui/node_modules"
           export CHROME_BIN="$(command -v google-chrome || command -v chromium)"
-          export ORCHARD_GOLDENS_FILE="$PWD/build/visuals/goldens-24b.json"
+          export ORCHARD_GOLDENS_FILE="$PWD/build/visuals/goldens-25.json"
           export ORCHARD_DECODE_QR=1
           previous=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow fruit-rush-android.yml --branch codex/fruit-rush-10000 --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
           if [[ -n "$previous" ]]; then
@@ -53,6 +54,7 @@ jobs:
             echo "First visual run. Establishing screenshot references." >> "$GITHUB_STEP_SUMMARY"
           fi
           node fruit-rush/collect-cup.cjs build/visuals/cup-archive.json build/assets/index.html
+          node fruit-rush/collect-world.cjs build/visuals/standings.json build/assets/index.html
           node fruit-rush/bake-fruit.cjs build/assets/index.html
           node fruit-rush/visual-check.cjs build/assets/index.html build/visuals
           cp build/difficulty.json build/visuals/difficulty.json
@@ -68,7 +70,7 @@ jobs:
           log-accepted-android-sdk-licenses: 'false'
       - name: Build and verify the APK
         env:
-          FRUIT_RUSH_VERSION_NAME: '1.24'
+          FRUIT_RUSH_VERSION_NAME: '1.25'
           FRUIT_RUSH_REQUIRE_STABLE_SIGNING: ${{ vars.FRUIT_RUSH_REQUIRE_STABLE_SIGNING }}
           FRUIT_RUSH_KEYSTORE_B64: ${{ secrets.FRUIT_RUSH_KEYSTORE_B64 }}
           FRUIT_RUSH_KEYSTORE_PASSWORD: ${{ secrets.FRUIT_RUSH_KEYSTORE_PASSWORD }}
@@ -159,3 +161,52 @@ jobs:
           name: Fruit-Rush-Android-APK
           path: dist/*.apk
           if-no-files-found: error
+
+  standings:
+    name: Preserve signed World Cup standings
+    needs: apk
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: write
+      actions: read
+    concurrency: fruit-rush-archive
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Fruit-Rush-Visual-Checks
+          path: verified
+      # The only writer runs after the APK is delivered and executes no repository
+      # or player code. The public branch contains one data file and no workflow.
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const { owner, repo } = context.repo
+            const branch = 'fruit-rush-records'
+            const path = 'standings.json'
+            const content = require('fs').readFileSync('verified/standings.json', 'utf8')
+            const scores = JSON.parse(content)
+            if (!Array.isArray(scores) || scores.length > 5000 || /[<>]/.test(content)) throw Error('Bad snapshot')
+            const git = github.rest.git
+            let parent
+            try {
+              parent = (await git.getRef({owner,repo,ref:'heads/'+branch})).data.object.sha
+            } catch(e) { if(e.status!==404) throw e }
+            const tree = (await git.createTree({owner,repo,tree:[{path,type:'blob',mode:'100644',content}]})).data.sha
+            if (parent) {
+              const old = (await git.getCommit({owner,repo,commit_sha:parent})).data
+              if(old.tree.sha===tree) { core.info('Archive current'); return }
+              const entries = (await git.getTree({owner,repo,tree_sha:old.tree.sha})).data.tree
+              if(entries.length!==1 || entries[0].path!==path) throw Error('Unexpected archive layout')
+              const oldData = (await git.getBlob({owner,repo,file_sha:entries[0].sha})).data.content
+              const original = JSON.parse(Buffer.from(oldData,'base64').toString('utf8'))
+              const k = r => [r.week,r.division,r.tag].join('/')
+              const byId = new Map(scores.map(r=>[k(r),r.score]))
+              if(original.some(r=>!byId.has(k(r)) || byId.get(k(r))<r.score)) {
+                core.warning('Kept previous snapshot to avoid dropping a record'); return
+              }
+            }
+            const sha = (await git.createCommit({owner,repo,tree,message:'Fruit Rush verified standings · build '+context.runNumber,parents:parent?[parent]:[]})).data.sha
+            if(parent) await git.updateRef({owner,repo,ref:'heads/'+branch,sha,force:false})
+            else await git.createRef({owner,repo,ref:'refs/heads/'+branch,sha})
+            core.info('Stored '+scores.length+' signed replays')

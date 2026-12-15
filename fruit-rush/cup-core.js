@@ -41,12 +41,14 @@ const CloudCup=(()=>{
     return {teams:[...teams.values()].sort((a,b)=>b.score-a.score||a.team.localeCompare(b.team)),
       all:[...all.values()].sort((a,b)=>b.score-a.score||a.tag.localeCompare(b.tag))};
   }
-  const prefix='fruitrush/ug/24/cup/';
+  const legacyPrefix='fruitrush/ug/24/cup/';
   const encoder=new TextEncoder(),decoder=new TextDecoder();
   function field(text){
     const b=encoder.encode(text);return [b.length>>8,b.length&255,...b];
   }
-  function connect({receive,change},Socket=WebSocket){
+  function connect({receive,change,signed=false},Socket=WebSocket){
+    const prefix=signed?'fruitrush/ug/25/signed/':legacyPrefix;
+    const channel=r=>signed?r.week+'/'+r.tag+'-'+r.division:key(r);
     const ws=new Socket('wss://broker.emqx.io:8084/mqtt','mqtt');
     ws.binaryType='arraybuffer';
     let bytes=[],connected=false,beat,closed=false;
@@ -87,7 +89,7 @@ const CloudCup=(()=>{
           const bytes=Uint8Array.from(part),pos=2+part[0]*256+part[1];
           try{
             const row=JSON.parse(decoder.decode(bytes.slice(pos)));
-            if(decoder.decode(bytes.slice(2,pos))===prefix+key(row))receive(row);
+            if(decoder.decode(bytes.slice(2,pos))===prefix+channel(row))receive(row);
           }catch{}
         }
       }
@@ -96,7 +98,7 @@ const CloudCup=(()=>{
     return {stop,send(r){
       if(!connected)return false;
       const {week,team,role,tag,moves}=r;
-      send(49,[...field(prefix+key(r)),...encoder.encode(JSON.stringify({week,team,role,tag,moves}))]);return true;
+      send(49,[...field(prefix+channel(r)),...encoder.encode(JSON.stringify(signed?r:{week,team,role,tag,moves}))]);return true;
     }};
   }
   return {kinds,slots,teamOk,verify,level,connect,key,tables,add};
