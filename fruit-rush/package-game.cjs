@@ -1,0 +1,22 @@
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+
+const output = process.argv[2];
+if (!output) throw new Error('Usage: node package-game.cjs OUTPUT.html');
+const read = name => fs.readFileSync(path.join(__dirname, name), 'utf8');
+let html = read('index.html');
+function replace(tag, value) {
+  if (!html.includes(tag)) throw new Error('Missing HTML entry: ' + tag);
+  html = html.replace(tag, () => value);
+}
+replace('<link rel="stylesheet" href="style.css">', '<style>\n' + read('style.css') + '</style>');
+const modules = ['fruit-guide.js', 'engine.js', 'scenery.js', 'journal.js', 'game.js'];
+const scripts = modules.map(name => {
+  replace('  <script defer src="' + name + '"></script>\n', '');
+  return '<script>\n' + read(name) + '</script>\n';
+});
+replace('</body>', scripts.join('') + '</body>');
+fs.mkdirSync(path.dirname(output), { recursive: true });
+fs.writeFileSync(output, html);

@@ -101,7 +101,7 @@ function renderBoard(values = state.board, crates = state.crates, hits = [], mov
                      frost = state.frost, blasts = [], nectar = state.nectar) {
   const boxed = new Set(crates);
   const popping = new Set(hits);
-  const falling = new Set(moved);
+  const falling = new Map(moved);
   const icy = new Map(frost);
   const fired = new Set(blasts);
   const golden = new Set(nectar);
@@ -125,7 +125,14 @@ function renderBoard(values = state.board, crates = state.crates, hits = [], mov
     cell.classList.toggle('selected', selected === index);
     cell.classList.toggle('hinted', hinted.includes(index));
     cell.classList.toggle('hit', popping.has(index));
-    cell.classList.toggle('fall', falling.has(index));
+    const rows = falling.get(index);
+    cell.classList.toggle('fall', rows !== undefined);
+    const piece = cell.firstChild;
+    if (rows !== undefined) {
+      piece.style.setProperty('--drop-rows', rows);
+    } else {
+      piece.style.removeProperty('--drop-rows');
+    }
     const info = nutrition.fruits[c];
     const matchesGoal = nutritionGoal?.group === info.group;
     cell.dataset.color = c;
@@ -141,7 +148,7 @@ function renderBoard(values = state.board, crates = state.crates, hits = [], mov
   });
 }
 
-function renderGoals(container) {
+function drawGoals(container) {
   container.replaceChildren(...state.goals.map(goal => {
     const row = document.createElement('div');
     row.className = 'goal';
@@ -157,11 +164,28 @@ function renderGoals(container) {
       group?.name ?? { crate: 'Crates', frost: 'Frost', nectar: 'Nectar', score: 'Score' }[goal.type];
     label.append(icon, name);
     const amount = document.createElement('b');
-    const current = engine.goalValue(state, goal);
-    amount.textContent = current >= goal.amount ? '✓ ' + number(goal.amount) : number(current) + ' / ' + number(goal.amount);
-    row.append(label, amount);
+    const meter = document.createElement('progress');
+    meter.className = 'goal-meter';
+    meter.max = goal.amount;
+    meter.setAttribute('aria-label', name + ' objective');
+    row.append(label, amount, meter);
     return row;
   }));
+}
+
+function updateProgress(score = state.score, values = state.goals.map(goal => engine.goalValue(state, goal))) {
+  $('score').textContent = number(score);
+  $('live-score').textContent = number(score);
+  for (const container of [$('goals'), $('mobile-goals')]) {
+    [...container.children].forEach((row, index) => {
+      const current = values[index];
+      const target = state.goals[index].amount;
+      const done = current >= target;
+      row.classList.toggle('goal-complete', done);
+      row.querySelector('b').textContent = done ? '✓ ' + number(target) : number(current) + ' / ' + number(target);
+      row.querySelector('progress').value = Math.min(current, target);
+    });
+  }
 }
 
 function renderStats() {
@@ -185,9 +209,7 @@ function renderStats() {
   $('practice-badge').hidden = !practice;
   $('moves').textContent = state.moves;
   $('moves').parentElement.classList.toggle('low', state.moves <= 4);
-  $('score').textContent = number(state.score);
-  renderGoals($('goals'));
-  renderGoals($('mobile-goals'));
+  updateProgress();
 }
 
 function setMessage(message) {
@@ -211,6 +233,8 @@ function start(id, isPractice = false, day = null) {
   $('journal-open').disabled = false;
   $('guide-open').disabled = false;
   $('supplies').disabled = false;
+  drawGoals($('goals'));
+  drawGoals($('mobile-goals'));
   renderStats();
   renderBoard();
   tool = '';
@@ -314,24 +338,51 @@ async function showMove(result) {
   $('moves').textContent = state.moves;
   const message = result.shuffled ? 'Fresh board' : result.combo > 1 ? result.combo + '× cascade!' : 'Good match!';
   setMessage(message);
-  if (result.combo > 1 && !reducedMotion.matches) {
-    const toast = document.createElement('span');
-    toast.className = 'combo-toast';
-    toast.textContent = message;
-    $('effects').replaceChildren(toast);
-    toast.addEventListener('animationend', () => toast.remove(), { once: true });
-  }
+  board.style.setProperty('--cell-step', Math.abs(cells[engine.WIDTH].offsetTop - cells[0].offsetTop) + 'px');
   let beat = 0;
+  let priorScore = result.frames[0]?.score ?? state.score;
   for (const [index, frame] of result.frames.entries()) {
     renderBoard(frame.board, frame.crates, frame.hits, frame.moved, frame.frost, frame.blasts, frame.nectar);
-    if (frame.hits.length) note([392 + Math.min(beat++, 6) * 70, frame.blasts.length ? 880 : 660]);
-    await delay(index === 0 ? 42 : frame.hits.length ? 145 : 150);
+    const gained = frame.score - priorScore;
+    if (gained > 0) showBoardEffect('score-pop', '+' + number(gained));
+    priorScore = frame.score;
+    updateProgress(frame.score, frame.goals);
+    if (frame.hits.length) {
+      beat++;
+      note([392 + Math.min(beat - 1, 6) * 70, frame.blasts.length ? 880 : 660]);
+      if (beat > 1) showBoardEffect('combo-toast', beat + '× cascade');
+      for (const cell of frame.blasts) showPower(cell, engine.power(frame.board[cell]));
+    }
+    await delay(index === 0 ? 42 : frame.hits.length ? 150 : frame.moved.length ? 225 : 110);
   }
   renderBoard();
   renderStats();
   lock(false);
   if (engine.complete(state)) finish(true);
   else if (!state.moves) finish(false);
+}
+
+function showBoardEffect(className, label = '') {
+  if (reducedMotion.matches) return null;
+  const effect = document.createElement('span');
+  effect.className = className;
+  effect.textContent = label;
+  const layer = $('effects');
+  if (label) layer.querySelector('.' + className)?.remove();
+  layer.append(effect);
+  effect.addEventListener('animationend', () => effect.remove(), { once: true });
+  return effect;
+}
+
+function showPower(index, power) {
+  const effect = showBoardEffect('power-flash ' + (power === engine.LINE ? 'crossbeam' :
+    power === engine.BURST ? 'sunburst' : 'prism-flash'));
+  if (!effect) return;
+  const bounds = $('effects').getBoundingClientRect();
+  const tile = cells[index].getBoundingClientRect();
+  effect.style.setProperty('--impact-x', (tile.left - bounds.left + tile.width / 2) + 'px');
+  effect.style.setProperty('--impact-y', (tile.top - bounds.top + tile.height / 2) + 'px');
+  effect.style.setProperty('--impact-size', tile.width + 'px');
 }
 
 function note(tones) {

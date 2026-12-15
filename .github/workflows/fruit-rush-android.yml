@@ -1,0 +1,77 @@
+name: Fruit Rush Android APK
+
+on:
+  push:
+    branches: [codex/fruit-rush-10000]
+    paths:
+      - 'fruit-rush/**'
+      - '.github/workflows/fruit-rush-android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Verify campaign and package offline game
+        run: |
+          node fruit-rush/verify-levels.cjs
+          node fruit-rush/package-game.cjs build/assets/index.html
+      - name: Install Android build tools
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Build and verify the APK
+        env:
+          FRUIT_RUSH_KEYSTORE_B64: ${{ secrets.FRUIT_RUSH_KEYSTORE_B64 }}
+          FRUIT_RUSH_KEYSTORE_PASSWORD: ${{ secrets.FRUIT_RUSH_KEYSTORE_PASSWORD }}
+          FRUIT_RUSH_KEY_ALIAS: ${{ secrets.FRUIT_RUSH_KEY_ALIAS }}
+          FRUIT_RUSH_KEY_PASSWORD: ${{ secrets.FRUIT_RUSH_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          platform="$ANDROID_HOME/platforms/android-35/android.jar"
+          android=fruit-rush/android
+          mkdir -p build/classes build/dex dist
+          "$tools/aapt2" compile --dir "$android/res" -o build/resources.zip
+          "$tools/aapt2" link -I "$platform" --manifest "$android/AndroidManifest.xml" \
+            --version-code "$GITHUB_RUN_NUMBER" --version-name "1.$GITHUB_RUN_NUMBER" \
+            -A build/assets -o build/resources.apk build/resources.zip
+          javac --release 8 -cp "$platform" -d build/classes "$android/FruitRushActivity.java"
+          jar cf build/classes.jar -C build/classes .
+          "$tools/d8" --min-api 23 --lib "$platform" --output build/dex build/classes.jar
+          (cd build/dex && zip -q ../resources.apk classes.dex)
+          "$tools/zipalign" -f 4 build/resources.apk build/aligned.apk
+          keystore="$RUNNER_TEMP/fruit-rush.jks"
+          if [[ -n "$FRUIT_RUSH_KEYSTORE_B64" ]]; then
+            printf '%s' "$FRUIT_RUSH_KEYSTORE_B64" | base64 --decode > "$keystore"
+          else
+            export FRUIT_RUSH_KEYSTORE_PASSWORD=android FRUIT_RUSH_KEY_PASSWORD=android
+            export FRUIT_RUSH_KEY_ALIAS=androiddebugkey
+            keytool -genkeypair -keystore "$keystore" -storetype JKS \
+              -storepass:env FRUIT_RUSH_KEYSTORE_PASSWORD -keypass:env FRUIT_RUSH_KEY_PASSWORD \
+              -alias "$FRUIT_RUSH_KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Fruit Rush CI, O=Android, C=US"
+            echo "::notice::This test build uses a new debug signing key."
+          fi
+          "$tools/apksigner" sign --ks "$keystore" --ks-key-alias "$FRUIT_RUSH_KEY_ALIAS" \
+            --ks-pass env:FRUIT_RUSH_KEYSTORE_PASSWORD --key-pass env:FRUIT_RUSH_KEY_PASSWORD \
+            --out "dist/Fruit-Rush-1.$GITHUB_RUN_NUMBER.apk" build/aligned.apk
+          "$tools/apksigner" verify --verbose "dist/Fruit-Rush-1.$GITHUB_RUN_NUMBER.apk"
+          unzip -tq "dist/Fruit-Rush-1.$GITHUB_RUN_NUMBER.apk"
+          unzip -p "dist/Fruit-Rush-1.$GITHUB_RUN_NUMBER.apk" assets/index.html | cmp - build/assets/index.html
+      - name: Upload Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Fruit-Rush-Android-APK
+          path: dist/*.apk
+          if-no-files-found: error

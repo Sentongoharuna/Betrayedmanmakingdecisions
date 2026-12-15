@@ -209,7 +209,8 @@ const FruitEngine = (() => {
     function frame(hits = [], moved = [], blasts = []) {
       if (animate) frames.push({
         board: state.board.slice(), crates: [...state.crates], frost: [...state.frost],
-        nectar: [...state.nectar], hits, moved, blasts
+        nectar: [...state.nectar], hits, moved, blasts, score: state.score,
+        goals: state.goals.map(goal => goalValue(state, goal))
       });
     }
     frame();
@@ -261,12 +262,13 @@ const FruitEngine = (() => {
         for (let src = dest; src >= 0; src -= WIDTH) {
           if (board[src] === EMPTY) continue;
           board[dest] = board[src];
-          if (src !== dest) moved.push(dest);
+          if (animate && src !== dest) moved.push([dest, (dest - src) / WIDTH]);
           dest -= WIDTH;
         }
+        const newRows = Math.floor(dest / WIDTH) + 1;
         for (; dest >= 0; dest -= WIDTH) {
           board[dest] = state.pick(state.colors);
-          moved.push(dest);
+          if (animate) moved.push([dest, newRows]);
         }
       }
       frame([], moved);
