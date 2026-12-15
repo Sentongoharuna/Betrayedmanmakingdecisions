@@ -159,7 +159,7 @@ $('shareboard-close').addEventListener('click', () => {
 $('shareboard-generate').addEventListener('click', () => {
   const code = expedition.packChallenge($('shareboard-level').valueAsNumber, shareVariant.value, $('shareboard-clock').value);
   $('shareboard-code').value = code ?? '';
-  $('shareboard-status').textContent = code ? 'Code ready to share · rules v1.18.' : 'Choose a level from 1 to 10,000.';
+  $('shareboard-status').textContent = code ? 'Code ready to share · rules v1.' + code.slice(2, 4) + '.' : 'Choose a level from 1 to 10,000.';
 });
 $('shareboard-send').addEventListener('click', async () => {
   const field = $('shareboard-code');

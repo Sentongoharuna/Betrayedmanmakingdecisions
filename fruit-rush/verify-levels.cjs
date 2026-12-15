@@ -412,7 +412,7 @@ assert.deepEqual(merged.supplies.journal.talentWins, [0, 1]);
 assert.deepEqual(merged.supplies.journal.coinClaims, ['campaign:1', 'campaign:2']);
 assert.equal(merged.supplies.giants, 1);
 assert.equal(merged.supplies.journal.coins, 25);
-console.log('Verified 420,000 solvable side missions, exact planting, division score cards, and reward-safe save comparison.');
+console.log('Verified 470,000 solvable side missions, exact planting, division score cards, and reward-safe save comparison.');
 
 const code = expedition.packChallenge(13, 'finale', 'sprint');
 assert.deepEqual(expedition.openChallenge(code), { id: 13, variant: 'finale', clock: 'sprint', rules: 18 });
@@ -463,3 +463,37 @@ const gif = forge.gif([new Uint8Array(16), new Uint8Array(16).fill(1)], 4, 4, [[
 assert.equal(Buffer.from(gif.subarray(0, 6)).toString(), 'GIF89a');
 assert.equal(gif.at(-1), 0x3b);
 console.log('Verified 33 recipes, non-mutating practice previews, QR layout and animated replay export.');
+
+assert.equal(Object.keys(engine.routeModes).length, 47);
+assert.equal(engine.compostPower(0, 0), engine.PRISM);
+assert.equal(engine.compostPower(0, 1), engine.BURST);
+assert.equal(engine.compostPower(0, 2), engine.LINE);
+for (const variant of ['scion', 'reservoir', 'mulch', 'monsoon', 'pulley', 'teamharvest']) {
+  const code = expedition.packChallenge(10000, variant, 'standard');
+  assert.equal(expedition.openChallenge(code).variant, variant);
+  assert.ok(forge.qr(code));
+  if (variant !== 'teamharvest') assert.equal(expedition.openChallenge(code.replace('FR19.', 'FR18.')), null);
+  for (const id of [1, 22, 93, 3144, 10000]) {
+    const level = engine.routeLevel(engine.generate(id), variant);
+    const play = engine.createState(level);
+    const run = { id, variant, day: null, week: null, practice: true, actions: [] };
+    for (let i = 0; i < 5 && !engine.complete(play); i++) {
+      const pair = i ? engine.legalMoves(play.board)[0] : level.solution[0];
+      const choice = variant === 'scion' ? [...play.route.blockers.keys()].map(cell => cell ^ 1) :
+        ['teamharvest', 'reservoir'].includes(variant) ? i % 2 : null;
+      assert.ok(engine.choose(play, choice));
+      assert.ok(engine.play(play, ...pair));
+      run.actions.push(['swap', ...pair, choice]);
+      const replayed = expedition.replay(run);
+      assert.deepEqual(replayed.state.board, play.board);
+      assert.equal(replayed.state.score, play.score);
+      if (variant === 'monsoon' && i === 1) assert.equal(play.board.filter(tile => tile === engine.VOID).length, 4);
+      if (variant === 'teamharvest' && i === 0) assert.ok(play.route.output);
+      if (variant === 'pulley') assert.ok(level.route.pods.every(pod => level.route.weights[pod % 8] % 8 !== pod % 8));
+      if (variant === 'reservoir') assert.equal(play.route.east + play.route.west, Math.min(2 * (i + 1), play.route.total));
+    }
+  }
+}
+assert.equal(expedition.replay({ id: 1, day: null, week: null, focusGoal: 0, actions: [] }), null);
+assert.ok(expedition.replay({ id: 23, day: null, week: null, practice: true, focusGoal: 0, actions: [] }));
+console.log('Verified Rain Gardens choices, co-op talents, forecast, recipe powers, drill rules and replay parity.');

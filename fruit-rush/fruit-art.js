@@ -139,6 +139,11 @@ const FruitArt = (() => {
       oval(ctx, x, y, 1.6, 2.8, rotation, '#472335');
       oval(ctx, x - .4, y - .8, .45, .85, rotation, '#ffe3bd');
     }
+    for (let i = 0; i < 52; i++) {
+      const y = 36 + i * 11 % 32, x = 50 + ((i * 37 % 31) / 15 - 1) * (y - 25) * .58;
+      oval(ctx, x, y, .55, .92, .4, i % 3 ? '#ffdcaa53' : '#ad0c3344');
+    }
+    line(ctx, 'M17 71Q51 91 83 71', '#f7ffe0ba', 1.45);
     line(ctx, 'M27 67Q49 75 72 67', '#ffb9aa79', 1);
     for (const [x, y] of [[40,42],[53,44],[44,55],[63,57],[45,69],[59,68]]) {
       oval(ctx, x, y, 1.2, .35, -.15, '#ffd4aa98');
@@ -151,6 +156,15 @@ const FruitArt = (() => {
     line(ctx, 'M50 28Q49 22 53 16', '#71613a', 2.8);
     for (const [x, y, radius] of [[37,32,12],[62,32,13],[29,49,12],[70,49,12],[38,65,12],[62,65,12],[50,78,10],[49,49,14]]) {
       oval(ctx, x, y, radius, radius * 1.05, 0, shade(ctx, colors[7], x - 4, y - 5, radius * 1.55));
+      const glow = ctx.createRadialGradient(x + 3, y + 5, 0, x + 3, y + 5, radius * .78);
+      glow.addColorStop(0, '#fdffe881');
+      glow.addColorStop(1, '#d8f35900');
+      oval(ctx, x, y, radius * .95, radius, 0, glow);
+      ctx.beginPath();
+      ctx.arc(x, y, radius * .9, .31, 1.83);
+      ctx.strokeStyle = '#d6ff977d';
+      ctx.lineWidth = .88;
+      ctx.stroke();
       oval(ctx, x - 3, y - 4, radius * .33, radius * .14, -.45, '#fbffe0a8');
       oval(ctx, x + 2.5, y + 4, radius * .29, radius * .15, -.39, '#b3dd754a');
     }
@@ -159,6 +173,10 @@ const FruitArt = (() => {
   function pineapple(ctx) {
     for (const [x, y, angle, size] of [[40,43,-2.05,1.1],[45,40,-1.17,1.4],[52,39,-.78,1.37],[57,43,-.28,1.13],[54,45,.1,.87]]) {
       leaf(ctx, x, y, angle, size);
+    }
+    for (const [x, y] of [[26,16],[43,5],[60,8],[77,20]]) {
+      shape(ctx, 'M50 47Q' + (x - 9) + ' 30 ' + x + ' ' + y + 'Q' + (x + 13) + ' 26 50 47Z', shade(ctx, ['#bafa68','#529f43','#126344'], x, y, 41));
+      line(ctx, 'M50 45L' + x + ' ' + y, '#efff91a3', .8);
     }
     const body = new Path2D('M49 39C68 39 77 48 77 66C77 82 67 90 50 90C32 90 23 82 23 67C23 50 30 40 49 39Z');
     ctx.fillStyle = shade(ctx, colors[8], 39, 52, 44);
@@ -170,7 +188,11 @@ const FruitArt = (() => {
       line(ctx, 'M' + x + ' 36l-48 55', '#7e492975', 1.35);
     }
     for (let y = 47; y < 89; y += 7) {
-      for (let x = y % 2 ? 31 : 35; x <= 69; x += 9) oval(ctx, x, y, .95, .75, -.12, '#fff3aca3');
+      for (let x = y % 2 ? 31 : 35; x <= 69; x += 9) {
+        shape(ctx, 'M' + x + ' ' + (y - 2) + 'l3 2 -3 2 -3 -2Z', '#ffcb4c66');
+        line(ctx, 'M' + (x - 2) + ' ' + y + 'l2 1.4 2 -1.4', '#87381877', .82);
+        oval(ctx, x, y - .75, 1.35, .66, -.12, '#fff3accc');
+      }
     }
     ctx.restore();
     for (const [x, y] of [[37,55],[48,65],[59,56],[57,73],[42,80]]) {
@@ -218,7 +240,7 @@ const FruitArt = (() => {
     }
   }
 
-  function render(id, resolution, section = false) {
+  function render(id, resolution, section = false, sprite = false) {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = resolution;
     const ctx = canvas.getContext('2d');
@@ -239,6 +261,24 @@ const FruitArt = (() => {
     else tropical(ctx, id);
     ctx.shadowBlur = 0;
     ctx.shadowOffsetY = 0;
+    // Cool bounce light at the base and a soft window reflection on the skin.
+    if (id < 6 || id > 8) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'source-atop';
+      const bounce = ctx.createLinearGradient(45, 38, 64, 90);
+      bounce.addColorStop(0, '#fffff500');
+      bounce.addColorStop(.62, '#ff916000');
+      bounce.addColorStop(.86, '#ffeaa047');
+      bounce.addColorStop(1, '#39204966');
+      ctx.fillStyle = bounce;
+      ctx.fillRect(12, 27, 76, 67);
+      const gloss = ctx.createRadialGradient(37, 40, 0, 37, 40, 24);
+      gloss.addColorStop(0, '#fffef58a');
+      gloss.addColorStop(1, '#ffffff00');
+      oval(ctx, 37, 40, 22, 9, -.61, gloss);
+      line(ctx, 'M28 60Q29 73 43 79', '#ffdbb762', 1.15);
+      ctx.restore();
+    }
     for (const [x, y, size] of dewPoints[id]) {
       dew(ctx, x, y, size);
       if (resolution >= 440) {
@@ -290,7 +330,7 @@ const FruitArt = (() => {
     else if (id === 7) {
       for (const [x, y] of [[27,52],[39,67],[50,80],[63,64],[73,47]]) oval(ctx, x, y, .66, .86, 0, '#f2ffba9e');
     } else line(ctx, 'M28 54Q34 42 49 41', '#fff1a29d', .9);
-    return canvas.toDataURL('image/webp', .9);
+    return sprite ? canvas : canvas.toDataURL('image/webp', .92);
   }
 
   let installed;
@@ -323,5 +363,5 @@ const FruitArt = (() => {
     idle(upgrade);
   }
 
-  return { install, section: id => render(id, 640, true) };
+  return { install, sprite: id => render(id, 96, false, true), section: id => render(id, 640, true) };
 })();

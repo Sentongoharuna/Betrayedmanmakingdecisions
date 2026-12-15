@@ -88,6 +88,13 @@ async function run() {
       await capture(page, name + '-review');
 
       if (name === 'phone') {
+        await page.locator('#garden-frame').selectOption('portrait');
+        await page.locator('#garden-speed').selectOption('2');
+        const shape = await page.evaluate(() => {
+          const bytes = highlightData(activeRun);
+          return [bytes[6] + (bytes[7] << 8), bytes[8] + (bytes[9] << 8)];
+        });
+        assert.ok(shape[1] > shape[0]);
         await page.locator('#result-home').click();
         await page.locator('#home-shareboard').click();
         await page.locator('#shareboard-generate').click();
@@ -163,11 +170,70 @@ async function run() {
         await page.locator('#home-guide').click();
         await page.locator('#designs-compare-fruit').click();
         assert.match(await page.locator('#designs-nutrition-result').textContent(), /100 g raw edible portion/);
+        await page.locator('#designs-grains').selectOption('custom');
+        await page.locator('#garden-weight').fill('125');
+        await page.locator('#garden-sort').selectOption('fiber');
+        assert.match(await page.locator('#garden-ranked li').first().textContent(), /Passion fruit.*13 g/);
         await page.locator('#designs-nutrition-close').click();
         await page.locator('#guide-close').click();
 
 
 
+      }
+      // Exercise the installed game UI across viewport changes and persisted route choices.
+      if (name === 'fold') {
+        await page.locator('#result-home').click();
+        await page.locator('#home-harvest').click();
+        await page.locator('#journey-layout').selectOption('book');
+        await page.locator('#garden-contrast').selectOption('all');
+        await page.locator('#designs-battery').check();
+        await page.locator('#garden-check').click();
+        assert.match(await page.locator('#garden-check-result').textContent(), /Book.*economy/);
+        await page.locator('#harvest-back').click();
+        await page.locator('#home-routes').click();
+        await page.locator('#route-kind').selectOption('reservoir');
+        await page.locator('#route-practice').click();
+        await page.locator('#harvest-preview-practice').click();
+        await page.locator('#garden-controls select').selectOption('1');
+        const boardRect = await page.locator('#board').boundingBox();
+        const goalsRect = await page.locator('.sidebar .goals-panel').boundingBox();
+        assert.ok(boardRect.x + boardRect.width < width / 2 && goalsRect.x > width / 2);
+        await page.screenshot({ path: path.join(target, 'rain-gardens-book.png') });
+        await page.evaluate(async () => { await trySwap(...engine.legalMoves(state.board)[0]); });
+        const position = await page.evaluate(() => [state.board, state.route.east, state.score]);
+        assert.equal(position[1], 2);
+        await page.setViewportSize({ width: 360, height: 740 });
+        await page.reload();
+        await page.locator('#home[open]').waitFor();
+        await page.locator('#home-play').click();
+        assert.deepEqual(await page.evaluate(() => [state.board, state.route.east, state.score]), position);
+        assert.equal(await page.locator('#garden-controls select').inputValue(), '1');
+        await page.setViewportSize({ width, height });
+        assert.equal(await page.locator('#board .cell').count(), 64);
+        await page.locator('#step-home').click();
+        await page.locator('#valley-open').click();
+        await page.locator('#garden-trip').click();
+        for (const [i, kind] of ['pressure', 'shelter', 'compost'].entries()) {
+          assert.equal(await page.evaluate(() => activeRun.variant), kind);
+          await page.evaluate(async () => {
+            for (const pair of level.solution) {
+              if (finished) break;
+              await trySwap(...pair);
+            }
+          });
+          await page.locator('#result[open]').waitFor();
+          if (i < 2) await page.locator('#garden-next').click();
+          else assert.match(await page.locator('#garden-outcome').textContent(), /medal earned/);
+        }
+        await page.locator('#result-home').click();
+        await page.locator('#home-backup').click();
+        await page.evaluate(() => {
+          const incoming = saveEnvelope(true);
+          incoming.extras.highlands.stamps.push('monsoon');
+          window.fruitBackupReceived(JSON.stringify(incoming));
+        });
+        assert.match(await page.locator('#garden-merge').textContent(), /Monsoon Passage/);
+        console.log('Verified book layout, economy rendering, fold resize, saved irrigation choice, expedition and merge preview.');
       }
       const bench = await browser.newPage({ viewport: { width, height }, reducedMotion: 'no-preference' });
       try {

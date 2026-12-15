@@ -253,6 +253,7 @@ function acceptBackup(text) {
   $('backup-status').textContent = pendingBackup ? 'Choose how to restore the selected save.' :
     'This file is not a valid Fruit Rush backup.';
   if (pendingBackup) {
+    window.gardenBackup?.(saveEnvelope(true), pendingBackup);
     $('backup-current').textContent = 'Current · ' + backupSummary(saveEnvelope());
     $('backup-incoming').textContent = 'Selected · ' + backupSummary(pendingBackup);
   }

@@ -14,6 +14,20 @@ const OrchardExpedition = (() => {
   const teamName = value => String(value ?? '').trim().toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 14);
   const playerName = value => String(value ?? '').trim().slice(0, 24) || 'Player';
 
+  function focusedLevel(level, index) {
+    // Use the first checkpoint that makes measurable progress on this specific goal.
+    const probe = engine.createState(level);
+    const goal = level.goals[index];
+    let turns = 0;
+    for (const move of level.solution) {
+      engine.play(probe, ...move);
+      turns++;
+      if (engine.goalValue(probe, goal) > 0) break;
+    }
+    const amount = Math.min(goal.amount, Math.max(1, engine.goalValue(probe, goal)));
+    return { ...level, goals: [{ ...goal, amount }], moves: Math.max(3, turns + 1) };
+  }
+
   function stage(run) {
     if (!run || !validInt(run.id, 1, engine.TOTAL) || !Array.isArray(run.actions) || run.actions.length > cap) return null;
     if (run.day !== null && !validInt(run.day, 0, 1000000)) return null;
@@ -23,7 +37,11 @@ const OrchardExpedition = (() => {
     if (run.routeModifier && (!run.variant || !Object.hasOwn(engine.routeModifiers, run.routeModifier))) return null;
     if (run.routeModifier === 'clean' && (run.seed || run.giant || run.actions.some(action => action?.[0] !== 'swap'))) return null;
     const base = run.day === null ? engine.generate(run.id) : engine.generateDaily(run.day);
-    const level = run.variant ? engine.routeBoard(base, run.variant, run.routeModifier) : base;
+    let level = run.variant ? engine.routeBoard(base, run.variant, run.routeModifier) : base;
+    if (run.focusGoal !== undefined) {
+      if (!run.practice || run.week !== null || !validInt(run.focusGoal, 0, level.goals.length - 1)) return null;
+      level = focusedLevel(level, run.focusGoal);
+    }
     if (run.boardProof && engine.boardFingerprint(level) !== run.boardProof) return null;
     const state = engine.createState(level);
     if (run.advantage) {
@@ -51,6 +69,7 @@ const OrchardExpedition = (() => {
       if (!Array.isArray(action) || engine.complete(state)) return null;
       const [kind, a, b] = action;
       if (run.week !== null && kind !== 'swap') return null;
+      if (!engine.choose(state, action[3])) return null;
       const assisted = kind !== 'swap';
       const result = kind === 'swap' ? engine.play(state, a, b, true) :
         kind === 'harvest' ? engine.tap(state, a, true) :
@@ -196,11 +215,12 @@ const OrchardExpedition = (() => {
     highlands: 'fruit-rush-highlands-v1',
     crosswinds: 'fruit-rush-crosswinds-v1',
     harvest: 'fruit-rush-harvest-v1',
+    garden: 'fruit-rush-garden-v1',
     designs: 'fruit-rush-designs-v1'
   };
 
   const displayFields = ['layout', 'captions', 'adaptive', 'flash', 'magnifier', 'ambience', 'serving',
-    'battery', 'narration', 'scan', 'fold', 'matchPulse', 'powerPulse', 'rewardPulse', 'scene'];
+    'interval', 'cue', 'contrast', 'stereo', 'trip', 'ornament0', 'ornament1', 'ornament2', 'ornament3', 'battery', 'narration', 'scan', 'fold', 'matchPulse', 'powerPulse', 'rewardPulse', 'scene'];
   const record = value => !!value && typeof value === 'object' && !Array.isArray(value);
   const labels = value => Array.isArray(value) ? value.filter(item =>
     typeof item === 'string' && /^[a-z0-9:-]{1,60}$/.test(item)).slice(0, 150) : [];
@@ -224,7 +244,7 @@ const OrchardExpedition = (() => {
         if (!/^[a-z]+:[0-9]{1,5}(?::[a-z]+)?$/.test(id) || !record(row) || !validInt(row.time, 1, 86400000)) return [];
         const splits = Array.isArray(row.splits) ? row.splits.slice(0, 70).map(split =>
           record(split) && validInt(split.score, 0, 100000000) && validInt(split.stage, 0, 99) ?
-            { score: split.score, stage: split.stage } : null) : [];
+            { score: split.score, stage: split.stage, ...(validInt(split.elapsed, 1, 86400000) ? { elapsed: split.elapsed } : {}) } : null) : [];
         return [[id, { time: row.time, score: validInt(row.score, 0, 100000000) ? row.score : 0, splits }]];
       }));
     }
@@ -254,14 +274,15 @@ const OrchardExpedition = (() => {
 
   const newRoutes = ['pressure', 'graft', 'weighted', 'shelter', 'compost'];
 
-  function packChallenge(id, variant, clock, rules = 18) {
+  const gardenRoutes = ['reservoir', 'scion', 'pulley', 'monsoon', 'mulch'];
+  function packChallenge(id, variant, clock, rules = gardenRoutes.includes(variant) ? 19 : 18) {
     return validInt(id, 1, engine.TOTAL) && (variant === 'campaign' || Object.hasOwn(engine.routeModes, variant)) &&
-      [13, 18].includes(rules) && (rules === 18 || !newRoutes.includes(variant)) &&
+      [13, 18, 19].includes(rules) && (rules >= 18 || !newRoutes.includes(variant)) && (rules >= 19 || !gardenRoutes.includes(variant)) &&
       ['standard', 'relaxed', 'sprint'].includes(clock) ? 'FR' + rules + '.' + id + '.' + variant + '.' + clock : null;
   }
 
   function openChallenge(text) {
-    const [, rule, raw, variant, clock] = /^FR(13|18)\.([1-9]\d{0,4})\.([a-z]+)\.(standard|relaxed|sprint)$/.exec(String(text).trim()) ?? [];
+    const [, rule, raw, variant, clock] = /^FR(13|18|19)\.([1-9]\d{0,4})\.([a-z]+)\.(standard|relaxed|sprint)$/.exec(String(text).trim()) ?? [];
     return packChallenge(Number(raw), variant, clock, Number(rule)) ? { id: Number(raw), variant, clock, rules: Number(rule) } : null;
   }
 

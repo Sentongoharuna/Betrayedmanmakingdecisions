@@ -19,7 +19,10 @@
   let planPosition;
   let previewMoves = [];
   let fold = false;
+  let book = false;
+  const verticalHinge = matchMedia('(horizontal-viewport-segments: 2)');
   let systemEconomy = false;
+  const lowRam = Boolean(window.OrchardDevice?.lowMemoryDevice?.());
   let recording = false;
   const sceneKeys = ['morning', 'golden', 'moon'];
   const mediaSegments = matchMedia('(vertical-viewport-segments: 2)');
@@ -36,6 +39,7 @@
 
   function updatePreferences() {
     document.body.classList.toggle('design-auto-tabletop', settings.fold && (fold || mediaSegments.matches));
+    document.body.classList.toggle('garden-auto-book', settings.fold && (book || verticalHinge.matches));
     $('designs-haptic-level').value = settings[$('designs-haptic-kind').value];
     const scene = sceneKeys.includes(settings.scene) ? settings.scene : 'morning';
     $('designs-scene').value = scene;
@@ -43,10 +47,11 @@
     window.designsBoard?.();
   }
 
-  window.designsEconomy = () => settings.battery || systemEconomy;
+  window.designsEconomy = () => settings.battery || systemEconomy || lowRam;
   window.designsPulse = type => (settings[type] ?? 100) / 100;
   window.designsPosture = message => {
     fold = message === 'tabletop';
+    book = message === 'book';
     updatePreferences();
   };
   const adjust = window.orchardPerformanceChanged;
@@ -56,6 +61,7 @@
     refreshSettings();
     updatePreferences();
   };
+  verticalHinge.addEventListener('change', updatePreferences);
   mediaSegments.addEventListener('change', updatePreferences);
   for (const setting of ['battery', 'fold', 'narration', 'scan']) {
     const input = $('designs-' + setting);
@@ -189,12 +195,14 @@
     $('designs-hillside').querySelector('figcaption').textContent = 'Hillside grove · ' + (restored.includes('grove') ? 'restored' : 'needs restoration');
     $('designs-riverside').querySelector('figcaption').textContent = 'Riverside grove · ' + (restored.includes('marsh') ? 'restored' : 'needs restoration');
     const have = new Set(stamps);
+    window.gardenTrail?.(restored, have, sets);
     $('designs-stamp-sets').replaceChildren(...sets.map(([name, requirements]) => {
       const element = document.createElement('p');
       const count = requirements.filter(id => have.has(id)).length;
       element.textContent = name + ' · ' + count + '/' + requirements.length +
         (count === requirements.length ? ' · set complete' : ' · ' + requirements.filter(id => !have.has(id)).map(id =>
           engine.routeModes[id]?.title ?? 'Daily Trek').join(', '));
+      if (count === requirements.length) window.gardenPrize?.(element, sets.findIndex(set => set[0] === name));
       return element;
     }));
     $('designs-partner-medals').textContent = data.medals.length + ' earned for completing this profile’s co-op fruit quotas.';
@@ -249,7 +257,15 @@
   for (const menu of [a, b]) menu.replaceChildren(...nutrition.fruits.map((item, i) => new Option(item.name, i)));
   b.selectedIndex = 1;
   function compareFruit() {
-    const weight = Number($('designs-grains').value);
+    const custom = $('designs-grains').value === 'custom';
+    $('garden-weight-wrap').hidden = !custom;
+    const weight = custom ? $('garden-weight').valueAsNumber : Number($('designs-grains').value);
+    if (!Number.isInteger(weight) || weight < 1 || weight > 5000) {
+      $('designs-nutrition-result').textContent = 'Enter a whole weight from 1 to 5,000 g.';
+      $('garden-ranked').replaceChildren();
+      return;
+    }
+    window.gardenRank?.(weight);
     $('designs-nutrition-result').replaceChildren(...[Number(a.value), Number(b.value)].map(index => {
       const item = nutrition.fruits[index];
       const group = nutrition.groups[item.group];
@@ -259,10 +275,12 @@
       const amount = document.createElement('p');
       amount.textContent = new Intl.NumberFormat('en', { maximumFractionDigits: 2 }).format(item.amount * weight / 100) +
         ' ' + group.unit + ' · ' + group.name + ' · ' + weight + ' g raw edible portion';
-      card.append(fruit(index), label, amount);
+      card.append(fruit(index), label, amount, window.gardenSource(index));
       return card;
     }));
   }
+  $('garden-weight').addEventListener('input', compareFruit);
+  $('garden-sort').addEventListener('change', compareFruit);
   for (const control of [a, b, $('designs-grains')]) control.addEventListener('change', compareFruit);
   $('designs-compare-fruit').addEventListener('click', () => { compareFruit(); comparison.showModal(); });
   $('designs-nutrition-close').addEventListener('click', () => comparison.close());
@@ -276,51 +294,13 @@
     video.hidden = $('review-highlight').hidden || !videoType || !HTMLCanvasElement.prototype.captureStream;
   };
 
-  function paintClip(context, values, hits, title) {
-    const bright = new Set(hits);
-    const size = 32;
-    const colors = ['#e94255','#f9b22c','#92b643','#9b63c1','#5697d3','#eeb38a','#f95168','#6b9d4d','#e4af39','#ba6acb','#d3c052'];
-    context.fillStyle = '#102b29';
-    context.fillRect(0, 0, 256, 288);
-    for (const [index, tile] of values.entries()) {
-      const x = index % 8 * size, y = Math.floor(index / 8) * size;
-      context.fillStyle = index % 2 ? '#29483c' : '#305746';
-      context.fillRect(x + 1, y + 1, size - 2, size - 2);
-      const id = engine.color(tile);
-      if (id < 0) continue;
-      const gradient = context.createRadialGradient(x + 12, y + 10, 1, x + 16, y + 14, 13);
-      gradient.addColorStop(0, '#fff4c4');
-      gradient.addColorStop(.4, colors[id]);
-      gradient.addColorStop(1, '#12473d');
-      context.fillStyle = gradient;
-      context.beginPath();
-      context.ellipse(x + 16, y + 16, 10, 11, -.3, 0, Math.PI * 2);
-      context.fill();
-      if (bright.has(index)) {
-        context.strokeStyle = '#ffd75e';
-        context.lineWidth = 2;
-        context.strokeRect(x + 2, y + 2, 28, 28);
-      }
-    }
-    context.fillStyle = '#fff3ce';
-    context.font = 'bold 11px sans-serif';
-    context.textAlign = 'center';
-    context.fillText(title, 128, 276, 246);
-  }
-
   video.addEventListener('click', async () => {
     if (recording || !videoType) return;
-    const replay = expedition.replay(activeRun, true);
-    const selected = Number($('harvest-highlight-turn').value);
-    const move = replay?.trail[selected];
-    const previous = replay?.trail[selected - 1];
-    if (!move || !previous) return;
-    const label = 'Level ' + activeRun.id + ' · Move ' + selected;
-    const trim = $('harvest-highlight-trim').value;
-    const waves = (move.cascades ?? []).slice(0, 6);
-    const chosen = trim === 'first' ? waves.slice(0, 1) : trim === 'last' ? waves.slice(-1) : waves;
+    const edit = clipData(activeRun);
+    if (!edit) return;
     const canvas = document.createElement('canvas');
-    canvas.width = 256; canvas.height = 288;
+    canvas.width = edit.frame === 'landscape' ? 768 : 512;
+    canvas.height = edit.frame === 'portrait' ? 768 : 512;
     const context = canvas.getContext('2d');
     recording = true;
     video.disabled = true;
@@ -336,15 +316,10 @@
         recorder.addEventListener('error', () => reject(Error('Could not record clip')), { once: true });
       });
       recorder.start();
-      const frame = async (board, hits, title, duration) => {
-        paintClip(context, board, hits, title);
-        await new Promise(resolve => setTimeout(resolve, duration));
-      };
-      await frame(previous.board, [], label, 450);
-      for (const [index, wave] of chosen.entries()) {
-        await frame(wave.board, wave.hits, label + ' · Cascade ' + (trim === 'last' ? waves.length : index + 1), 330);
+      for (const step of edit.frames) {
+        paintReplay(context, step, true);
+        await new Promise(resolve => setTimeout(resolve, (step.hits.length ? 330 : 460) / edit.speed));
       }
-      await frame(move.board, [], label + ' · ' + number(move.score) + ' score', 580);
       recorder.stop();
       const clip = await finished;
       if (!clip.size || clip.size > 4500000) throw Error('Video too large');

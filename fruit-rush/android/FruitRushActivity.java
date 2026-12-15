@@ -143,7 +143,7 @@ public final class FruitRushActivity extends Activity {
                 Uri url = request.getUrl();
                 if (isGamePage(url)) return false;
                 if (request.isForMainFrame() && request.hasGesture()
-                        && "https".equals(url.getScheme()) && USDA_HOST.equals(url.getHost())) {
+                        && "https".equals(url.getScheme()) && (USDA_HOST.equals(url.getHost()) || "fdc.nal.usda.gov".equals(url.getHost()))) {
                     try {
                         startActivity(new Intent(Intent.ACTION_VIEW, url));
                     } catch (ActivityNotFoundException ignored) {
@@ -310,13 +310,15 @@ public final class FruitRushActivity extends Activity {
             Class<?> featureType = Class.forName("androidx.window.extensions.layout.FoldingFeature");
             int halfOpened = featureType.getField("STATE_HALF_OPENED").getInt(null);
             boolean tabletop = false;
+            boolean book = false;
             for (Object feature : (Iterable<?>) entries) {
                 if (!featureType.isInstance(feature)) continue;
                 Rect hinge = (Rect) featureType.getMethod("getBounds").invoke(feature);
                 int state = (Integer) featureType.getMethod("getState").invoke(feature);
+                if (hinge != null && hinge.height() > hinge.width() && state == halfOpened) book = true;
                 if (hinge != null && hinge.width() > hinge.height() && state == halfOpened) tabletop = true;
             }
-            final String next = tabletop ? "tabletop" : "flat";
+            final String next = tabletop ? "tabletop" : book ? "book" : "flat";
             runOnUiThread(() -> {
                 posture = next;
                 if (pageReady) notifyGame("designsPosture", posture);
@@ -381,6 +383,12 @@ public final class FruitRushActivity extends Activity {
                 intent.putExtra(Intent.EXTRA_TITLE, "Fruit-Rush-Highlight.gif");
                 openPicker(intent, SAVE_HIGHLIGHT);
             });
+        }
+
+        @JavascriptInterface
+        public boolean lowMemoryDevice() {
+            android.app.ActivityManager manager = (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
+            return manager != null && manager.isLowRamDevice();
         }
 
         @JavascriptInterface

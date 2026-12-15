@@ -127,11 +127,13 @@
     if (!activeRun?.variant) { ghost.hidden = true; return; }
     if (record && activeRun.actions.length) {
       activeRun.valleySplits ??= [];
-      activeRun.valleySplits[activeRun.actions.length - 1] = { score: state.score, stage: state.route.stage };
+      activeRun.valleySplits[activeRun.actions.length - 1] = { score: state.score, stage: state.route.stage,
+        elapsed: Math.max(1, Date.now() - activeRun.valleyBorn) };
     }
     updateGhost(activeRun, state);
   };
   window.valleyReview = won => {
+    window.gardenCompare?.(activeRun.valleySplits, data.records[routeKey(activeRun.id, activeRun.variant)]?.splits);
     if (!won || practice) return;
     const stamps = new Set(data.stamps);
     for (const id of journal.fruitBadges) stamps.add('fruit:' + id);

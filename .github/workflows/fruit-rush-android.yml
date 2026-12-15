@@ -63,7 +63,7 @@ jobs:
           log-accepted-android-sdk-licenses: 'false'
       - name: Build and verify the APK
         env:
-          FRUIT_RUSH_VERSION_NAME: '1.18'
+          FRUIT_RUSH_VERSION_NAME: '1.19'
           FRUIT_RUSH_REQUIRE_STABLE_SIGNING: ${{ vars.FRUIT_RUSH_REQUIRE_STABLE_SIGNING }}
           FRUIT_RUSH_KEYSTORE_B64: ${{ secrets.FRUIT_RUSH_KEYSTORE_B64 }}
           FRUIT_RUSH_KEYSTORE_PASSWORD: ${{ secrets.FRUIT_RUSH_KEYSTORE_PASSWORD }}

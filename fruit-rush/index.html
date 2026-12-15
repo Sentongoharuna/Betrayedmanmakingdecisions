@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#102728">
-  <title>Fruit Rush — Orchard Designs</title>
+  <title>Fruit Rush — Rain Gardens</title>
   <link rel="stylesheet" href="style.css">
   <script defer src="fruit-guide.js"></script>
   <script defer src="engine.js"></script>
@@ -24,12 +24,13 @@
   <script defer src="journey.js"></script>
   <script defer src="valley.js"></script>
   <script defer src="designs.js"></script>
+  <script defer src="garden.js"></script>
 </head>
 <body>
   <canvas id="landscape" aria-hidden="true"></canvas>
   <main class="shell">
     <header class="top">
-      <div class="brand"><span class="brand-mark" aria-hidden="true"><span class="fruit" data-color="0"></span></span><div><h1>Fruit Rush</h1><p>Orchard Designs</p></div></div>
+      <div class="brand"><span class="brand-mark" aria-hidden="true"><span class="fruit" data-color="0"></span></span><div><h1>Fruit Rush</h1><p>Rain Gardens</p></div></div>
       <div class="navigation"><button class="coin-total" id="coin-total" aria-label="Gold shop">◉ <b id="gold-total">0</b></button><button id="sound" aria-pressed="false">Sound off</button><button class="map-button" id="map-open">▦ <span>Adventure map</span></button></div>
     </header>
     <nav class="journey" aria-label="Play sequence">
@@ -63,6 +64,7 @@
         <p id="journey-cue" class="journey-cue" hidden role="status"></p>
         <div class="mobile-status"><div class="mobile-goals" id="mobile-goals"></div><div class="live-score">Score <strong id="live-score">0</strong></div></div>
         <p id="board-access-help" class="sr-status">Use arrow keys to move focus. Select a fruit, then select a neighbouring fruit to swap. Select the same fruit again to cancel.</p>
+        <section id="garden-controls" class="garden-controls" hidden aria-label="Route choices"></section>
         <div class="board-frame">
           <div id="board" class="board" role="group" aria-describedby="board-access-help" aria-label="Fruit board, 8 by 8"></div>
           <div class="effects" id="effects" aria-hidden="true"></div>
@@ -72,6 +74,7 @@
         <div id="designs-switch" class="design-switch" hidden>
           <label>First tile <select id="designs-from"></select></label>
           <label>Adjacent tile <select id="designs-to"></select></label>
+          <button type="button" id="garden-scan">Start scanning</button><button type="button" id="garden-select" hidden>Choose highlighted tile</button>
           <button id="designs-swap" type="button">Swap selected tiles</button>
         </div>
         <div id="valley-magnifier" class="valley-neighbours" hidden aria-label="Focused tile magnifier"></div>
@@ -114,7 +117,7 @@
   </main>
 
   <dialog id="home" aria-labelledby="home-title">
-    <div class="dialog-head"><h2 id="home-title">Orchard Designs</h2><button id="home-close" aria-label="Close Home">×</button></div>
+    <div class="dialog-head"><h2 id="home-title">Rain Gardens</h2><button id="home-close" aria-label="Close Home">×</button></div>
     <p id="home-next"></p>
     <p class="valley-cloud-note" id="valley-cloud-note" hidden><button id="valley-cloud-compare" type="button">Linked save changed · compare</button></p>
     <div class="home-expedition"><button id="home-expedition">Expedition board</button><button id="home-backup">Save and transfer</button><button id="home-routes">Orchard routes</button><button id="home-fusion">Fruit fusion lab</button><button id="home-jubilee">Gold and celebrations</button><button id="home-shareboard">Challenge codes</button><button id="home-recipes">Recipe book</button></div>
@@ -159,7 +162,7 @@
       <label>Effects volume <input data-option="effectsVolume" type="range" min="0" max="100" step="5"></label>
       <label>Music volume <input data-option="musicVolume" type="range" min="0" max="100" step="5"></label>
     </details>
-    <div class="result-actions home-links"><button id="valley-open">Highlands trail</button><button id="home-harvest">Harvest tools</button><button id="home-guide">Fruit talents</button><button id="home-daily">Daily Orchard</button><button id="home-basket">Booster basket</button><button id="home-brief">Plan current level</button><button id="home-workshop">Fusion Workshop</button><button id="home-map">Adventure map</button><button id="home-play">Continue</button></div>
+    <div class="result-actions home-links"><button id="valley-open">Highlands trail · Rain Gardens</button><button id="home-harvest">Harvest tools</button><button id="home-guide">Fruit talents</button><button id="home-daily">Daily Orchard</button><button id="home-basket">Booster basket</button><button id="home-brief">Plan current level</button><button id="home-workshop">Fusion Workshop</button><button id="home-map">Adventure map</button><button id="home-play">Continue</button></div>
   </dialog>
 
   <dialog id="workshop" aria-labelledby="workshop-title">
@@ -315,6 +318,7 @@
     <div class="result-mark" id="result-mark" aria-hidden="true"></div>
     <h2 id="result-title"></h2>
     <p id="result-detail"></p>
+    <section id="garden-review" hidden><p id="garden-outcome"></p><button id="garden-next" hidden></button><details id="garden-splits" hidden><summary>Checkpoint times</summary><ol></ol></details></section>
     <p id="review-time" hidden></p><p id="review-best-time" hidden></p>
     <p id="review-first" hidden></p>
     <p id="review-gold-breakdown" hidden></p>
@@ -324,8 +328,11 @@
     <p id="harvest-comeback-score" role="status" hidden></p><button id="harvest-comeback" hidden>Practise a comeback</button>
     <button id="review-practice-timeout" type="button" hidden>Practise from this board</button>
     <div id="harvest-highlight-tools" class="harvest-highlight" hidden>
-      <label>Highlight <select id="harvest-highlight-turn"></select></label>
-      <label>Clip <select id="harvest-highlight-trim"><option value="all">Selected move</option><option value="first">First cascade</option><option value="last">Last cascade</option></select></label>
+      <label>Start <select id="harvest-highlight-turn"></select></label>
+      <label>End <select id="garden-end"></select></label>
+      <label>Speed <select id="garden-speed"><option value="0.5">½×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></label>
+      <label>Frame <select id="garden-frame"><option value="square">Square</option><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select></label>
+      <label>Clip <select id="harvest-highlight-trim"><option value="all">All cascades</option><option value="first">First cascade</option><option value="last">Last cascade</option></select></label>
       <label><input type="checkbox" id="harvest-highlight-caption"> Level caption</label>
     </div>
     <button id="review-highlight" type="button" hidden>Export winning replay GIF</button><button id="designs-video" type="button" hidden>Export captioned video</button><p id="review-highlight-status" role="status"></p>
@@ -399,7 +406,7 @@
     <div class="expedition-actions"><button id="backup-save">Export backup</button><button id="backup-load">Choose backup</button></div>
     <input id="backup-file" type="file" accept=".json,application/json" hidden>
     <p id="backup-status" role="status"></p>
-    <div class="backup-comparison" id="backup-comparison" hidden><p id="backup-current"></p><p id="backup-incoming"></p></div>
+    <div class="backup-comparison" id="backup-comparison" hidden><p id="backup-current"></p><p id="backup-incoming"></p><div id="garden-merge"></div></div>
     <button id="backup-merge" type="button" hidden>Merge achievements, keep current boosters</button>
     <button id="backup-confirm" hidden>Replace progress with selected backup</button>
     <h3>Local restore points</h3><ol id="forge-backups"></ol>
@@ -502,15 +509,20 @@
       <label><input id="valley-zoomboard" type="checkbox"> Show focused fruit magnifier</label>
       <label>Orchard ambience <input id="valley-ambience" type="range" min="0" max="100" value="0"></label>
       <h3>Board controls and feedback</h3>
-      <label><input id="designs-fold" type="checkbox"> Follow tabletop posture</label>
+      <label><input id="designs-fold" type="checkbox"> Follow tabletop and book posture</label>
       <label><input id="designs-battery" type="checkbox"> Battery-saving graphics</label>
       <label><input id="designs-narration" type="checkbox"> Announce goal changes</label>
-      <label><input id="designs-scan" type="checkbox"> Show button-only swaps</label>
+      <label><input id="designs-scan" type="checkbox"> Show button-only swaps and scan controls</label>
+      <label>Scan interval <select id="garden-interval"><option value="5">0.5 s</option><option value="10">1 s</option><option value="15">1.5 s</option><option value="20">2 s</option><option value="30">3 s</option></select></label>
+      <label><input type="checkbox" id="garden-cue"> Tick on highlight when sound is on</label>
+      <label>Fruit markings <select id="garden-contrast"><option value="off">Natural</option><option value="warm">Red and green</option><option value="cool">Blue and yellow</option><option value="all">All fruit · high contrast</option></select></label>
+      <label>Sound direction <select id="garden-stereo"><option value="mono">Mono</option><option value="soft">Soft stereo</option><option value="wide">Wide stereo</option></select></label>
+      <button type="button" id="garden-check">Check this device</button><p id="garden-check-result" role="status"></p>
       <label>Vibration event <select id="designs-haptic-kind"><option value="matchPulse">Match</option><option value="powerPulse">Power</option><option value="rewardPulse">Reward</option></select></label>
       <label>Strength <input id="designs-haptic-level" type="range" min="0" max="100" value="100"></label>
       <button id="designs-haptic-preview" type="button">Preview vibration</button>
       <h3>Board display</h3>
-      <label>Control placement <select id="journey-layout"><option value="standard">Standard</option><option value="tabletop">Tabletop</option></select></label>
+      <label>Control placement <select id="journey-layout"><option value="standard">Standard</option><option value="tabletop">Tabletop</option><option value="book">Book</option></select></label>
       <label><input type="checkbox" id="journey-captions"> Caption board cues</label>
       <label><input type="checkbox" id="journey-adaptive"> Adjust effects to frame time</label>
       <label>Obstacle <select id="journey-obstacle"><option value="gate">Gates</option><option value="vine">Vines</option><option value="frost">Frost</option><option value="lock">Recipe locks</option></select></label>
@@ -549,6 +561,8 @@
   </dialog>
   <dialog id="valley-home" aria-labelledby="valley-title">
     <div class="dialog-head"><h2 id="valley-title">Highlands trail</h2><button id="valley-home-close" aria-label="Close Highlands trail">×</button></div>
+    <section class="garden-trip"><h3>Rain Gardens expedition</h3><p id="garden-itinerary"></p>
+      <button id="garden-trip"></button></section>
     <h3>Restore the orchard</h3>
     <p id="valley-story"></p>
     <div class="design-groves">
@@ -557,6 +571,7 @@
     </div>
     <label>Restored grove appearance <select id="designs-scene"><option value="morning">Morning</option><option value="golden">Golden hour</option><option value="moon">Moonlight</option></select></label>
     <div class="expedition-actions"><button id="valley-grove">Restore the hillside grove</button><button id="valley-marsh">Restore the riverside grove</button></div>
+    <div id="garden-chapters"></div>
     <h3>Daily three-board trek</h3>
     <p id="valley-trek-status"></p><button id="valley-trek">Play today’s trek</button>
     <h3>Seed draft</h3>
@@ -584,9 +599,13 @@
     <div class="talent-selects">
       <label>First fruit <select id="designs-fruit-a"></select></label>
       <label>Second fruit <select id="designs-fruit-b"></select></label>
-      <label>Edible weight <select id="designs-grains"><option value="50">50 g</option><option value="100" selected>100 g</option><option value="150">150 g</option><option value="200">200 g</option></select></label>
+      <label>Edible weight <select id="designs-grains"><option value="50">50 g</option><option value="100" selected>100 g</option><option value="150">150 g</option><option value="200">200 g</option><option value="custom">Custom</option></select></label>
+      <label id="garden-weight-wrap" hidden>Grams <input id="garden-weight" type="number" min="1" max="5000" step="1" value="125"></label>
     </div>
     <div id="designs-nutrition-result" class="journey-comparison"></div>
+    <label>Rank by recorded nutrient <select id="garden-sort"><option value="vitamin">Vitamin C</option><option value="fiber">Fibre</option><option value="water">Water</option></select></label>
+    <p>Highest first for the selected weight. Each fruit has one featured nutrient. Grades are game scores.</p>
+    <ol id="garden-ranked"></ol>
   </dialog>
 </body>
 </html>

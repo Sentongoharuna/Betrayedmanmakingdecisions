@@ -67,7 +67,7 @@ const OrchardAudio = (() => {
     oscillator.stop(start + length + .01);
   }
 
-  function burst(start, volume, frequency) {
+  function burst(start, volume, frequency, destination = effects) {
     const source = ctx.createBufferSource();
     const filter = ctx.createBiquadFilter();
     const gain = ctx.createGain();
@@ -77,7 +77,7 @@ const OrchardAudio = (() => {
     filter.Q.value = .7;
     gain.gain.setValueAtTime(volume, start);
     gain.gain.exponentialRampToValueAtTime(.0001, start + .082);
-    source.connect(filter).connect(gain).connect(effects);
+    source.connect(filter).connect(gain).connect(destination);
     source.start(start);
   }
 
@@ -147,30 +147,37 @@ const OrchardAudio = (() => {
   function play(kind, options = {}) {
     if (!effectsOn || !focusGain || !ctx || ctx.state !== 'running') return;
     const at = ctx.currentTime + .015;
+    const output = options.pan && ctx.createStereoPanner ? ctx.createStereoPanner() : effects;
+    if (output !== effects) {
+      output.pan.value = Math.max(-1, Math.min(options.pan, 1));
+      output.connect(effects);
+      setTimeout(() => output.disconnect(), 1250);
+    }
+    if (kind === 'tick') return tone(output, 745, at, .047, .05);
     const sequence = (notes, step, length = .2) =>
-      notes.forEach((frequency, index) => tone(effects, frequency, at + step * index, length, .12, 'triangle'));
+      notes.forEach((frequency, index) => tone(output, frequency, at + step * index, length, .12, 'triangle'));
     if (kind === 'match') {
       const lift = 1 + Math.min(options.beat || 1, 8) * .10;
-      tone(effects, 350 * lift, at, .105, .15, 'sine', 192 * lift);
-      burst(at, .17, 2100);
+      tone(output, 350 * lift, at, .105, .15, 'sine', 192 * lift);
+      burst(at, .17, 2100, output);
       sequence([660 * lift, 880 * lift], .045, .14);
     } else if (kind === 'fusion') {
-      burst(at, .23, 3050);
+      burst(at, .23, 3050, output);
       sequence([330, 495, 660, 990, 1320], .055, .24);
     } else if (kind === 'talent') {
       const root = [415, 523, 349, 392, 466, 587, 330, 440, 494, 554, 370][options.color] || 440;
       sequence(options.mode === 1 ? [root * 1.5, root, root * 2] : [root, root * 1.25, root * 1.5], .043, .18);
     } else if (kind === 'power') {
-      burst(at, .20, 1450);
-      tone(effects, 270, at, .22, .18, 'triangle', 99);
+      burst(at, .20, 1450, output);
+      tone(output, 270, at, .22, .18, 'triangle', 99);
       sequence([600, 900], .065, .22);
     } else if (kind === 'win') {
       sequence([392, 494, 587, 784, 988], .107, .32);
-      tone(effects, 196, at + .37, .45, .14);
+      tone(output, 196, at + .37, .45, .14);
     } else if (kind === 'miss') {
-      tone(effects, 238, at, .15, .099, 'triangle', 137);
+      tone(output, 238, at, .15, .099, 'triangle', 137);
     } else if (kind === 'pick') {
-      tone(effects, 570, at, .065, .10, 'sine', 845);
+      tone(output, 570, at, .065, .10, 'sine', 845);
     } else if (kind === 'reward') {
       sequence(options.tones || [440, 587, 880], .067, .23);
     }

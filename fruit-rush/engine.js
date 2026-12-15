@@ -132,12 +132,13 @@ const FruitEngine = (() => {
     if (goal.type === 'route') {
       const route = state.route;
       if (route.kind === 'teamharvest') return route.partnerCounts.filter((count, i) => count >= route.targets[i]).length;
-      if (['weighted', 'lift', 'drops', 'delivery', 'nursery'].includes(route.kind)) return route.delivered;
+      if (route.kind === 'reservoir') return route.west + route.east;
+      if (['pulley', 'weighted', 'lift', 'drops', 'delivery', 'nursery'].includes(route.kind)) return route.delivered;
       if (route.kind === 'pressure') return route.stage;
-      if (['graft', 'compost'].includes(route.kind)) return route.opened;
+      if (['scion', 'mulch', 'graft', 'compost'].includes(route.kind)) return route.opened;
       if (['bridge', 'lock'].includes(route.kind)) return route.opened;
       if (route.kind === 'crossgate') return Number(Boolean(route.axes & 1)) + Number(Boolean(route.axes & 2));
-      if (['shelter', 'ripe', 'draftsun', 'draftcanopy', 'draftrain', 'tide', 'storm', 'relay', 'sluice', 'switchlane', 'dispenser'].includes(route.kind)) return state.score;
+      if (['monsoon', 'shelter', 'ripe', 'draftsun', 'draftcanopy', 'draftrain', 'tide', 'storm', 'relay', 'sluice', 'switchlane', 'dispenser'].includes(route.kind)) return state.score;
       if (route.kind === 'trek' || journeyModes[route.kind]) return route.stage;
       if (route.gates.length > 2 || route.kind === 'gates' || route.finale) return route.stage;
       if (route.kind === 'islands' || route.kind === 'chutes' || route.kind === 'lanes') return state.score;
@@ -281,6 +282,9 @@ const FruitEngine = (() => {
     if (state.moves < 1 || !Number.isInteger(a) || !Number.isInteger(b) ||
         a < 0 || b < 0 || a >= CELLS || b >= CELLS || !adjacent(a, b) || !validTile(state.board[a]) || !validTile(state.board[b])) return null;
     const board = state.board;
+    if (state.route?.kind === 'scion' && !state.route.choice) {
+      choose(state, [...state.route.blockers.keys()].map(cell => neighbors[cell][0]));
+    }
     swap(board, a, b);
     const activated = [a, b].filter(index => power(board[index]));
     if (!activated.length && !runs(board).length) {
@@ -405,7 +409,7 @@ const FruitEngine = (() => {
 
   function routeView(route) {
     return route ? {
-      kind: route.kind, track: route.track, podTags: route.podTags, exits: Object.values(route.exits ?? {}), blockers: [...route.blockers], pods: route.pods.slice(),
+      kind: route.kind, west: route.west, east: route.east, output: route.output, track: route.track, podTags: route.podTags, exits: Object.values(route.exits ?? {}), blockers: [...route.blockers], pods: route.pods.slice(),
       pending: [...route.pending], holes: route.holes, transport: route.transport, turns: route.turns,
       objective: route.steps?.[route.stage], nextObjective: route.steps?.[route.stage + 1],
       total: route.total, valve: route.valve, wet: route.wet, carry: route.carry, players: route.players, pockets: route.pockets,
@@ -415,9 +419,10 @@ const FruitEngine = (() => {
 
   function advanceRoute(route, hits) {
     if (!route) return;
-    if (route.kind === 'lift' || route.kind === 'weighted') {
+    if (route.kind === 'pulley' || route.kind === 'lift' || route.kind === 'weighted') {
       route.pods = route.pods.flatMap(pod => {
         let climb = hits.filter(cell => cell < pod && cell % WIDTH === pod % WIDTH).length;
+        if (route.kind === 'pulley') climb = Number(hits.includes(route.weights[pod % WIDTH]));
         if (route.kind === 'weighted' && hits.includes(route.weights[pod % WIDTH])) climb++;
         const next = pod - climb * WIDTH;
         if (next > route.exits[pod % WIDTH]) return [next];
@@ -495,7 +500,12 @@ const FruitEngine = (() => {
     graft: { title: 'Graft Sockets', help: 'Clear marked sockets to graft the newest fruit in that spot to a neighbouring colour.' },
     weighted: { title: 'Counterweight Lift', help: 'Clear fruit above baskets and hit their counterweights to lift them faster.' },
     shelter: { title: 'Storm Shelters', help: 'Clear the shelter posts to guard adjacent tiles from the rotating gust.' },
-    compost: { title: 'Compost Beds', help: 'Clear each compost pile. The last layer feeds a Crossbeam into the bed.' }
+    compost: { title: 'Compost Beds', help: 'Clear each compost pile. The last layer feeds a Crossbeam into the bed.' },
+    reservoir: { title: 'Shared Reservoir', help: 'Each successful swap pumps two drops. Choose which bed gets priority. Overflow goes to the other bed. Water the west bed for a Crossbeam or the east for a Sunburst.' },
+    scion: { title: 'Graft Garden', help: 'Choose a neighbouring fruit for each socket before swapping. Clear the sockets and reach the score target with your new colours.' },
+    pulley: { title: 'Linked Pulleys', help: 'Clear each numbered counterweight to lift its matching basket in another column.' },
+    monsoon: { title: 'Monsoon Passage', help: 'Watch the forecast. A row shifts every turn and four pockets flood or drain every second turn.' },
+    mulch: { title: 'Compost Kitchen', help: 'Clear each bed. Its fruit and its horizontal neighbour make a power. Same fruit makes a Prism, the same nutrient makes a Sunburst, and mixed nutrients make a Crossbeam.' }
   };
 
   const routeModifiers = {
@@ -518,6 +528,7 @@ const FruitEngine = (() => {
 
   function routeLevel(level, kind) {
     if (!Object.hasOwn(routeModes, kind)) throw new RangeError('Unknown route');
+    if (['reservoir', 'scion', 'pulley', 'monsoon', 'mulch'].includes(kind)) return gardenRoute(level, kind);
     if (['pressure', 'graft', 'weighted', 'shelter', 'compost'].includes(kind)) return workshopRoute(level, kind);
     if (kind === 'trek') return journeyRoute(level, kind);
     if (['ripe', 'lift', 'draftsun', 'draftcanopy', 'draftrain', 'teamharvest'].includes(kind)) return valleyRoute(level, kind);
@@ -734,6 +745,101 @@ const FruitEngine = (() => {
     draftrain: [9, 10, 6, 3, 4, 5, 2, 7, 8]
   };
 
+  function gardenRoute(level, kind) {
+    const route = { kind, track: [], blockers: [], pods: [], gates: [[], []] };
+    const variant = { ...level, route, goals: [] };
+    const id = level.number;
+    const index = id % WIDTH;
+    const solution = [];
+    const goal = amount => {
+      route.total = amount;
+      return { ...variant, solution, goals: [{ type: 'route', amount }] };
+    };
+    if (kind === 'monsoon') {
+      // Keep the movable row clear of the four flood pockets, including at high tide.
+      const row = 2 + id % 4;
+      route.transport = Array.from({ length: WIDTH }, (_, col) => row * WIDTH + col);
+      route.pockets = [index, 56 + (index + 3) % WIDTH, 8 + index, 48 + (index + 3) % WIDTH];
+    }
+    if (kind === 'reservoir') {
+      route.targets = [2 + id % 3, 5 + id % 4];
+      route.west = route.east = 0;
+      route.track = [16 + id % 4, 36 + id % 4];
+    }
+    const probe = createState(variant);
+    const opening = level.solution[0];
+    const first = play(cloneState(probe), ...opening, true).frames.find(frame => frame.removed.length);
+    if (kind === 'pulley') {
+      route.exits = {};
+      route.weights = {};
+      const used = new Set(first.removed);
+      for (const weight of first.removed.slice(0, 2 + id % 2)) {
+        for (let offset = 1; offset < WIDTH; offset++) {
+          const col = (weight + offset) % WIDTH;
+          if (Object.hasOwn(route.weights, col)) continue;
+          let pod = -1;
+          for (let i = 0; i < 7; i++) {
+            const cell = col + (1 + (i + id) % 7) * WIDTH;
+            if (!used.has(cell) && !used.has(cell - WIDTH)) { pod = cell; break; }
+          }
+          if (pod < 0) continue;
+          route.weights[col] = weight;
+          route.pods.push(pod);
+          route.exits[col] = pod - WIDTH;
+          break;
+        }
+      }
+      solution.push(opening);
+      return goal(route.pods.length);
+    }
+    if (kind === 'scion' || kind === 'mulch') {
+      route.blockers = first.removed.slice(0, 2 + id % 2).map(cell => [cell, 1]);
+      probe.route.blockers = new Map(route.blockers);
+    }
+    const rounds = kind === 'monsoon' ? 5 + id % 2 : kind === 'reservoir' ?
+      Math.ceil((route.targets[0] + route.targets[1]) / 2) : 3;
+    for (let turn = 0; turn < rounds; turn++) {
+      const choices = legalMoves(probe.board);
+      const pair = turn ? choices[(id + turn * 13) % choices.length] : opening;
+      solution.push(pair);
+      play(probe, ...pair);
+    }
+    if (kind === 'monsoon') return goal(probe.score);
+    if (kind === 'reservoir') {
+      const mission = goal(route.targets[0] + route.targets[1]);
+      mission.goals.push({ type: 'score', amount: Math.max(rounds * 30, Math.floor(probe.score * .65)) });
+      return mission;
+    }
+    const mission = goal(route.blockers.length);
+    mission.goals.push({ type: 'score', amount: probe.score });
+    return mission;
+  }
+
+  function compostPower(a, b) {
+    return a === b ? PRISM : nutrition.fruits[a].group === nutrition.fruits[b].group ? BURST : LINE;
+  }
+
+  // Only accept choices available on the board before the move. The saved action
+  // contains the source cell so replay never depends on current menu settings.
+  function choose(state, choice) {
+    const r = state.route;
+    if (choice == null) {
+      if (r) delete r.choice;
+      return true;
+    }
+    if (r?.kind === 'scion') {
+      if (!Array.isArray(choice) || choice.length !== r.blockers.size) return false;
+      const cells = [...r.blockers.keys()];
+      if (!choice.every((cell, i) => Number.isInteger(cell) && neighbors[cells[i]].includes(cell))) return false;
+      r.choice = Object.fromEntries(cells.map((cell, i) => [cell, color(state.board[choice[i]])]));
+    } else if (r?.kind === 'reservoir' && [0, 1].includes(choice)) {
+      r.choice = choice;
+    } else if (r?.kind === 'teamharvest' && [0, 1].includes(choice)) {
+      r.choice = choice;
+    } else return false;
+    return true;
+  }
+
   function workshopRoute(level, kind) {
     const index = level.number % WIDTH;
     if (kind === 'weighted') {
@@ -791,10 +897,12 @@ const FruitEngine = (() => {
       route.activeShelters = [...new Set([...route.activeShelters, ...ready])];
       return [];
     }
-    if (route.kind !== 'graft' && route.kind !== 'compost') return [];
+    if (!['scion', 'mulch', 'graft', 'compost'].includes(route.kind)) return [];
     return removed.flatMap(cell => {
       if (!route.blockers.has(cell)) return [];
       route.opened++;
+      if (route.kind === 'scion') return [[cell, route.choice?.[cell] ?? color(state.board[neighbors[cell][0]])]];
+      if (route.kind === 'mulch') return [[cell, compostPower(color(state.board[cell]), color(state.board[cell ^ 1]))]];
       const next = neighbors[cell].find(index => !removed.includes(index) && validTile(state.board[index]));
       return [[cell, next === undefined ? color(state.board[cell]) : color(state.board[next])]];
     });
@@ -1035,13 +1143,28 @@ const FruitEngine = (() => {
       return true;
     }
     if (route.kind === 'medley' && !route.finaleShown) return false;
-    if (route.kind === 'tide' && route.turns % 2 === 0) {
+    if (route.kind === 'reservoir') {
+      let planted = false;
+      const beds = ['west', 'east'];
+      for (let drop = 0; drop < 2; drop++) {
+        let bed = route.choice ?? (route.west < route.east ? 0 : 1);
+        if (route[beds[bed]] >= route.targets[bed]) bed = 1 - bed;
+        if (route[beds[bed]] >= route.targets[bed]) break;
+        if (++route[beds[bed]] === route.targets[bed]) {
+          const cell = route.track[bed];
+          state.board[cell] = color(state.board[cell]) | (bed ? BURST : LINE);
+          planted = true;
+        }
+      }
+      return planted;
+    }
+    if ((route.kind === 'monsoon' || route.kind === 'tide') && route.turns % 2 === 0) {
       route.wet = !route.wet;
       route.holes = route.wet ? route.pockets : [];
       for (const cell of route.pockets) state.board[cell] = route.wet ? VOID : state.pick(state.colors);
-      return true;
+      if (route.kind === 'tide') return true;
     }
-    if (route.kind === 'storm' || route.kind === 'shelter') route.direction = (Math.floor(route.turns / 2) % 2 ? -1 : 1) * stormDirection(route);
+    if (route.kind === 'monsoon' || route.kind === 'storm' || route.kind === 'shelter') route.direction = (Math.floor(route.turns / 2) % 2 ? -1 : 1) * stormDirection(route);
     const activeCover = route.kind === 'shelter' ? new Set(route.activeShelters.flatMap(cell => [cell, ...neighbors[cell]])) : null;
     const lane = activeCover ? route.transport.filter(cell => !activeCover.has(cell)) : route.transport;
     if (!lane?.length) return false;
@@ -1106,6 +1229,15 @@ const FruitEngine = (() => {
         addFusionHits(hits, fusion, board, activated, targets);
         for (const cell of hits) if (!validTile(board[cell])) hits.delete(cell);
       }
+      const team = state.route;
+      if (combo === 0 && team?.kind === 'teamharvest' && team.choice != null) {
+        const target = team.players[team.turns % 2];
+        const origin = [...hits].find(cell => color(board[cell]) === target);
+        if (origin !== undefined) {
+          for (const cell of talentCells(board, origin, target, team.choice)) hits.add(cell);
+          team.output = nutrition.talents[target].modes[team.choice].name;
+        } else team.output = '';
+      }
       const blasts = [...hits].filter(index => power(board[index]));
       const fired = new Set();
       for (const index of blasts) {
@@ -1154,7 +1286,11 @@ const FruitEngine = (() => {
       const moved = [];
       for (let column = 0; column < WIDTH; column++) settleColumn(state, board, column, moved, animate);
       for (const [cell, graft] of conversions) {
-        if (state.route.kind === 'graft') board[cell] = graft | power(board[cell]);
+        if (['graft', 'scion'].includes(state.route.kind)) board[cell] = graft | power(board[cell]);
+        else if (state.route.kind === 'mulch') {
+          board[cell] = color(board[cell]) | graft;
+          state.route.output = graft === PRISM ? 'Prism' : graft === BURST ? 'Sunburst' : 'Crossbeam';
+        }
         else board[cell] |= LINE;
       }
       frame([], moved);
@@ -1184,6 +1320,7 @@ const FruitEngine = (() => {
       state.board = replantedBoard(state);
       frame();
     }
+    if (state.route?.kind === 'scion') delete state.route.choice;
     return { frames, combo, shuffled, fusion };
   }
 
@@ -1333,7 +1470,7 @@ const FruitEngine = (() => {
     else state.board[advantage.cell] = color(state.board[advantage.cell]) | LINE;
   }
 
-  return { WIDTH, CELLS, TOTAL, seedPackets, VOID, LINE, BURST, PRISM, GIANT, TALENTS, MELON, MELON_LEVEL, GRAPE, GRAPE_LEVEL, PINEAPPLE, PINEAPPLE_LEVEL, isMystery, power, color, adjacent, runs, legalMoves, createState, generate, generateDaily, play, tap, replant, extend, cloneState, findHint, seedCrossbeam, seedGiant, giantChoices, fruitChoices, talentCells, talentPreview, trialValue, applyAdvantage, goalTargets, routeModes, routeLevel, routeBoard, routeModifiers, boardFingerprint, routeView, levelFruitTypes, lessons, createLesson, complete, goalValue };
+  return { WIDTH, CELLS, TOTAL, choose, compostPower, seedPackets, VOID, LINE, BURST, PRISM, GIANT, TALENTS, MELON, MELON_LEVEL, GRAPE, GRAPE_LEVEL, PINEAPPLE, PINEAPPLE_LEVEL, isMystery, power, color, adjacent, runs, legalMoves, createState, generate, generateDaily, play, tap, replant, extend, cloneState, findHint, seedCrossbeam, seedGiant, giantChoices, fruitChoices, talentCells, talentPreview, trialValue, applyAdvantage, goalTargets, routeModes, routeLevel, routeBoard, routeModifiers, boardFingerprint, routeView, levelFruitTypes, lessons, createLesson, complete, goalValue };
 })();
 
 if (typeof module !== 'undefined') module.exports = FruitEngine;

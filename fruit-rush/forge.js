@@ -266,52 +266,106 @@ window.forgeWeeklySplit = () => {
 };
 window.forgeWeeklyStart();
 
-function highlightData(run) {
+const clipFrom = $('harvest-highlight-turn');
+const clipEnd = $('garden-end');
+function updateClipRange() {
+  const start = Number(clipFrom.value);
+  clipEnd.replaceChildren(...[...clipFrom.options].filter(option => Number(option.value) >= start)
+    .map(option => new Option('Move ' + option.value, option.value)));
+}
+clipFrom.addEventListener('change', updateClipRange);
+
+function clipData(run) {
   const replay = expedition.replay(run, true);
-  if (!replay) return null;
-  const offset = Number($('harvest-highlight-turn').value);
-  const move = replay.trail[offset];
-  const prior = replay.trail[offset - 1];
-  if (!prior || !move) return null;
-  const size = 144;
-  const tileSize = size / 8;
-  const frames = [];
-  function make(board, hits, intensity) {
-    const frame = new Uint8Array(size * size);
-    const popping = new Set(hits);
-    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-      const row = Math.floor(y / tileSize), col = Math.floor(x / tileSize);
-      const cell = row * 8 + col, color = engine.color(board[cell]);
-      const dx = x % tileSize - 8.5, dy = y % tileSize - 8.5;
-      const distance = Math.sqrt(dx * dx + dy * dy);
-      const ring = popping.has(cell) && Math.abs(distance - intensity) < 1.3;
-      const bright = dx < -1 && dy < -2 && distance < 5;
-      frame[y * size + x] = color < 0 ? 15 : ring ? 2 : distance < 6.4 ? bright ? 12 : color === 9 ? 14 : color === 10 ? 13 : 3 + color : (row + col) % 2;
+  const first = Number(clipFrom.value), last = Number(clipEnd.value);
+  if (!replay?.trail[first - 1] || !replay.trail[last] || last < first) return null;
+  const speed = Number($('garden-speed').value);
+  const frame = $('garden-frame').value;
+  const trim = $('harvest-highlight-trim').value;
+  const frames = [{ board: replay.trail[first - 1].board, hits: [], title: 'Level ' + run.id + ' · Move ' + first }];
+  for (let turn = first; turn <= last; turn++) {
+    const entry = replay.trail[turn];
+    const title = 'Level ' + run.id + ' · Move ' + turn;
+    const waves = entry.cascades ?? [];
+    for (const [i, wave] of waves.entries()) {
+      if ((trim === 'first' && i) || (trim === 'last' && i !== waves.length - 1)) continue;
+      frames.push({ ...wave, title: title + ' · Cascade ' + (i + 1) });
     }
-    if ($('harvest-highlight-caption').checked) {
-      const title = document.createElement('canvas');
-      title.width = size;
-      title.height = 14;
-      const ctx = title.getContext('2d');
-      ctx.font = 'bold 9px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('FRUIT RUSH • LEVEL ' + run.id, size / 2, 10);
-      const glyphs = ctx.getImageData(0, 0, size, 14).data;
-      for (let i = 0; i < size * 14; i++) frame[i + (size - 14) * size] = glyphs[i * 4 + 3] >= 110 ? 12 : 15;
+    const end = trim === 'first' && waves.length > 1 ? waves[1].board : entry.board;
+    frames.push({ board: end, hits: [], title: title + (end === entry.board ? ' · ' + number(entry.score) : '') });
+  }
+  return { frames, speed, frame };
+}
+
+const clipSprites = new Map();
+function paintReplay(context, step, caption) {
+  const { width, height } = context.canvas;
+  const size = Math.floor(Math.min(width, height - (caption ? height * .09 : 0)) / 8);
+  const boardWidth = size * 8;
+  const left = Math.round((width - boardWidth) / 2), top = Math.round((height - boardWidth - (caption ? height * .09 : 0)) / 2);
+  const bright = new Set(step.hits);
+  context.fillStyle = '#142f2a';
+  context.fillRect(0, 0, width, height);
+  for (const [index, tile] of step.board.entries()) {
+    const col = index % 8, row = Math.floor(index / 8);
+    const x = left + col * size, y = top + row * size;
+    context.fillStyle = bright.has(index) ? '#ffe68b' : (col + row) % 2 ? '#315145' : '#0e2520';
+    context.fillRect(x, y, size, size);
+    const id = engine.color(tile);
+    if (id < 0) continue;
+    if (!clipSprites.has(id)) clipSprites.set(id, FruitArt.sprite(id));
+    context.drawImage(clipSprites.get(id), x, y, size, size);
+    if (engine.power(tile)) {
+      context.strokeStyle = '#ffe68b';
+      context.lineWidth = Math.max(1, size / 18);
+      context.strokeRect(x + 1, y + 1, size - 2, size - 2);
+    }
+  }
+  if (caption) {
+    context.fillStyle = '#e7f3cd';
+    context.font = 'bold ' + Math.max(8, Math.round(Math.min(width, height) * .053)) + 'px sans-serif';
+    context.textAlign = 'center';
+    context.fillText(step.title, width / 2, top + boardWidth + Math.round(height * .065), width - 6);
+  }
+}
+
+function highlightData(run) {
+  const clip = clipData(run);
+  if (!clip) return null;
+  const ratio = clip.frame === 'square' ? 1 : 1.5;
+  const maxFrames = clip.frames.length * 2;
+  // Stay within the Android document bridge's existing file-size limit.
+  const size = Math.min(176, Math.floor(Math.sqrt(4800000 / (ratio * maxFrames)) / 8) * 8);
+  if (size < 64) {
+    $('review-highlight-status').textContent = 'Select a shorter range for this GIF.';
+    return null;
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = clip.frame === 'landscape' ? size * ratio : size;
+  canvas.height = clip.frame === 'portrait' ? size * ratio : size;
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  const colors = new Map();
+  const frames = [];
+  for (const step of clip.frames) {
+    paintReplay(context, step, $('harvest-highlight-caption').checked);
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+    const frame = new Uint8Array(canvas.width * canvas.height);
+    for (let i = 0; i < frame.length; i++) {
+      const r = pixels[i * 4], g = pixels[i * 4 + 1], b = pixels[i * 4 + 2];
+      const key = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3);
+      if (!colors.has(key)) {
+        let best = Infinity;
+        framesPalette.forEach(([red, green, blue], index) => {
+          const delta = (red - r) ** 2 + (green - g) ** 2 + (blue - b) ** 2;
+          if (delta < best) { colors.set(key, index); best = delta; }
+        });
+      }
+      frame[i] = colors.get(key);
     }
     frames.push(frame);
+    if (!step.hits.length) frames.push(frame);
   }
-  make(prior.board, [], 0);
-  const all = (move.cascades ?? []).slice(0, 5);
-  const trim = $('harvest-highlight-trim').value;
-  const clips = trim === 'first' ? all.slice(0, 1) : trim === 'last' ? all.slice(-1) : all;
-  for (const cascade of clips) {
-    for (const radius of [4, 8, 11]) make(cascade.board, cascade.hits, radius);
-  }
-  const end = trim === 'first' && all[1] ? all[1].board : move.board;
-  make(end, [], 0);
-  make(end, [], 0);
-  return forge.gif(frames, size, size, framesPalette, 24);
+  return forge.gif(frames, canvas.width, canvas.height, framesPalette, Math.round(28 / clip.speed));
 }
 $('review-highlight').addEventListener('click', () => {
   const bytes = highlightData(activeRun);
@@ -340,6 +394,7 @@ window.forgeReview = won => {
     ? [new Option('Move ' + index + ' · ' + entry.cascades.length + ' cascades', index)] : []) ?? [];
   $('harvest-highlight-turn').replaceChildren(...options);
   if (options.length) $('harvest-highlight-turn').value = options.at(-1).value;
+  updateClipRange();
   $('harvest-highlight-tools').hidden = !options.length;
   $('review-highlight').hidden = !options.length;
 };
