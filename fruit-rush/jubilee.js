@@ -240,7 +240,7 @@ function drawMascot(time) {
 function stopFinale() {
   cancelAnimationFrame(mascotFrame);
   clearInterval(bonusTimer);
-  $('result').querySelectorAll('.flying-gold').forEach(coin => coin.remove());
+  $('result').querySelectorAll('.flying-gold,.sb-fx,.sb-skip,#result-sparks>*').forEach(coin => coin.remove());
   $('review-gold-value').textContent = number(journal.coins);
   $('review-skip-finale').hidden = true;
   $('jubilee-bonus').hidden = true;

@@ -2151,3 +2151,4 @@ html.fruit-illustrations .fruit .su-piece{pointer-events:none;display:block;posi
 .sb-fx{position:fixed;pointer-events:none;inset:0;z-index:9999;width:100vw;height:100dvh;border:0}
 @media(max-width:360px){#sunburst{padding:.62rem}#sb-tabs button{padding:.25rem}#sb-medals button{font-size:.73rem}#sb-open{gap:.52rem;padding:.32rem}#sb-mark .fruit{width:39px;height:39px}}
 
+#sunburst button.sb-skip,#result button.sb-skip{position:fixed;z-index:10001;top:auto;bottom:max(6dvh,22px);left:50%;transform:translateX(-50%);background:#171630eb;border:1px solid #ffc962;border-radius:24px;color:#fff0b1;font-size:.9rem;width:max-content;max-width:85vw;margin:0;padding:.72rem 1.12rem;min-height:44px;box-shadow:0 4px 22px #2410255e}

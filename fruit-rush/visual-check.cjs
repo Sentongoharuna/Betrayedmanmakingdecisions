@@ -459,6 +459,8 @@ async function run() {
         await page.waitForFunction(()=>document.getElementById('v-status').textContent.includes('selection saved'),null,{timeout:6000});
         await page.screenshot({path:path.join(target,'voice-wave.png')});
         await page.locator('#va-vault summary').click();
+        await page.locator('#va-edit summary').click();
+        await page.locator('#va-vault').evaluate(el=>el.scrollIntoView({block:'center'}));
         await page.screenshot({path:path.join(target,'voice-backup.png')});
         const testKey=require('node:crypto').randomUUID();
         await page.locator('#va-pass').fill(testKey);
@@ -470,7 +472,7 @@ async function run() {
         await page.waitForFunction(()=>document.getElementById('v-listen').disabled,null,{timeout:4000});
         await page.locator('#va-pass').fill(testKey);
         await page.locator('#va-file').setInputFiles({name:'pack.frv',mimeType:'application/octet-stream',buffer:encrypted});
-        await page.waitForFunction(()=>document.getElementById('va-msg').textContent.includes('1 takes restored')&&
+        await page.waitForFunction(()=>document.getElementById('va-msg').textContent.includes('1 take restored')&&
           !document.getElementById('va-save').disabled&&document.getElementById('va-from').value==='100',null,{timeout:10000});
         assert.equal(await page.locator('#va-to').inputValue(),'820');
         console.log('Real browser encrypted two clips and restored the missing take and edited playback range.');
@@ -533,6 +535,8 @@ async function run() {
         await trial.locator('#sunburst .sb-film').waitFor({timeout:4000});
         await trial.waitForTimeout(1220);
         await trial.screenshot({path:path.join(target,'milestone-preview.png')});
+        await trial.locator('#sunburst .sb-skip').click({timeout:3500});
+        assert.equal(await trial.locator('#sunburst .sb-film').count(),0);
         await trial.locator('#sb-back').click();
         await trial.emulateMedia({reducedMotion:'reduce'});
         await trial.evaluate(()=>{document.getElementById('home').close();start(1000);});
@@ -551,12 +555,19 @@ async function run() {
         await trial.waitForTimeout(320);
         await trial.screenshot({path:path.join(target,'pineapple-cut.png')});
         await trial.locator('#su-return').click();
-        await trial.evaluate(()=>{document.getElementById('home').close();start(1);});
+        await trial.evaluate(()=>{document.getElementById('home').close();start(6);});
         await trial.emulateMedia({reducedMotion:'reduce'});
         await trial.evaluate(async()=>{for(const m of level.solution.slice(0,-1)){if(finished)break;await trySwap(...m);}});
         await trial.emulateMedia({reducedMotion:'no-preference'});
         await trial.evaluate(async()=>{if(!finished)await trySwap(...level.solution.at(-1));});
         await trial.locator('#result[open]').waitFor({timeout:4000});
+        await trial.waitForTimeout(480);
+        await trial.screenshot({path:path.join(target,'winning-fruit.png')});
+        await trial.waitForTimeout(1260);
+        await trial.screenshot({path:path.join(target,'reward-coins.png')});
+        await trial.evaluate(()=>document.getElementById('review-skip-finale').click());
+        assert.equal(await trial.locator('#result .sb-fx').count(),0);
+        assert.equal(await trial.evaluate(()=>document.getElementById('review-gold-value').textContent===number(journal.coins)),true);
         await trial.evaluate(()=>{sunChest(document.getElementById('result'),'Treasure preview',1);});
         await trial.waitForTimeout(805);
         await trial.screenshot({path:path.join(target,'treasure-preview.png')});

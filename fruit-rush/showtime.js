@@ -76,7 +76,7 @@
     function frame(now){
       const t=Math.min(1,Math.max(0,(now-from)/ms));
       if(t>=1||!el.isConnected||document.hidden||!host.open||motionOff()||innerWidth!==w||innerHeight!==h){
-        el.remove();done?.();return;
+        const active=el.isConnected;el.remove();if(active)done?.();return;
       }
       p.clearRect(0,0,w,h);p.save();draw(p,t,w,h);p.restore();requestAnimationFrame(frame);
     }
@@ -119,14 +119,17 @@
     if(!on){if(preview)$('sb-heat').textContent='Enable motion and particles in Home and leave economy mode to see a preview.';return;}
     const big=c.film!=='off',soft=supplies.options.winFx==='soft',wide=milestone&&!soft;
     if(!big&&c.fire==='off')return;
-    host.querySelectorAll('.sb-film').forEach(el=>el.remove());
+    host.querySelectorAll('.sb-film,.sb-skip').forEach(el=>el.remove());
     const ms=soft?940:wide&&big?3500:c.film==='short'?980:1720;
     if(big&&!preview)offset=ms*.56;
     const art=[id,arr[1]??id,arr[2]??id].map(n=>FruitArt.sprite(n,340));
     const start=host===uiResult()?$('result-mark').getBoundingClientRect():host.getBoundingClientRect();
     const dest=start.top+start.height/2;
     if(wide&&!preview){buzz([36,48,40,52,78],'rewardPulse');if(supplies.sound)note([392,494,587,784,988,1175]);}
-    layer(host,ms,(p,t,w,h)=>{
+    const skip=document.createElement('button');
+    skip.className='sb-skip';skip.textContent=preview?'Close preview':'Skip celebration';
+    skip.onclick=()=>{if(preview){host.querySelectorAll('.sb-film,.sb-skip').forEach(el=>el.remove());}else stopFinale();};
+    const film=layer(host,ms,(p,t,w,h)=>{
       const x=w/2,y=h*.43,size=Math.min(240,w*.49,h*.31),fade=Math.min(1,t*8,(1-t)*4.5);
       const s=Math.min(1,t*3.4),exit=Math.max(0,(t-.67)/.33)**2;
       p.globalAlpha=fade*(soft?.64:1);
@@ -159,7 +162,13 @@
         type(p,preview?'Celebration preview':'Level '+number(num)+'  •  Crown '+Math.floor(num/1000),x,y+size*.73+font*1.32,font*.62,w*.83);
         for(let j=0;j<14;j++)gold(p,((j*97)%101)*w/100,((t*1.6+j*.37)%1)*h,7+j%5,t*2+j);
       }
-    }).classList.add('sb-film');
+    },()=>skip.remove());
+    film.classList.add('sb-film');
+    if(big){
+      host.append(skip);
+      film.style.pointerEvents='auto';
+      film.onclick=skip.onclick;
+    }
   };
   function namesFor(i){return Pearl.names[i]||'Fruit Rush';}
   function praiseText(){return window.sunPhrase?.()||'Beautiful match!';}

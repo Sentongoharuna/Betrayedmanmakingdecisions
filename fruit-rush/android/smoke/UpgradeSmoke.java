@@ -51,6 +51,9 @@ public final class UpgradeSmoke extends Instrumentation {
         await("initial Home", "document.getElementById('home')?.open");
         evaluate("window.testFruit=new Image();testFruit.src='fruit-560-8.webp'");
         await("Pineapple texture decoded", "testFruit.naturalWidth===560 && testFruit.naturalHeight===560");
+        evaluate("testFruit.src='fruit-864-10-ripe.webp'");
+        await("Ripe jackfruit texture decoded","testFruit.naturalWidth===864");
+        testVoiceArchive(activity);
         click("home-backup");
         String fixture = "{\"format\":\"Fruit Rush\",\"version\":1,\"savedAt\":\"2026-12-14T12:00:00.000Z\"," +
                 "\"progress\":{\"1\":3},\"supplies\":{\"water\":2,\"settings\":{\"timed\":true,\"effects\":false}," +
@@ -120,6 +123,28 @@ public final class UpgradeSmoke extends Instrumentation {
             }
             if(!video||!audio)throw new AssertionError("Missing video or music");
         }finally{tracks.release();file.delete();}
+    }
+
+    // Exercise the Android bridge and the encrypted file using only synthetic
+    // bytes. The external document provider stays entirely under player control.
+    private void testVoiceArchive(Activity activity) throws Exception {
+        java.io.File f=new java.io.File(activity.getCacheDir(),"encrypted-voice-pack.frv");
+        try{
+            evaluate("window.archiveTest=false;(async()=>{const pass=crypto.getRandomValues(new Uint32Array(4)).join('-');"+
+                "const bytes=new Uint8Array(32111);crypto.getRandomValues(bytes);"+
+                "const clip=new Blob([bytes],{type:'audio/wav'});"+
+                "const file=await Vault26.pack(pass,[{id:'en-12-take1',clip,cut:[0.1,0.89]}]);"+
+                "const a=new Uint8Array(await file.arrayBuffer());if(!OrchardDevice.voiceBegin(a.length))return;"+
+                "for(let i=0;i<a.length;i+=24576)if(!OrchardDevice.voiceBlock(btoa(String.fromCharCode(...a.subarray(i,i+24576)))))return;"+
+                "const [row]=await Vault26.unpack(pass,file);const saved=new Uint8Array(await row.clip.arrayBuffer());"+
+                "window.archiveTest=row.cut[1]===0.89&&bytes.every((v,i)=>v===saved[i]);})()");
+            await("Voice archive encrypted, staged through Android and decrypted", "window.archiveTest===true");
+            if(f.length()<=32111)throw new AssertionError("Encrypted file missing");
+            try(java.io.InputStream in=new java.io.FileInputStream(f)){
+                if(in.read()!=70||in.read()!=82||in.read()!=86||in.read()!=49)throw new AssertionError("Bad voice archive header");
+            }
+        }finally{evaluate("OrchardDevice.voiceCancel()");}
+        if(f.exists())throw new AssertionError("Voice cancellation did not remove staging file");
     }
 
     private static WebView locateWebView(View view) {

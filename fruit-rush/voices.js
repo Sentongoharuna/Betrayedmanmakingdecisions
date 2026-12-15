@@ -192,7 +192,7 @@
         if(decoded.duration>6.6||decoded.duration<.18)throw Error();
       }
       await recording(key());const n=await transaction(rows,replace);
-      info(n+' takes restored · '+(rows.length-n)+' kept. Choose My recordings to use them.');
+      info(n+(n===1?' take restored · ':' takes restored · ')+(rows.length-n)+' kept. Choose My recordings to use them.');
     }catch{info('Restore failed. Check your passphrase, file and available space. Existing takes unchanged.');}
     finally{$('va-pass').value='';lockVault(false);}
   };
