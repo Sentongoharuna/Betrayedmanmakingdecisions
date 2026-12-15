@@ -34,7 +34,7 @@
   $('market').addEventListener('close',stop);
   window.pearlInvite=room=>{
     stop();
-    const qr=forge.qr('FR23:'+room);
+    const qr=forge.qr('FR:'+room);
     if(!qr)return;
     const c=$('pearl-qr'),g=c.getContext('2d');
     c.hidden=false;g.fillStyle='#fff';g.fillRect(0,0,264,264);g.fillStyle='#122721';
@@ -50,8 +50,8 @@
       const c=document.createElement('canvas');c.width=Math.round(img.width*scale);c.height=Math.round(img.height*scale);
       const g=c.getContext('2d');g.drawImage(img,0,0,c.width,c.height);img.close();
       const code=window.jsQR(g.getImageData(0,0,c.width,c.height).data,c.width,c.height)?.data;
-      if(!/^FR23:[.\d:]+#\d{6}$/.test(code)||!privateRoom(code.slice(5,-7)))throw Error();
-      stop();$('m-room').value=code.slice(5);info('Room invitation ready. Tap Join to confirm.');
+      if(!/^FR:[.\d:]+#\d{6}$/.test(code)||!privateRoom(code.slice(3,-7)))throw Error();
+      stop();$('m-room').value=code.slice(3);info('Room invitation ready. Tap Join to confirm.');
     }catch{info('No valid room invitation found. Choose a clear photo or type the address.');}
   };
   let pending=null,proposal=null;

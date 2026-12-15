@@ -580,3 +580,4 @@ assert.deepEqual(expedition.mergeSave({progress:{},supplies:{},extras:{market:{s
 console.log('Verified Uganda market replays, connected roots, traps, powers, race rules and card recovery.');
 
 require('./league-check.cjs');
+require('./festival-check.cjs');

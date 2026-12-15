@@ -343,7 +343,7 @@ async function run() {
             const c=document.getElementById('pearl-qr');
             return window.jsQR(c.getContext('2d').getImageData(0,0,c.width,c.height).data,c.width,c.height)?.data;
           });
-          assert.equal(code,'FR23:192.168.254.183:52001#123456');
+          assert.equal(code,'FR:192.168.254.183:52001#123456');
         }
         await page.locator('#market-home').click();
         await page.locator('#pearl-open').click();
