@@ -1307,3 +1307,30 @@ body {
 .cell.aim-hit { outline: 1px solid #c2ed97aa; outline-offset: -2px; }
 .cell.aim-destination { outline: 3px solid #fff0a9; outline-offset: -3px; }
 #levels .mastery-earned { box-shadow: inset 0 0 0 2px #b4e9a0, inset 0 -3px #ffe192; }
+
+.home-expedition, .expedition-actions, .share-fields, .loadout-row { display:flex; flex-wrap:wrap; gap:.45rem; margin-block:.45rem; align-items:center; }
+.expedition-panel { border:1px solid #98bc8e66; border-radius:11px; padding:.6rem .75rem; margin-block:.6rem; background:#193933; }
+.expedition-panel h3 { margin:0 0 .35rem; }
+.expedition-panel p { margin:.35rem 0; }
+.expedition-panel textarea { display:block; width:100%; margin-block:.3rem; }
+.expedition-panel input, .expedition-panel textarea, .expedition-panel select { color:#f3f8e8; background:#122d28; border:1px solid #a1cb9a90; border-radius:6px; padding:.3rem .4rem; }
+#stamp-card { display:flex; gap:.5rem; }
+#stamp-card span { border:1px dashed #7caa7b; padding:.25rem .5rem; border-radius:.4rem; }
+#stamp-card .stamped { color:#ffde80; border:1px solid #ffde80; }
+.medal-cabinet { display:grid; grid-template-columns:repeat(9,minmax(0,1fr)); gap:.18rem; margin:.45rem 0; }
+.medal-cabinet button { padding:.12rem; min-width:0; min-height:2.75rem; font-size:.65rem; display:grid; grid-template-rows:1fr auto; place-items:center; }
+.medal-cabinet button[aria-pressed="true"] { border-color:#ffdf80; }
+.medal-cabinet .fruit { width:100%; height:1.55rem; }
+#drill-landings { padding-inline-start:1.1rem; columns:2; margin:.4rem 0; }
+#replay-board { display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); gap:2px; width:min(100%,24rem); }
+#replay-board .replay-tile { min-height:0; padding:0; aspect-ratio:1; display:grid; place-items:center; }
+#replay-board .drill-hit { background:#596632; border-color:#fff296; }
+[data-readability="contrast"] .cell.crate { outline:2px solid #ffe07b; outline-offset:-2px; }
+[data-readability="contrast"] .cell.frost { outline:2px dashed #b6efff; outline-offset:-2px; }
+[data-readability="contrast"] .cell.nectar { outline:2px dotted #ffb56e; outline-offset:-2px; }
+[data-readability="large"] .fruit-symbol,[data-readability="contrast"] .fruit-symbol { display:grid; place-items:center; position:absolute; inset:auto auto 2px 2px; background:#0e2724; color:#fff6ba; border-radius:.2rem; padding:0 .12rem; }
+[data-readability="large"] .fruit-symbol { font-size:1.07rem; }
+[data-readability="large"] .trial-meter-row,[data-readability="large"] .actions p { font-size:1rem; }
+[data-graphics="economy"] #landscape { visibility:hidden; }
+[data-graphics="economy"] .orchard-spark,[data-graphics="economy"] .juice-splash { display:none; }
+[data-graphics="detail"] .fruit-illustrations .fruit { image-rendering:auto; }

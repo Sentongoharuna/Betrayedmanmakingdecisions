@@ -143,6 +143,9 @@ const OrchardAudio = (() => {
     } else if (kind === 'fusion') {
       burst(at, .23, 3050);
       sequence([330, 495, 660, 990, 1320], .055, .24);
+    } else if (kind === 'talent') {
+      const root = [415, 523, 349, 392, 466, 587, 330, 440, 494][options.color] || 440;
+      sequence(options.mode === 1 ? [root * 1.5, root, root * 2] : [root, root * 1.25, root * 1.5], .043, .18);
     } else if (kind === 'power') {
       burst(at, .20, 1450);
       tone(effects, 270, at, .22, .18, 'triangle', 99);

@@ -43,7 +43,9 @@ const FruitGuide = (() => {
       ['Grape Trellis', 'Clear alternate tiles in a 5 × 5 area', (x, y) => x <= 2 && y <= 2 && (x + y) % 2 === 0]],
     ['♛', ['Crown Points', 'Clear the centre and four 2 × 2 corner patches nearby', (x, y) => x + y === 0 || x >= 1 && x <= 2 && y >= 1 && y <= 2],
       ['Crown Sweep', 'Clear an upright and both diagonals across the board', (x, y) => x === 0 || x === y]]
-  ].map(([symbol, first, second]) => ({ symbol, modes: [first, second].map(([name, help, hit]) => ({ name, help, hit })) }));
+  ].map(([symbol, first, second], index) => ({
+    symbol, haptic: [[12 + index * 2, 25, 17 + index], [22 + index, 15 + index, 12 + index * 2, 12, 14]],
+    modes: [first, second].map(([name, help, hit]) => ({ name, help, hit })) }));
 
   function points(counts, group) {
     return fruits.reduce((sum, fruit, index) =>

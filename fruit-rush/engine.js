@@ -189,6 +189,18 @@ const FruitEngine = (() => {
     return fruitChoices(board).filter(index => nutrition.fruits[index].grade === 'A');
   }
 
+  function featuredFruits(id) {
+    if (id >= PINEAPPLE_LEVEL && id % 20 === 2) return [MELON, GRAPE, PINEAPPLE];
+    if (id >= GRAPE_LEVEL && id % 4 === 2) return [MELON, GRAPE];
+    if (id >= MELON_LEVEL && id % 4 === 0) return [MELON];
+    return [];
+  }
+
+  function levelFruitTypes(id) {
+    const rare = featuredFruits(id);
+    return Array.from({ length: rare.length ? rare.at(-1) + 1 : id <= 12 ? 5 : MELON }, (_, i) => i);
+  }
+
   function goalTargets(state) {
     return state.goals.flatMap(goal => {
       if (goalValue(state, goal) >= goal.amount) return [];
@@ -456,11 +468,10 @@ const FruitEngine = (() => {
     const orchard = Math.floor((levelNumber - 1) / 100) + 1;
     const rank = Math.min(4, Math.floor((orchard - 1) / 20));
     const daily = day !== undefined;
-    const hasMelons = !daily && levelNumber >= MELON_LEVEL && levelNumber % 4 === 0;
-    const hasGrapes = !daily && levelNumber >= GRAPE_LEVEL && levelNumber % 4 === 2;
-    const hasPineapple = !daily && levelNumber >= PINEAPPLE_LEVEL && levelNumber % 20 === 2;
+    const rare = daily ? [] : featuredFruits(levelNumber);
+    const featured = rare.at(-1);
     const mystery = !daily && isMystery(levelNumber);
-    const colors = hasPineapple ? PINEAPPLE + 1 : hasGrapes ? GRAPE + 1 : hasMelons ? MELON + 1 : levelNumber <= 12 ? 5 : MELON;
+    const colors = featured === undefined ? (levelNumber <= 12 ? 5 : MELON) : featured + 1;
     const kind = levelNumber <= 3 ? levelNumber - 1 : (levelNumber - 1) % (levelNumber < 7 ? 4 : 6);
     const seed = daily ? Math.imul(day, 0x27d4eb2d) ^ 0x85ebca6b : Math.imul(levelNumber, 0x9e3779b1);
     const pick = random(seed);
@@ -525,7 +536,6 @@ const FruitEngine = (() => {
       const nectarGoal = { type: 'nectar', amount: Math.max(1, Math.ceil(trial.collected * factor)) };
       level.goals = [nectarGoal, daily ? scoreGoal : level.goals[0]];
     }
-    const featured = hasPineapple ? PINEAPPLE : hasGrapes ? GRAPE : hasMelons ? MELON : undefined;
     if (trial.counts[featured]) {
       if (levelNumber === GRAPE_LEVEL || levelNumber === MELON_LEVEL || levelNumber === PINEAPPLE_LEVEL) {
         const goal = fruitGoal(featured);
@@ -588,7 +598,7 @@ const FruitEngine = (() => {
     else state.board[advantage.cell] = color(state.board[advantage.cell]) | LINE;
   }
 
-  return { WIDTH, CELLS, TOTAL, LINE, BURST, PRISM, GIANT, TALENTS, MELON, MELON_LEVEL, GRAPE, GRAPE_LEVEL, PINEAPPLE, PINEAPPLE_LEVEL, isMystery, power, color, adjacent, runs, legalMoves, createState, generate, generateDaily, play, tap, replant, extend, findHint, seedCrossbeam, seedGiant, giantChoices, fruitChoices, talentCells, talentPreview, trialValue, applyAdvantage, lessons, createLesson, complete, goalValue };
+  return { WIDTH, CELLS, TOTAL, LINE, BURST, PRISM, GIANT, TALENTS, MELON, MELON_LEVEL, GRAPE, GRAPE_LEVEL, PINEAPPLE, PINEAPPLE_LEVEL, isMystery, power, color, adjacent, runs, legalMoves, createState, generate, generateDaily, play, tap, replant, extend, findHint, seedCrossbeam, seedGiant, giantChoices, fruitChoices, talentCells, talentPreview, trialValue, applyAdvantage, levelFruitTypes, lessons, createLesson, complete, goalValue };
 })();
 
 if (typeof module !== 'undefined') module.exports = FruitEngine;

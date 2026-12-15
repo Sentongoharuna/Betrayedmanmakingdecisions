@@ -176,12 +176,12 @@ const FruitArt = (() => {
     }
   }
 
-  function render(id) {
+  function render(id, resolution) {
     const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 420;
+    canvas.width = canvas.height = resolution;
     const ctx = canvas.getContext('2d');
     if (!ctx || typeof Path2D === 'undefined') return null;
-    ctx.scale(4.2, 4.2);
+    ctx.scale(resolution / 100, resolution / 100);
     ctx.shadowColor = '#1a101e6e';
     ctx.shadowBlur = 3;
     ctx.shadowOffsetY = 2;
@@ -191,15 +191,25 @@ const FruitArt = (() => {
     else pineapple(ctx);
     ctx.shadowBlur = 0;
     ctx.shadowOffsetY = 0;
-    for (const [x, y, size] of dewPoints[id]) dew(ctx, x, y, size);
+    for (const [x, y, size] of dewPoints[id]) {
+      dew(ctx, x, y, size);
+      if (resolution >= 440) {
+        oval(ctx, x + size * 1.9, y + size * 1.3, size * .23, size * .3, 0, '#f9ffe898');
+        oval(ctx, x - size * 1.6, y + size * 2, size * .17, size * .22, .1, '#fffadd88');
+      }
+    }
     return canvas.toDataURL('image/png');
   }
 
-  function install() {
-    const images = colors.map((_, id) => render(id));
+  let installed;
+  function install(profile = 'balanced') {
+    if (installed === profile) return;
+    const resolution = { economy: 240, balanced: 440, detail: 512 }[profile];
+    const images = colors.map((_, id) => render(id, resolution));
     if (images.some(src => !src)) return;
     images.forEach((src, id) => document.documentElement.style.setProperty('--art-' + id, 'url("' + src + '")'));
     document.documentElement.classList.add('fruit-illustrations');
+    installed = profile;
   }
 
   return { install };

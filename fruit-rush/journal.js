@@ -54,6 +54,7 @@ const FruitJournal = (() => {
       trials: savedIds(raw.trials, 1, 10000),
       masteryTrials: savedIds(raw.masteryTrials, 1, 10000),
       talentWins: savedIds(raw.talentWins, 0, talentLimit),
+      fruitBadges: savedIds(raw.fruitBadges, 0, guide.fruits.length - 1),
       talentDrills: savedIds(raw.talentDrills, 0, talentLimit),
       cascade: valid(raw.cascade) ? raw.cascade : 0,
       fusions: valid(raw.fusions) ? raw.fusions : 0,
@@ -175,7 +176,30 @@ const FruitJournal = (() => {
     return hasPlacement(journal, color, 0) && hasPlacement(journal, color, 1);
   }
 
-  return { awardTalents, awardMasteryTrial, hasPlacement, hasGoalPlacement, awardTrial, recordPerformance, skillTrack, awardSkill, milestones, fruitTarget, read, dayNumber, recordDaily, recordFruit, stats, claim };
+  const fruitBadges = [
+    ['Petal Artist', 'Collect 6 Strawberries', count => count >= 6],
+    ['Sun Keeper', 'Score 400 points', (_, state) => state.score >= 400],
+    ['Crate Breaker', 'Open 3 crates', (_, state) => state.broken >= 3],
+    ['Nectar Runner', 'Collect 3 Nectar', (_, state) => state.collected >= 3],
+    ['Cascade Scout', 'Reach a 3× cascade', (_, __, review) => review.cascade >= 3],
+    ['Frost Keeper', 'Thaw 3 frost tiles', (_, state) => state.thawed >= 3],
+    ['Rind Sprinter', 'Finish with 6 moves left', (_, state) => state.moves >= 6],
+    ['Cluster Maker', 'Trigger a fusion and collect 4 Grapes', (count, _, review) => count >= 4 && review.fusions >= 1],
+    ['Crown Striker', 'Clear 12 tiles in a single burst', (_, __, review) => review.impact >= 12]
+  ];
+
+  function awardFruitBadge(supplies, index) {
+    if (!fruitBadges[index] || supplies.journal.fruitBadges.includes(index)) return false;
+    supplies.journal.fruitBadges.push(index);
+    supplies.replant++;
+    return true;
+  }
+
+  function badgeMet(index, count, state, review) {
+    return fruitBadges[index][2](count, state, review);
+  }
+
+  return { fruitBadges, badgeMet, awardFruitBadge, awardTalents, awardMasteryTrial, hasPlacement, hasGoalPlacement, awardTrial, recordPerformance, skillTrack, awardSkill, milestones, fruitTarget, read, dayNumber, recordDaily, recordFruit, stats, claim };
 })();
 
 if (typeof module !== 'undefined') module.exports = FruitJournal;

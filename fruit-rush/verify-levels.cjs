@@ -315,3 +315,58 @@ assert.deepEqual(masterySave.journal.masteryTrials, [4]);
 assert.equal(masterySave.giants, 2);
 assert.equal(masterySave.replant, 1);
 console.log('Verified all campaign mastery targets, planting choices, precise previews and persistent one-time medals.');
+
+const expedition = require('./expedition.js');
+const checkpointLevel = engine.generate(4);
+const checkpoint = { id: 4, day: null, week: null, advantage: 'advantage', seed: false, giant: null, practice: false, actions: [] };
+const working = engine.createState(checkpointLevel);
+engine.applyAdvantage(working, checkpointLevel.field.advantage);
+const firstAction = engine.legalMoves(working.board)[0];
+assert.ok(engine.play(working, ...firstAction));
+checkpoint.actions.push(['swap', ...firstAction]);
+const latest = expedition.replay(checkpoint, true);
+assert.deepEqual(latest.state.board, working.board);
+assert.equal(latest.state.moves, working.moves);
+assert.equal(latest.state.score, working.score);
+assert.equal(latest.review.boosted, true);
+assert.equal(latest.trail.length, 2);
+const snapshot = JSON.stringify({ format: 'Fruit Rush', version: 1, progress: { 1: 3 }, supplies: { giants: 1 }, run: checkpoint });
+assert.deepEqual(expedition.parseBackup(snapshot).run, checkpoint);
+assert.equal(expedition.parseBackup('{}'), null);
+assert.equal(expedition.replay({ ...checkpoint, actions: [['swap', -5, 99]] }), null);
+
+for (const index of demoLevels.keys()) {
+  for (const terrain of ['open', 'crate', 'frost', 'nectar']) {
+    const drill = engine.createState(expedition.drillLevel(index, terrain));
+    assert.ok(engine.seedGiant(drill, index, 1, 'goal'));
+    assert.equal(drill.crates.size > 0, terrain === 'crate');
+    assert.equal(drill.frost.size > 0, terrain === 'frost');
+    assert.equal(drill.nectar.size > 0, terrain === 'nectar');
+  }
+  const badgeSave = { journal: journalEngine.read(), replant: 0 };
+  assert.equal(journalEngine.badgeMet(index, 12, { score: 900, broken: 4, collected: 4, thawed: 4, moves: 12 },
+    { cascade: 5, fusions: 2, impact: 30 }), true);
+  assert.equal(journalEngine.awardFruitBadge(badgeSave, index), true);
+  badgeSave.journal = journalEngine.read(JSON.parse(JSON.stringify(badgeSave.journal)));
+  assert.equal(journalEngine.awardFruitBadge(badgeSave, index), false);
+  assert.equal(badgeSave.replant, 1);
+}
+
+const week = expedition.weekOf(20802);
+const shared = engine.generate(expedition.weeklyLevel(week));
+const commonBoard = engine.createState(shared);
+const sharedRun = { id: shared.number, day: null, week, actions: [] };
+for (const pair of shared.solution) {
+  assert.ok(engine.play(commonBoard, ...pair));
+  sharedRun.actions.push(['swap', ...pair]);
+  if (engine.complete(commonBoard)) break;
+}
+const posted = expedition.scoreCard(sharedRun, 'Harvester', 'grove');
+assert.equal(posted.team, 'GROVE');
+assert.equal(posted.score, commonBoard.score);
+assert.deepEqual(expedition.verifyCard({ ...posted, score: 999999 }, week), posted);
+assert.equal(expedition.proof({ ...posted, name: 'Other' }), expedition.proof(posted));
+assert.equal(expedition.verifyCard(posted, week + 1), null);
+assert.equal(expedition.scoreCard({ ...sharedRun, actions: [['water'], ...sharedRun.actions] }, 'Harvester', 'grove'), null);
+assert.equal(expedition.orderMet(expedition.order(20802, 'clean'), commonBoard, { boosted: true }), false);
+console.log('Verified checkpoint replay, backup data, 36 terrain drills, nine fruit badges, and shared weekly score validation.');
