@@ -47,7 +47,7 @@ const supplies = {
   harvest: 3, replant: 2, water: 1, giants: 0, last: '', sound: false, journal: FruitJournal.read(),
   settings: { briefings: true, hints: true, effects: true, particles: true, music: false, haptics: false, symbols: false, trials: true, aim: true, timed: true, praise: false, autoNext: false }, lessons: [],
   options: { input: 'both', pace: 'normal', trialView: 'both', effectsVolume: 100, musicVolume: 100,
-    readability: 'standard', graphics: 'balanced', talentSound: 'signature', haptic: 'normal', language: 'en', handedness: 'both', layout: 'auto', clock: 'standard', gameMode: 'system', coinsFx: 'full', winFx: 'full', scoreFx: 'full', voiceFx: 'soft', alerts: 'both' },
+    readability: 'standard', graphics: 'balanced', talentSound: 'signature', haptic: 'normal', language: 'en', handedness: 'both', layout: 'auto', clock: 'standard', gameMode: 'system', coinsFx: 'full', winFx: 'full', scoreFx: 'full', voiceFx: 'soft', alerts: 'both', ceremony: 'full', mascot: 'adaptive', audioFocus: 'duck' },
   talents: Array(nutrition.fruits.length).fill(0),
   placements: Array.from({ length: nutrition.fruits.length }, () => ['center', 'center']),
   drillPreview: true, cosmetics: ['orchard'], cosmetic: 'orchard', timeRecords: {}, race: null, loadouts: [null, null, null], expedition: {}
@@ -67,7 +67,7 @@ try {
   for (const [key, options] of Object.entries({ input: ['both', 'tap', 'swipe'], pace: ['normal', 'slow', 'fast'], trialView: ['both', 'field', 'mastery'],
     readability: ['standard', 'contrast', 'large'], graphics: ['economy', 'balanced', 'detail'],
     talentSound: ['signature', 'classic', 'silent'], haptic: ['soft', 'normal', 'strong'], language: ['en', 'lg'], handedness: ['both', 'left', 'right'], layout: ['auto', 'stack'], clock: ['standard', 'relaxed', 'sprint'], gameMode: ['system', 'manual'], coinsFx: ['off', 'soft', 'full'],
-    winFx: ['off', 'soft', 'full'], scoreFx: ['off', 'soft', 'full'], voiceFx: ['soft', 'full'], alerts: ['off', 'text', 'both'] })) {
+    winFx: ['off', 'soft', 'full'], scoreFx: ['off', 'soft', 'full'], voiceFx: ['soft', 'full'], alerts: ['off', 'text', 'both'], ceremony: ['full', 'coins', 'mascot', 'instant'], mascot: ['adaptive', 'orchard', 'quiet'], audioFocus: ['duck', 'pause'] })) {
     if (options.includes(saved.options?.[key])) supplies.options[key] = saved.options[key];
   }
   for (const key of ['effectsVolume', 'musicVolume']) {
@@ -87,7 +87,7 @@ try {
   if (Array.isArray(saved.cosmetics)) supplies.cosmetics = skins.filter(item => item === 'orchard' || saved.cosmetics.includes(item));
   if (supplies.cosmetics.includes(saved.cosmetic)) supplies.cosmetic = saved.cosmetic;
   supplies.timeRecords = Object.fromEntries(Object.entries(saved.timeRecords ?? {}).filter(([id, entry]) =>
-    /^(campaign|waterway|vines|drops|gates|fork|delivery|finale|fork|delivery|finale):[1-9]\d{0,4}:(standard|sprint|relaxed)$/.test(id) &&
+    /^(campaign|waterway|vines|drops|gates|fork|delivery|finale|islands|chutes|lanes|weeds|shields|shortcut|detour|fork|delivery|finale):[1-9]\d{0,4}:(standard|sprint|relaxed)$/.test(id) &&
     Number.isInteger(entry) && entry > 0 && entry <= 1800));
   if (saved.race && saved.race.day === null && saved.race.week === null && Array.isArray(saved.race.actions) &&
     saved.race.actions.length <= 64) supplies.race = saved.race;
@@ -119,7 +119,7 @@ function readExpedition(raw = {}) {
         .map((score, index) => ({ ...score, player: score.player === 1 || score.player === 2 ? score.player : index % 2 + 1 }))
     } : null,
     routes: [...new Set((Array.isArray(raw.routes) ? raw.routes : []).filter(id =>
-      typeof id === 'string' && /^(waterway|vines|drops|gates|fork|delivery|finale):[1-9]\d{0,4}$/.test(id)))],
+      typeof id === 'string' && /^(waterway|vines|drops|gates|fork|delivery|finale|islands|chutes|lanes|weeds|shields|shortcut|detour):[1-9]\d{0,4}$/.test(id)))],
     medalOrchards: Object.fromEntries(Object.entries(raw.medalOrchards ?? {}).filter(([key, medals]) =>
       /^\d+$/.test(key) && Number(key) >= 1 && Number(key) <= 100 && Array.isArray(medals))
       .map(([key, medals]) => [key, ids(medals).filter(id => id < nutrition.fruits.length * 2)])),
@@ -202,6 +202,16 @@ function renderBoard(values = state.board, crates = state.crates, hits = [], mov
   const aim = aimedTalent(values);
   cells.forEach((cell, index) => {
     const c = engine.color(values[index]);
+    if (c < 0) {
+      cell.className = 'cell board-gap';
+      cell.disabled = true;
+      cell.dataset.color = '';
+      cell.dataset.routeTile = '';
+      cell.removeAttribute('aria-pressed');
+      cell.setAttribute('aria-label', 'Orchard gap');
+      return;
+    }
+    cell.disabled = false;
     const power = engine.power(values[index]);
     const talent = engine.TALENTS.indexOf(power);
     const powerName = talent !== -1 ? nutrition.talents[c].modes[talent].name + ' ' : power === engine.GIANT ? 'Giant ' : power === engine.PRISM ? 'Prism ' : power === engine.BURST ? 'Sunburst ' : power ? 'Crossbeam ' : '';
@@ -210,14 +220,15 @@ function renderBoard(values = state.board, crates = state.crates, hits = [], mov
     cell.className = 'cell';
     cell.classList.toggle('alt', (row + col) % 2 === 1);
     const layers = routeBlocks.get(index);
-    const routeTile = route?.pending.includes(index) ? 'gate' : route?.pods.includes(index) ? 'pod' :
-      layers ? (route.kind === 'vines' ? 'vine' : 'dam') : route?.track.includes(index) ? 'water' :
+    const routeTile = route?.transport?.includes(index) ? (route.kind === 'lanes' ? 'lane' : 'chute') :
+      route?.pending.includes(index) ? 'gate' : route?.pods.includes(index) ? 'pod' :
+      layers ? (['vines', 'weeds'].includes(route.kind) ? 'vine' : route.kind === 'shields' ? 'shield' : 'dam') : route?.track.includes(index) ? 'water' :
       ['drops', 'delivery'].includes(route?.kind) && (route.kind !== 'delivery' || route.podTags?.[col]) &&
       (row === engine.WIDTH - 1 || route.exits.includes(index)) ? 'exit' : '';
     cell.dataset.routeTile = routeTile;
     const podTag = route?.podTags?.[col];
     cell.dataset.podTag = podTag ?? '';
-    cell.children[3].textContent = routeTile === 'vine' ? layers : podTag && ['pod', 'exit'].includes(routeTile) ? podTag : ({ gate: '▦', pod: '❧', dam: '▤', water: '≈', exit: '⇣' }[routeTile] ?? '');
+    cell.children[3].textContent = routeTile === 'vine' ? layers : podTag && ['pod', 'exit'].includes(routeTile) ? podTag : ({ gate: '▦', pod: '❧', dam: '▤', water: '≈', exit: '⇣', lane: '↻', chute: '⇄', shield: '◈' }[routeTile] ?? '');
     cell.classList.toggle('crate', boxed.has(index));
     cell.classList.toggle('charged', power !== 0);
     cell.classList.toggle('burst', power === engine.BURST);
@@ -401,6 +412,7 @@ function start(id, isPractice = false, day = null, withSeed = false, giant = nul
   renderEvents();
   window.orchardClock?.sync(!restored && !mode.run);
   window.jubileeRound?.();
+  window.forgeWeeklyStart?.();
   if (!restored || mode.run) persistSupplies();
   if (restored && !finished && (engine.complete(state) || state.moves === 0)) {
     finish(engine.complete(state));
@@ -447,7 +459,12 @@ function clearSelection() {
 function focusCell(index) {
   for (const cell of cells) cell.tabIndex = -1;
   cells[index].tabIndex = 0;
-  cells[index].focus({ preventScroll: true });
+  if (cells[index].disabled) {
+    const open = cells.find(cell => !cell.disabled);
+    if (!open) return;
+    open.tabIndex = 0;
+    open.focus({ preventScroll: true });
+  } else cells[index].focus({ preventScroll: true });
 }
 
 function activate(index) {
@@ -555,6 +572,7 @@ async function showMove(result) {
       showBoardEffect('score-pop', '+' + number(gained));
     }
     window.jubileeScore?.(frame.score);
+    if (frame.hits.length) window.forgeBurst?.(frame, beat);
     priorScore = frame.score;
     updateProgress(frame.score, frame.goals);
     if (frame.hits.length) {
@@ -587,6 +605,7 @@ async function showMove(result) {
   renderBoard();
   renderStats();
   window.jubileeGhost?.();
+  window.forgeWeeklySplit?.();
   lock(false);
   if (engine.complete(state)) finish(true);
   else if (!state.moves) finish(false);
@@ -705,6 +724,7 @@ function renderTools() {
   $('replant').disabled = weeklyWeek !== null || dailyDay !== null || finished || busy || (supplies.replant === 0 && !practice);
   $('water').disabled = finished || busy || !canExtend();
   $('harvest').setAttribute('aria-pressed', String(tool === 'harvest'));
+  window.forgePlanner?.();
   $('practice-undo').hidden = !practice;
   $('practice-undo').disabled = busy || !activeRun?.actions.length;
   $('supplies').classList.toggle('ready', supplies.last !== localDay());
@@ -1122,6 +1142,12 @@ $('talent-practice').addEventListener('click', () => {
   $('talent-drill').querySelector('button')?.focus();
 });
 
+function recordGold(label, change) {
+  journal.goldLog.push({ label, change, balance: journal.coins, when: new Date().toISOString() });
+  journal.goldLog = journal.goldLog.slice(-60);
+  window.forgeReceipts?.();
+}
+
 function finish(won) {
   finished = true;
   window.orchardClock?.stop();
@@ -1159,6 +1185,7 @@ function finish(won) {
   if (gold) {
     journal.coins += gold;
     journal.coinClaims.push(goldKey);
+    recordGold((level.route ? engine.routeModes[level.route.kind].title : 'Level') + ' ' + level.number, gold);
   }
   const records = supplies.expedition.best;
   const personal = weeklyWeek === null && dailyDay === null ? records[level.number] : null;
@@ -1298,6 +1325,7 @@ function finish(won) {
   $('review-gold').hidden = !won;
   lastJubilee = [won, gold, moveGold, stars, firstWin];
   window.jubileeReview?.(...lastJubilee);
+  window.forgeReview?.(won);
   $('review-time').hidden = !activeRun.deadline;
   if (activeRun.deadline) $('review-time').textContent = activeRun.expired ? 'Countdown ended. This attempt is closed.' :
     Math.max(0, Math.ceil((activeRun.deadline - Date.now()) / 1000)) + ' seconds remaining';
@@ -1308,7 +1336,7 @@ function finish(won) {
     window.orchardCelebration?.(gold, previousGold);
   }
   window.orchardQuickNext?.(campaignWin && !last);
-  if (won && particlesOn() && supplies.options.winFx !== 'off') addSparks($('result-sparks'),
+  if (won && particlesOn() && supplies.options.ceremony === 'full' && supplies.options.winFx !== 'off') addSparks($('result-sparks'),
     supplies.options.winFx === 'soft' ? 10 : 32, '50%', '33%', null, 137);
 }
 
@@ -1356,7 +1384,14 @@ board.addEventListener('keydown', event => {
   if (!offset || index === null) return;
   event.preventDefault();
   const next = index + offset;
-  if (next >= 0 && next < engine.CELLS && engine.adjacent(index, next)) focusCell(next);
+  if (next < 0 || next >= engine.CELLS || !engine.adjacent(index, next)) return;
+  let target = next;
+  while (target >= 0 && target < engine.CELLS && cells[target].disabled) {
+    const following = target + offset;
+    if (!engine.adjacent(target, following)) return;
+    target = following;
+  }
+  if (target >= 0 && target < engine.CELLS) focusCell(target);
 });
 
 $('hint').addEventListener('click', () => {
@@ -1596,6 +1631,8 @@ function showOrchard(id) {
   for (let current = first; current < first + 100; current++) {
     const roster = engine.levelFruitTypes(current);
     const visible = filter === 'all' ||
+      (filter === 'first' && current <= unlocked && !journal.firstWins.includes(current)) ||
+      (filter === 'sprint' && current <= unlocked && !supplies.timeRecords['campaign:' + current + ':sprint']) ||
       (filter === 'field' && current <= unlocked && !journal.trials.includes(current)) ||
       (filter === 'mastery' && current <= unlocked && !journal.masteryTrials.includes(current)) ||
       (filter === 'fruit' && roster.includes(Number($('map-fruit').value))) ||
@@ -1689,6 +1726,8 @@ function refreshSettings() {
   document.body.dataset.graphics = graphics;
   document.body.dataset.cosmetic = supplies.cosmetic;
   document.body.dataset.scoreFx = supplies.options.scoreFx;
+  document.body.dataset.ceremony = supplies.options.ceremony;
+  window.forgeAudioMode?.();
   document.body.dataset.handedness = supplies.options.handedness;
   document.body.dataset.layout = supplies.options.layout;
   window.updateOrchardLanguage?.();

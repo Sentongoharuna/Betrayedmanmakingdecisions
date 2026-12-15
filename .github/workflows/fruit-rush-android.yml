@@ -10,6 +10,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   apk:
@@ -28,6 +29,32 @@ jobs:
         run: |
           node fruit-rush/verify-levels.cjs
           node fruit-rush/package-game.cjs build/assets/index.html
+      - name: Run visual checks and review difficulty
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p build/visuals
+          npm install --prefix "$RUNNER_TEMP/orchard-ui" --no-audit --no-fund playwright-core@1.51.1 jsqr@1.4.0
+          export NODE_PATH="$RUNNER_TEMP/orchard-ui/node_modules"
+          export CHROME_BIN="$(command -v google-chrome || command -v chromium)"
+          export ORCHARD_GOLDENS_FILE="$PWD/build/visuals/goldens.json"
+          export ORCHARD_DECODE_QR=1
+          previous=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow fruit-rush-android.yml --branch codex/fruit-rush-10000 --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          if [[ -n "$previous" ]]; then
+            gh run download --repo "$GITHUB_REPOSITORY" "$previous" -n Fruit-Rush-Visual-Checks -D build/visuals || true
+          fi
+          if [[ ! -f "$ORCHARD_GOLDENS_FILE" ]]; then
+            export ORCHARD_REFRESH_GOLDENS=1
+            echo "First visual run. Establishing screenshot references." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          node fruit-rush/visual-check.cjs build/assets/index.html build/visuals
+          node fruit-rush/difficulty-report.cjs build/visuals/difficulty.json
+      - name: Upload visual checks and difficulty report
+        uses: actions/upload-artifact@v4
+        with:
+          name: Fruit-Rush-Visual-Checks
+          path: build/visuals
+          if-no-files-found: error
       - uses: android-actions/setup-android@v4
         with:
           packages: 'platforms;android-35 build-tools;35.0.0'

@@ -20,6 +20,7 @@ const OrchardAudio = (() => {
   let musicOn = false;
   let effectsVolume = 1;
   let musicVolume = 1;
+  let focusGain = window.OrchardDevice?.audioFocus ? 0 : 1;
 
   function init() {
     const Audio = window.AudioContext || window.webkitAudioContext;
@@ -42,8 +43,8 @@ const OrchardAudio = (() => {
 
   function applyGains() {
     if (!ctx) return;
-    effects.gain.setTargetAtTime(effectsOn ? .63 * effectsVolume : 0, ctx.currentTime, .022);
-    music.gain.setTargetAtTime(musicOn && !document.hidden ? .34 * musicVolume : 0, ctx.currentTime, .045);
+    effects.gain.setTargetAtTime(effectsOn ? .63 * effectsVolume * focusGain : 0, ctx.currentTime, .022);
+    music.gain.setTargetAtTime(musicOn && !document.hidden ? .34 * musicVolume * focusGain : 0, ctx.currentTime, .045);
   }
 
   function tone(bus, frequency, start, length, volume, wave = 'sine', end = frequency) {
@@ -75,7 +76,7 @@ const OrchardAudio = (() => {
   }
 
   function trackMusic() {
-    if (!ctx || ctx.state !== 'running' || !musicOn || document.hidden || timer) return;
+    if (!ctx || ctx.state !== 'running' || !musicOn || !focusGain || document.hidden || timer) return;
     musicBus = ctx.createGain();
     musicBus.connect(music);
     nextBeat = ctx.currentTime + .045;
@@ -131,7 +132,7 @@ const OrchardAudio = (() => {
   }
 
   function play(kind, options = {}) {
-    if (!effectsOn || !ctx || ctx.state !== 'running') return;
+    if (!effectsOn || !focusGain || !ctx || ctx.state !== 'running') return;
     const at = ctx.currentTime + .015;
     const sequence = (notes, step, length = .2) =>
       notes.forEach((frequency, index) => tone(effects, frequency, at + step * index, length, .12, 'triangle'));
@@ -167,5 +168,11 @@ const OrchardAudio = (() => {
     applyGains();
     trackMusic();
   });
+  window.orchardAudioFocus = state => {
+    focusGain = state === 'gain' ? 1 : state === 'duck' ? .22 : 0;
+    if (!focusGain) stopMusic();
+    applyGains();
+    trackMusic();
+  };
   return { configure, unlock, play };
 })();

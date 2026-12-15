@@ -12,6 +12,11 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
+import android.media.AudioManager;
+import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
+import android.os.Handler;
+import android.util.Base64;
 import android.os.Bundle;
 import android.os.Vibrator;
 import android.webkit.JavascriptInterface;
@@ -43,10 +48,29 @@ public final class FruitRushActivity extends Activity {
     private static final String USDA_HOST = "www.ars.usda.gov";
     private static final int SAVE_BACKUP = 410;
     private static final int OPEN_BACKUP = 411;
+    private static final int SAVE_HIGHLIGHT = 412;
     private static final int MAX_BACKUP_BYTES = 4500000;
     private WebView game;
     private boolean pageReady;
     private TextToSpeech speech;
+    private AudioManager audioManager;
+    private AudioFocusRequest focusRequest;
+    private boolean focusHeld;
+    private boolean wantsAudio;
+    private boolean pauseWhenDucked;
+    private boolean foreground;
+    private final AudioManager.OnAudioFocusChangeListener audioChange = change -> {
+        if (change == AudioManager.AUDIOFOCUS_GAIN) {
+            focusHeld = true;
+            notifyGame("orchardAudioFocus", "gain");
+        } else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK && !pauseWhenDucked) {
+            notifyGame("orchardAudioFocus", "duck");
+        } else {
+            if (speech != null) speech.stop();
+            notifyGame("orchardAudioFocus", "pause");
+            if (change == AudioManager.AUDIOFOCUS_LOSS) releaseGameAudio();
+        }
+    };
     private boolean voiceReady;
     private String queuedCheer;
     private String cheerLanguage = "en";
@@ -58,6 +82,7 @@ public final class FruitRushActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        audioManager = (AudioManager) getSystemService(AUDIO_SERVICE);
         shortcut = getIntent().getStringExtra(WIDGET_ACTION);
         getWindow().setStatusBarColor(Color.rgb(16, 39, 40));
         getWindow().setNavigationBarColor(Color.rgb(16, 39, 40));
@@ -113,7 +138,44 @@ public final class FruitRushActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        foreground = true;
+        if (wantsAudio) requestGameAudio();
         if (pageReady) notifyGame("orchardPerformanceChanged", "");
+    }
+
+    @Override
+    protected void onPause() {
+        foreground = false;
+        releaseGameAudio();
+        if (speech != null) speech.stop();
+        super.onPause();
+    }
+
+    private void releaseGameAudio() {
+        if (audioManager == null) return;
+        if (android.os.Build.VERSION.SDK_INT >= 26 && focusRequest != null) {
+            audioManager.abandonAudioFocusRequest(focusRequest);
+            focusRequest = null;
+        } else if (focusHeld) audioManager.abandonAudioFocus(audioChange);
+        focusHeld = false;
+        if (pageReady) notifyGame("orchardAudioFocus", "pause");
+    }
+
+    private void requestGameAudio() {
+        if (!foreground || !wantsAudio || focusHeld || audioManager == null) return;
+        int result;
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            focusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+                .setWillPauseWhenDucked(true)
+                .setOnAudioFocusChangeListener(audioChange, new Handler(getMainLooper())).build();
+            result = audioManager.requestAudioFocus(focusRequest);
+        } else {
+            result = audioManager.requestAudioFocus(audioChange, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN);
+        }
+        focusHeld = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+        if (pageReady) notifyGame("orchardAudioFocus", focusHeld ? "gain" : "pause");
     }
 
     @Override
@@ -131,7 +193,7 @@ public final class FruitRushActivity extends Activity {
     }
 
     private void speakIfReady() {
-        if (!voiceReady || queuedCheer == null || speech.getVoices() == null) return;
+        if (!voiceReady || !foreground || !focusHeld || queuedCheer == null || speech.getVoices() == null) return;
         String text = queuedCheer;
         queuedCheer = null;
         Voice fallback = null;
@@ -174,6 +236,10 @@ public final class FruitRushActivity extends Activity {
         }
     }
 
+    private File stagedHighlight() {
+        return new File(getCacheDir(), "pending-fruit-rush-highlight.gif");
+    }
+
     private File stagedBackup() {
         return new File(getCacheDir(), "pending-fruit-rush-backup.json");
     }
@@ -193,6 +259,36 @@ public final class FruitRushActivity extends Activity {
     }
 
     private final class OrchardDevice {
+        @JavascriptInterface
+        public void audioFocus(boolean enabled, boolean pause) {
+            runOnUiThread(() -> {
+                wantsAudio = enabled;
+                pauseWhenDucked = pause;
+                if (enabled) requestGameAudio();
+                else releaseGameAudio();
+            });
+        }
+
+        @JavascriptInterface
+        public void saveHighlight(String encoded) {
+            if (encoded == null || encoded.length() > 6000000) return;
+            try {
+                byte[] bytes = Base64.decode(encoded, Base64.NO_WRAP);
+                if (bytes.length <= 6 || bytes.length > MAX_BACKUP_BYTES ||
+                        !"GIF89a".equals(new String(bytes, 0, 6, StandardCharsets.US_ASCII))) return;
+                try (OutputStream out = new FileOutputStream(stagedHighlight())) { out.write(bytes); }
+            } catch (IOException | IllegalArgumentException error) {
+                notifyGame("fruitHighlightStatus", "The replay could not be prepared.");
+                return;
+            }
+            runOnUiThread(() -> {
+                Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                    .setType("image/gif").addCategory(Intent.CATEGORY_OPENABLE);
+                intent.putExtra(Intent.EXTRA_TITLE, "Fruit-Rush-Highlight.gif");
+                openPicker(intent, SAVE_HIGHLIGHT);
+            });
+        }
+
         @JavascriptInterface
         public void saveBackup(String contents) {
             byte[] bytes = contents.getBytes(StandardCharsets.UTF_8);
@@ -316,22 +412,25 @@ public final class FruitRushActivity extends Activity {
     @Override
     protected void onActivityResult(int request, int result, Intent returned) {
         super.onActivityResult(request, result, returned);
-        if (request != SAVE_BACKUP && request != OPEN_BACKUP) return;
+        if (request != SAVE_BACKUP && request != OPEN_BACKUP && request != SAVE_HIGHLIGHT) return;
         Uri location = returned == null ? null : returned.getData();
         if (result != RESULT_OK || location == null) {
             if (request == SAVE_BACKUP) stagedBackup().delete();
+            if (request == SAVE_HIGHLIGHT) stagedHighlight().delete();
             return;
         }
 
         new Thread(() -> {
             try {
-                if (request == SAVE_BACKUP) {
-                    try (InputStream in = new FileInputStream(stagedBackup());
+                if (request == SAVE_BACKUP || request == SAVE_HIGHLIGHT) {
+                    File staged = request == SAVE_BACKUP ? stagedBackup() : stagedHighlight();
+                    try (InputStream in = new FileInputStream(staged);
                          OutputStream out = getContentResolver().openOutputStream(location, "wt")) {
                         if (out == null) throw new IOException("Backup file unavailable");
                         copyBackup(in, out);
                     }
-                    notifyGame("fruitBackupStatus", "Backup saved.");
+                    if (request == SAVE_HIGHLIGHT) notifyGame("fruitHighlightStatus", "Replay GIF saved.");
+                    else notifyGame("fruitBackupStatus", "Backup saved.");
                 } else {
                     try (InputStream in = getContentResolver().openInputStream(location);
                          ByteArrayOutputStream out = new ByteArrayOutputStream()) {
@@ -341,9 +440,11 @@ public final class FruitRushActivity extends Activity {
                     }
                 }
             } catch (IOException | SecurityException ignored) {
-                notifyGame("fruitBackupStatus", "The document provider could not complete this transfer.");
+                notifyGame(request == SAVE_HIGHLIGHT ? "fruitHighlightStatus" : "fruitBackupStatus",
+                    "The document provider could not complete this transfer.");
             } finally {
                 if (request == SAVE_BACKUP) stagedBackup().delete();
+                if (request == SAVE_HIGHLIGHT) stagedHighlight().delete();
             }
         }, "fruit-rush-backup").start();
     }
@@ -369,6 +470,7 @@ public final class FruitRushActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        releaseGameAudio();
         if (speech != null) speech.shutdown();
         game.destroy();
         super.onDestroy();

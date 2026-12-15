@@ -218,7 +218,7 @@ const FruitArt = (() => {
   let seedReady = false;
   function install(profile = 'balanced') {
     if (installed === profile) return;
-    const requested = { economy: 260, balanced: 460, detail: 560 }[profile];
+    const requested = { economy: 260, balanced: 460, detail: 600 }[profile];
     const root = document.documentElement;
     function put(id, resolution) {
       const src = render(id, resolution);

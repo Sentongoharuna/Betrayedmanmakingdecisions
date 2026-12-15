@@ -310,7 +310,7 @@ window.orchardPraise = text => {
 
 window.orchardCelebration = (gold, previous) => {
   window.orchardPraise('Orchard complete. Excellent!');
-  if (motionOff() || !gold || supplies.options.coinsFx === 'off' || typeof Element.prototype.animate !== 'function') return;
+  if (motionOff() || !gold || ['mascot', 'instant'].includes(supplies.options.ceremony) || supplies.options.coinsFx === 'off' || typeof Element.prototype.animate !== 'function') return;
   const panel = $('result');
   const top = $('review-gold').getBoundingClientRect();
   const mark = $('result-mark').getBoundingClientRect();

@@ -300,6 +300,10 @@ $('backup-file').addEventListener('change', async () => {
 function storeBackup(merge) {
   if (!pendingBackup) return;
   try {
+    if (window.forgeCheckpoint && !window.forgeCheckpoint(window.forgeAfterRestore?.() ?? 'Before restore')) {
+      $('backup-status').textContent = 'Storage could not keep a rollback copy. Export your current save first.';
+      return;
+    }
     localStorage.setItem(slotKey, JSON.stringify(merge ? expedition.mergeSave(saveEnvelope(), pendingBackup) : pendingBackup));
     location.reload();
   } catch {

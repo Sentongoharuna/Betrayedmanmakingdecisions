@@ -1,0 +1,111 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const http = require('node:http');
+const { chromium } = require('playwright-core');
+const game = require('./engine.js');
+
+const file = process.argv[2];
+const target = process.argv[3];
+const goldens = process.env.ORCHARD_GOLDENS_FILE ?? path.join(__dirname, 'visual-goldens.json');
+const reference = fs.existsSync(goldens) ? JSON.parse(fs.readFileSync(goldens, 'utf8')) : {};
+const record = process.env.ORCHARD_REFRESH_GOLDENS === '1';
+const layout = [
+  { name: 'phone', width: 390, height: 844 },
+  { name: 'fold', width: 620, height: 885 },
+  { name: 'tablet', width: 1024, height: 768 }
+];
+
+async function sample(page, bytes) {
+  return page.evaluate(async data => {
+    const img = new Image();
+    img.src = 'data:image/png;base64,' + data;
+    await img.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = 20;
+    canvas.height = 28;
+    const context = canvas.getContext('2d');
+    context.drawImage(img, 0, 0, 20, 28);
+    const pixels = context.getImageData(0, 0, 20, 28).data;
+    return Array.from({ length: 560 }, (_, index) => {
+      const offset = index * 4;
+      return Math.round((pixels[offset] * .21 + pixels[offset + 1] * .72 + pixels[offset + 2] * .07) / 8);
+    });
+  }, bytes.toString('base64'));
+}
+
+async function capture(page, key) {
+  const result = await page.screenshot({ path: path.join(target, key + '.png'), animations: 'disabled' });
+  const actual = await sample(page, result);
+  if (record) { reference[key] = actual; return; }
+  const expected = reference[key];
+  assert.equal(expected?.length, actual.length, 'No approved reference for ' + key);
+  const average = actual.reduce((sum, pixel, index) => sum + Math.abs(pixel - expected[index]), 0) / actual.length;
+  assert.ok(average <= 2.7, key + ' differs from the visual reference by ' + average.toFixed(2));
+}
+
+async function run() {
+  fs.mkdirSync(target, { recursive: true });
+  const html = fs.readFileSync(file);
+  const server = http.createServer((_, response) => { response.setHeader('content-type', 'text/html'); response.end(html); });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  let browser;
+  try {
+    browser = await chromium.launch({ executablePath: process.env.CHROME_BIN ?? '/usr/bin/chromium',
+      headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
+    const url = 'http://127.0.0.1:' + server.address().port;
+    for (const { name, width, height } of layout) {
+      const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' });
+      const errors = [];
+      page.on('pageerror', error => errors.push(error.message));
+      await page.goto(url);
+      await page.locator('#home[open]').waitFor();
+      await page.locator('[data-setting="timed"]').click();
+      await page.locator('#home-play').click();
+      await page.locator('#board .cell').first().waitFor();
+      const bounds = await page.locator('#board').boundingBox();
+      assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width + 1, name + ' board fits viewport');
+      await capture(page, name + '-board');
+
+      await page.locator('#step-home').click();
+      await page.locator('#home-jubilee').click();
+      await page.locator('#jubilee-shop[open]').waitFor();
+      await capture(page, name + '-shop');
+      await page.locator('#jubilee-close').click();
+
+      const cells = page.locator('#board .cell');
+      for (const [a, b] of game.generate(1).solution) {
+        if (await page.locator('#result[open]').count()) break;
+        await cells.nth(a).click();
+        await cells.nth(b).click();
+        await page.waitForFunction(() => document.getElementById('result').open || !document.getElementById('retry').disabled);
+      }
+      await page.locator('#result[open]').waitFor();
+      assert.match(await page.locator('#result-title').textContent(), /cleared/i);
+      await capture(page, name + '-review');
+
+      if (name === 'phone') {
+        await page.locator('#result-home').click();
+        await page.locator('#home-shareboard').click();
+        await page.locator('#shareboard-generate').click();
+        await page.locator('#shareboard-qr').waitFor();
+        if (process.env.ORCHARD_DECODE_QR) {
+          const decode = require('jsqr');
+          const pixels = await page.locator('#shareboard-qr').evaluate(canvas =>
+            Array.from(canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data));
+          assert.equal(decode(Uint8ClampedArray.from(pixels), 198, 198)?.data, await page.locator('#shareboard-code').inputValue());
+        }
+      }
+      assert.deepEqual(errors, [], name + ' browser errors');
+      await page.close();
+    }
+    if (record) fs.writeFileSync(goldens, JSON.stringify(reference) + '\n');
+    console.log('Board, shop and Review passed visual checks at phone, foldable and tablet widths.');
+  } finally {
+    if (browser) await browser.close();
+    await new Promise(resolve => server.close(resolve));
+  }
+}
+run().catch(error => { console.error(error); process.exitCode = 1; });

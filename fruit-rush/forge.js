@@ -1,0 +1,289 @@
+'use strict';
+
+const forge = OrchardForge;
+let recipe;
+let planMoves = [];
+let pendingRollback = null;
+let weeklyProof = null;
+let visualBurst = 0;
+const restoreKey = 'fruit-rush-restore-points-v1';
+const framesPalette = [
+  [20, 47, 42], [49, 81, 69], [255, 230, 139], [210, 57, 58], [249, 171, 63], [154, 185, 79],
+  [152, 86, 187], [89, 151, 222], [248, 153, 112], [235, 85, 112], [125, 178, 84], [244, 205, 101],
+  [231, 243, 205], [107, 162, 100], [94, 54, 91], [9, 24, 22]
+];
+
+function patchForecast(text) {
+  $('brief-difficulty-status').textContent = text;
+}
+$('brief-difficulty').addEventListener('click', () => {
+  const mission = pendingMission?.mission;
+  if (!mission) return;
+  patchForecast('Comparing three replay strategies…');
+  setTimeout(() => {
+    if (pendingMission?.mission !== mission) return;
+    const verdict = forge.reviewStrategies(mission);
+    const wins = verdict.filter(item => item.won).length;
+    patchForecast(wins + ' / 3 strategies cleared this board · ' + verdict.map(({ bias, won, remaining }) =>
+      bias + ' ' + (won ? 'won with ' + remaining + ' left' : 'did not clear')).join(' · '));
+  }, 15);
+});
+$('briefing').addEventListener('close', () => patchForecast(''));
+
+$('forge-recipe-fruit').replaceChildren(...nutrition.fruits.map((item, i) => new Option(item.name, i)));
+$('forge-recipe-kind').replaceChildren(...Object.entries(forge.recipes).map(([id, item]) => new Option(item.title, id)));
+
+function renderRecipe(level, marked = []) {
+  $('forge-recipe-grid').replaceChildren(...level.board.map((tile, index) => {
+    const cell = document.createElement('span');
+    cell.className = 'cell' + (marked.includes(index) ? ' fusion-target' : '');
+    cell.classList.toggle('charged', engine.power(tile) > 0);
+    cell.append(fruit(engine.color(tile)));
+    return cell;
+  }));
+}
+
+function resetRecipe() {
+  const color = Number($('forge-recipe-fruit').value);
+  const kind = $('forge-recipe-kind').value;
+  recipe = { template: forge.recipeBoard(color, kind), guide: forge.recipes[kind] };
+  if (!recipe.template) return;
+  const { guide } = recipe;
+  renderRecipe(recipe.template, [guide.from, guide.to, ...guide.marks]);
+  $('forge-recipe-test').disabled = false;
+  $('forge-recipe-status').textContent = nutrition.fruits[color].name + ' · Swap ' + expedition.coordinate(guide.from) +
+    ' with ' + expedition.coordinate(guide.to) + ' to make a ' + guide.title.split(' · ')[0] + '.';
+}
+
+$('forge-recipe-fruit').addEventListener('change', resetRecipe);
+$('forge-recipe-kind').addEventListener('change', resetRecipe);
+$('forge-recipe-reset').addEventListener('click', resetRecipe);
+$('forge-recipe-test').addEventListener('click', () => {
+  if (!recipe?.template) return;
+  const sample = engine.createState(recipe.template);
+  const { guide } = recipe;
+  const result = engine.play(sample, guide.from, guide.to, true);
+  if (!result) return;
+  const powered = sample.board.flatMap((tile, index) => engine.power(tile) === guide.power ? [index] : []);
+  renderRecipe(sample, powered);
+  $('forge-recipe-test').disabled = true;
+  $('forge-recipe-status').textContent = 'Created ' + guide.title.split(' · ')[0] + ' · ' + number(sample.score) + ' points.';
+  OrchardAudio.play('power');
+});
+$('home-recipes').addEventListener('click', () => {
+  $('home').close();
+  resetRecipe();
+  $('forge-recipes').showModal();
+});
+$('forge-recipes-close').addEventListener('click', () => $('forge-recipes').close());
+$('forge-recipes-home').addEventListener('click', () => closeToHome('forge-recipes'));
+
+function comparePlan() {
+  for (const suffix of ['a', 'b']) {
+    const choice = planMoves[Number($('forge-plan-' + suffix).value)];
+    const result = choice ? forge.outcome(state, ...choice) : null;
+    $('forge-plan-' + suffix + '-result').textContent = result ? 'Move ' + suffix.toUpperCase() + ' · +' +
+      number(result.score) + ' points · ' + result.cascade + ' cascade waves · ' +
+      (result.won ? 'Clears the level' : 'Goals remaining ' + result.goals.join(' / ')) : 'No legal swap.';
+  }
+}
+window.forgePlanner = () => {
+  const button = $('practice-plan');
+  button.hidden = !practice;
+  button.disabled = busy || finished;
+};
+$('practice-plan').addEventListener('click', () => {
+  if (!practice || busy || finished) return;
+  planMoves = engine.legalMoves(state.board);
+  for (const suffix of ['a', 'b']) {
+    $('forge-plan-' + suffix).replaceChildren(...planMoves.map(([a, b], i) =>
+      new Option(expedition.coordinate(a) + ' ↔ ' + expedition.coordinate(b), i)));
+  }
+  if (planMoves.length > 1) $('forge-plan-b').value = '1';
+  comparePlan();
+  $('forge-plan').showModal();
+});
+$('forge-plan-close').addEventListener('click', () => $('forge-plan').close());
+$('forge-plan-compare').addEventListener('click', comparePlan);
+window.forgePlanner();
+
+function receipts() {
+  const entries = [...journal.goldLog].reverse();
+  $('forge-receipts').replaceChildren(...(entries.length ? entries : [{ label: 'No transactions yet' }]).map(entry => {
+    const row = document.createElement('li');
+    row.textContent = entry.change === undefined ? entry.label : entry.label + ' · ' +
+      (entry.change > 0 ? '+' : '−') + number(Math.abs(entry.change)) + ' · Balance ' + number(entry.balance);
+    return row;
+  }));
+}
+window.forgeSkin = skin => {
+  const panel = $('forge-skin-preview');
+  panel.hidden = false;
+  panel.dataset.skin = skin.id;
+  $('forge-preview-name').textContent = 'Preview · ' + skin.name;
+  const swatch = $('forge-swatch');
+  swatch.className = 'forge-swatch board';
+  swatch.replaceChildren(...[1, 6, 3, 8, 0, 4, 7, 5].map(color => {
+    const tile = document.createElement('span');
+    tile.className = 'cell';
+    tile.append(fruit(color));
+    return tile;
+  }));
+};
+$('jubilee-shop').addEventListener('close', () => { $('forge-skin-preview').hidden = true; });
+window.forgeReceipts = receipts;
+receipts();
+
+function drawQr() {
+  const canvas = $('shareboard-qr');
+  const code = $('shareboard-code').value;
+  const matrix = expedition.openChallenge(code) && forge.qr(code.trim());
+  canvas.hidden = !matrix;
+  if (!matrix) return;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, 198, 198);
+  ctx.fillStyle = '#122721';
+  matrix.forEach((row, y) => row.forEach((bit, x) => {
+    if (bit) ctx.fillRect((x + 4) * 6, (y + 4) * 6, 6, 6);
+  }));
+  canvas.setAttribute('aria-label', 'Challenge QR code for ' + code.trim());
+}
+for (const id of ['shareboard-generate', 'home-shareboard', 'brief-shareboard']) $(id).addEventListener('click', drawQr);
+$('shareboard-code').addEventListener('input', drawQr);
+
+function restorePoints() {
+  try {
+    const records = JSON.parse(localStorage.getItem(restoreKey) ?? '[]');
+    return Array.isArray(records) ? records.slice(0, 3).filter(entry => typeof entry?.snapshot === 'string') : [];
+  } catch { return []; }
+}
+window.forgeCheckpoint = label => {
+  const snapshot = JSON.stringify(saveEnvelope());
+  const record = { label, when: new Date().toISOString(), snapshot };
+  const records = [record, ...restorePoints()].slice(0, 3);
+  for (let size = records.length; size > 0; size--) {
+    try {
+      localStorage.setItem(restoreKey, JSON.stringify(records.slice(0, size)));
+      return true;
+    } catch {}
+  }
+  return false;
+};
+function renderRestorePoints() {
+  pendingRollback = null;
+  $('forge-backups').replaceChildren(...restorePoints().map((entry, index) => {
+    const row = document.createElement('li');
+    const control = document.createElement('button');
+    control.textContent = 'Review restore point · ' + (entry.label || 'Saved game') + ' · ' +
+      new Date(entry.when).toLocaleString();
+    control.addEventListener('click', () => {
+      pendingRollback = index;
+      acceptBackup(entry.snapshot);
+    });
+    row.append(control);
+    return row;
+  }));
+}
+$('home-backup').addEventListener('click', renderRestorePoints);
+$('backup-save').addEventListener('click', () => {
+  window.forgeCheckpoint('Manual export');
+  renderRestorePoints();
+});
+window.forgeAfterRestore = () => pendingRollback === null ? 'Before imported save' : 'Before rollback';
+
+window.forgeWeeklyStart = () => {
+  const previous = activeRun.division === 'advanced' ? supplies.expedition.advanced : supplies.expedition.latest;
+  weeklyProof = previous?.week === weeklyWeek && !activeRun.duel ? expedition.replay({
+    id: expedition.weeklyLevel(weeklyWeek, activeRun.division), week: weeklyWeek, day: null,
+    division: activeRun.division, actions: previous.actions
+  }, true)?.trail ?? null : null;
+  window.forgeWeeklySplit();
+};
+window.forgeWeeklySplit = () => {
+  $('weekly-split').hidden = !weeklyProof;
+  if (!weeklyProof) return;
+  const peer = weeklyProof[Math.min(review.moves, weeklyProof.length - 1)];
+  const difference = state.score - peer.score;
+  $('weekly-split').textContent = 'Weekly split · move ' + review.moves + ' · ' +
+    (difference === 0 ? 'tied with your best' : number(Math.abs(difference)) + (difference > 0 ? ' ahead of' : ' behind') + ' your best');
+};
+window.forgeWeeklyStart();
+
+function highlightData(run) {
+  const replay = expedition.replay(run, true);
+  if (!replay) return null;
+  const move = replay.trail.at(-1);
+  const prior = replay.trail.at(-2);
+  if (!prior || !move) return null;
+  const size = 144;
+  const tileSize = size / 8;
+  const frames = [];
+  function make(board, hits, intensity) {
+    const frame = new Uint8Array(size * size);
+    const popping = new Set(hits);
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const row = Math.floor(y / tileSize), col = Math.floor(x / tileSize);
+      const cell = row * 8 + col, color = engine.color(board[cell]);
+      const dx = x % tileSize - 8.5, dy = y % tileSize - 8.5;
+      const distance = Math.sqrt(dx * dx + dy * dy);
+      const ring = popping.has(cell) && Math.abs(distance - intensity) < 1.3;
+      const bright = dx < -1 && dy < -2 && distance < 5;
+      frame[y * size + x] = color < 0 ? 15 : ring ? 2 : distance < 6.4 ? bright ? 12 : 3 + color : (row + col) % 2;
+    }
+    frames.push(frame);
+  }
+  make(prior.board, [], 0);
+  for (const cascade of (move.cascades ?? []).slice(0, 5)) {
+    for (const radius of [4, 8, 11]) make(cascade.board, cascade.hits, radius);
+  }
+  make(move.board, [], 0);
+  make(move.board, [], 0);
+  return forge.gif(frames, size, size, framesPalette, 24);
+}
+$('review-highlight').addEventListener('click', () => {
+  const bytes = highlightData(activeRun);
+  if (!bytes) return;
+  const name = 'Fruit-Rush-Highlight.gif';
+  if (window.OrchardDevice?.saveHighlight) {
+    let body = '';
+    for (let i = 0; i < bytes.length; i += 8192) body += String.fromCharCode(...bytes.subarray(i, i + 8192));
+    window.OrchardDevice.saveHighlight(btoa(body));
+  } else {
+    const href = URL.createObjectURL(new Blob([bytes], { type: 'image/gif' }));
+    const link = document.createElement('a');
+    link.href = href;
+    link.download = name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(href), 3000);
+    $('review-highlight-status').textContent = 'Replay GIF exported.';
+  }
+});
+window.fruitHighlightStatus = message => { $('review-highlight-status').textContent = message; };
+window.forgeReview = won => {
+  $('review-highlight').hidden = !won || !activeRun?.actions.length || activeRun.actions.length > 64;
+  $('review-highlight-status').textContent = '';
+};
+
+window.forgeBurst = (frame, beat) => {
+  if (motionOff() || !supplies.settings.particles || document.body.dataset.graphics === 'economy') return;
+  const time = performance.now();
+  if (time - visualBurst < 75) return;
+  visualBurst = time;
+  const layer = $('effects');
+  const rect = board.getBoundingClientRect();
+  if (!rect.width) return;
+  const [center] = frame.hits;
+  const flare = document.createElement('span');
+  flare.className = 'forge-flare' + (frame.blasts.length ? ' power' : '');
+  flare.style.setProperty('--flare-x', (center % 8 + .5) * 12.5 + '%');
+  flare.style.setProperty('--flare-y', (Math.floor(center / 8) + .5) * 12.5 + '%');
+  flare.style.setProperty('--flare-scale', Math.min(2.3, 1 + beat * .13));
+  layer.append(flare);
+  flare.addEventListener('animationend', () => flare.remove(), { once: true });
+};
+
+window.forgeAudioMode = () => window.OrchardDevice?.audioFocus?.(
+  supplies.sound || supplies.settings.music, supplies.options.audioFocus === 'pause'
+);
+window.forgeAudioMode();

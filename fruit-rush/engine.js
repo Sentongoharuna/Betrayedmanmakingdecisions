@@ -11,6 +11,8 @@ const FruitEngine = (() => {
   const GIANT = 64;
   const TALENTS = [128, 256];
   const EMPTY = -1;
+  const VOID = -2;
+  const validTile = tile => tile >= 0;
   const MELON = 6;
   const MELON_LEVEL = 16;
   const GRAPE = 7;
@@ -18,8 +20,8 @@ const FruitEngine = (() => {
   const PINEAPPLE = 8;
   const PINEAPPLE_LEVEL = 22;
   const isMystery = id => id % 12 === 0;
-  const power = tile => tile & (PRISM | GIANT | TALENTS[0] | TALENTS[1]);
-  const color = tile => tile & 15;
+  const power = tile => validTile(tile) ? tile & (PRISM | GIANT | TALENTS[0] | TALENTS[1]) : 0;
+  const color = tile => validTile(tile) ? tile & 15 : tile;
   const neighbors = Array.from({ length: CELLS }, (_, cell) =>
     [cell - WIDTH, cell + WIDTH, cell - 1, cell + 1]
       .filter(other => other >= 0 && other < CELLS && adjacent(cell, other)));
@@ -52,7 +54,7 @@ const FruitEngine = (() => {
           let end = start + 1;
           const tile = board[at(start)];
           while (end < WIDTH && color(board[at(end)]) === color(tile)) end++;
-          if (tile !== EMPTY && end - start >= 3) {
+          if (validTile(tile) && end - start >= 3) {
             found.push(Array.from({ length: end - start }, (_, i) => at(start + i)));
           }
           start = end;
@@ -84,7 +86,7 @@ const FruitEngine = (() => {
     const moves = [];
     for (let a = 0; a < CELLS; a++) {
       for (const b of [a + 1, a + WIDTH]) {
-        if (b >= CELLS || !adjacent(a, b)) continue;
+        if (b >= CELLS || !adjacent(a, b) || !validTile(board[a]) || !validTile(board[b])) continue;
         if (power(board[a]) || power(board[b])) {
           moves.push([a, b]);
         } else if (board[a] !== board[b]) {
@@ -97,11 +99,12 @@ const FruitEngine = (() => {
     return moves;
   }
 
-  function freshBoard(pick, colors) {
+  function freshBoard(pick, colors, holes = []) {
     let board;
     do {
       board = [];
       for (let i = 0; i < CELLS; i++) {
+        if (holes.includes(i)) { board.push(VOID); continue; }
         const available = Array.from({ length: colors }, (_, c) => c).filter(c =>
           !(i % WIDTH >= 2 && board[i - 1] === c && board[i - 2] === c) &&
           !(i >= WIDTH * 2 && board[i - WIDTH] === c && board[i - WIDTH * 2] === c));
@@ -120,7 +123,7 @@ const FruitEngine = (() => {
       pick: random(level.refill), goals: level.goals,
       route: level.route ? {
         ...level.route, blockers: new Map(level.route.blockers), pods: level.route.pods.slice(), delivered: 0,
-        stage: 0, pending: new Set(level.route.gates[0]), finaleShown: false
+        stage: 0, pending: new Set(level.route.gates[0]), finaleShown: false, turns: 0
       } : null
     };
   }
@@ -129,7 +132,9 @@ const FruitEngine = (() => {
     if (goal.type === 'route') {
       const route = state.route;
       if (route.kind === 'drops' || route.kind === 'delivery') return route.delivered;
-      if (route.kind === 'gates' || route.kind === 'finale') return route.stage;
+      if (route.gates.length > 2 || route.kind === 'gates' || route.finale) return route.stage;
+      if (route.kind === 'islands' || route.kind === 'chutes' || route.kind === 'lanes') return state.score;
+      if (route.kind === 'weeds') return Number(route.blockers.size === 0);
       if (route.kind === 'fork') return Number(route.branches.some(path => path.every(cell => !route.blockers.has(cell))));
       return route.total - route.blockers.size;
     }
@@ -161,18 +166,22 @@ const FruitEngine = (() => {
     return { state, pair };
   }
 
+  function cloneState(state) {
+    return {
+      ...state, board: state.board.slice(), counts: state.counts.slice(),
+      crates: new Set(state.crates), frost: new Map(state.frost), nectar: new Set(state.nectar),
+      pick: state.pick.fork(),
+      route: state.route ? { ...state.route, blockers: new Map(state.route.blockers), pods: state.route.pods.slice(),
+        pending: new Set(state.route.pending) } : null
+    };
+  }
+
   function findHint(state) {
     if (state.moves < 1 || complete(state)) return null;
     const initial = state.goals.map(goal => goalValue(state, goal));
     let best;
     for (const move of legalMoves(state.board)) {
-      const trial = {
-        ...state, board: state.board.slice(), counts: state.counts.slice(),
-        crates: new Set(state.crates), frost: new Map(state.frost), nectar: new Set(state.nectar),
-        pick: state.pick.fork(),
-        route: state.route ? { ...state.route, blockers: new Map(state.route.blockers), pods: state.route.pods.slice(),
-          pending: new Set(state.route.pending) } : null
-      };
+      const trial = cloneState(state);
       play(trial, ...move);
       const gain = trial.goals.map((goal, index) => Math.max(0,
         Math.min(goal.amount, goalValue(trial, goal)) - initial[index]));
@@ -188,7 +197,7 @@ const FruitEngine = (() => {
 
   function seedCrossbeam(state) {
     const center = 3 * WIDTH + 3;
-    if (power(state.board[center])) return false;
+    if (!validTile(state.board[center]) || power(state.board[center])) return false;
     state.board[center] = color(state.board[center]) | LINE;
     return true;
   }
@@ -226,7 +235,7 @@ const FruitEngine = (() => {
       if (goal.type === 'nectar') return [...state.nectar].flatMap(index => [index, ...neighbors[index]]);
       if (goal.type === 'fruit') return state.board.flatMap((tile, index) => color(tile) === goal.color ? [index] : []);
       if (goal.type === 'nutrition') return state.board.flatMap((tile, index) =>
-        nutrition.fruits[color(tile)].group === goal.group ? [index] : []);
+        nutrition.fruits[color(tile)]?.group === goal.group ? [index] : []);
       return [];
     });
   }
@@ -263,7 +272,7 @@ const FruitEngine = (() => {
 
   function play(state, a, b, animate = false) {
     if (state.moves < 1 || !Number.isInteger(a) || !Number.isInteger(b) ||
-        a < 0 || b < 0 || a >= CELLS || b >= CELLS || !adjacent(a, b)) return null;
+        a < 0 || b < 0 || a >= CELLS || b >= CELLS || !adjacent(a, b) || !validTile(state.board[a]) || !validTile(state.board[b])) return null;
     const board = state.board;
     swap(board, a, b);
     const activated = [a, b].filter(index => power(board[index]));
@@ -273,17 +282,17 @@ const FruitEngine = (() => {
     }
     const targets = new Map([[a, color(board[b])], [b, color(board[a])]]);
     state.moves--;
-    return resolve(state, activated, animate, [b, a], targets, describeFusion(board, activated));
+    return resolve(state, activated, animate, [b, a], targets, describeFusion(board, activated), true);
   }
 
   function tap(state, index, animate = false) {
-    if (!Number.isInteger(index) || index < 0 || index >= CELLS || state.moves < 1 || complete(state)) return null;
+    if (!Number.isInteger(index) || index < 0 || index >= CELLS || !validTile(state.board[index]) || state.moves < 1 || complete(state)) return null;
     return resolve(state, [index], animate);
   }
 
   function replant(state) {
     if (state.moves < 1 || complete(state)) return false;
-    state.board = freshBoard(state.pick, state.colors);
+    state.board = freshBoard(state.pick, state.colors, state.route?.holes);
     return true;
   }
 
@@ -302,7 +311,7 @@ const FruitEngine = (() => {
     return board.flatMap((tile, cell) => {
       const x = Math.abs(cell % WIDTH - col);
       const y = Math.abs(Math.floor(cell / WIDTH) - row);
-      return cell === index || hit(x, y, color(tile) === fruit, neighbors[cell].some(n => color(board[n]) === fruit)) ? [cell] : [];
+      return validTile(tile) && (cell === index || hit(x, y, color(tile) === fruit, neighbors[cell].some(n => color(board[n]) === fruit))) ? [cell] : [];
     });
   }
 
@@ -390,7 +399,8 @@ const FruitEngine = (() => {
   function routeView(route) {
     return route ? {
       kind: route.kind, track: route.track, podTags: route.podTags, exits: Object.values(route.exits ?? {}), blockers: [...route.blockers], pods: route.pods.slice(),
-      pending: [...route.pending], stage: route.stage, delivered: route.delivered, finaleShown: route.finaleShown
+      pending: [...route.pending], holes: route.holes, transport: route.transport, turns: route.turns,
+      growth: route.growth, stage: route.stage, delivered: route.delivered, finaleShown: route.finaleShown
     } : null;
   }
 
@@ -406,9 +416,9 @@ const FruitEngine = (() => {
         route.delivered++;
         return [];
       });
-    } else if (route.kind === 'gates' || route.kind === 'finale') {
+    } else if (route.kind === 'gates' || route.finale) {
       for (const hit of hits) route.pending.delete(hit);
-      if (route.pending.size === 0 && route.stage < 2) {
+      if (route.pending.size === 0 && route.stage < route.gates.length) {
         route.stage++;
         route.pending = new Set(route.gates[route.stage]);
       }
@@ -428,11 +438,19 @@ const FruitEngine = (() => {
     vines: { title: 'Layered Vines', help: 'Clear fruit on a vine tile once per layer.' },
     fork: { title: 'Irrigation Fork', help: 'Open either marked channel. The branch gates have different layer counts.' },
     delivery: { title: 'Coloured Seed Exits', help: 'Drop each coloured pod to its matching outlet. Clear fruit below each pod.' },
-    finale: { title: 'Second-board Finale', help: 'Open the first board’s gates. Finish the new board using the moves and time you have left.' }
+    finale: { title: 'Second-board Finale', help: 'Open the first board’s gates. Finish the new board using the moves and time you have left.' },
+    islands: { title: 'Orchard Islands', help: 'Match on the islands. Gaps stop swaps and split the falling fruit into separate sections.' },
+    chutes: { title: 'Fruit Chutes', help: 'After each move, the marked entry and exit exchange their fruit once.' },
+    lanes: { title: 'Rotating Harvest Lane', help: 'After each move, the marked row rotates one tile. New matches count as cascades.' },
+    weeds: { title: 'Living Vines', help: 'Uncleared vines grow to a nearby tile when their turn counter runs out.' },
+    shields: { title: 'Blast Gates', help: 'A gate absorbs a row or column blast. Match on a gate to wear down its layers.' },
+    shortcut: { title: 'Finale Shortcut', help: 'Open a lighter gate and finish a small target on the second board.' },
+    detour: { title: 'Finale Detour', help: 'Open the heavier first gate and finish two targets on the second board.' }
   };
 
   function routeLevel(level, kind) {
     if (!routeModes[kind]) throw new RangeError('Unknown route');
+    if (['islands', 'chutes', 'lanes', 'weeds', 'shields'].includes(kind)) return featureRoute(level, kind);
     const base = createState({ ...level, goals: [] });
     const waves = level.solution.flatMap(pair => play(base, ...pair, true).frames.filter(frame => frame.hits.length).map(frame => frame.removed));
     const seen = new Map();
@@ -476,15 +494,24 @@ const FruitEngine = (() => {
         route.podTags = Object.fromEntries(route.pods.map((cell, index) => [cell % WIDTH, index + 1]));
       }
       goal = route.pods.length;
-    } else if (kind === 'finale') {
-      const next = generate(level.number % TOTAL + 1);
+    } else if (['finale', 'shortcut', 'detour'].includes(kind)) {
+      const next = generate((level.number + (kind === 'detour' ? 617 : 0)) % TOTAL + 1);
       const finaleState = createState({ ...next, goals: [] });
       const first = play(finaleState, ...next.solution[0], true);
       const destination = first.frames.find(frame => frame.removed.length);
-      route.gates = [waves[0].slice(0, Math.min(3, depth)), destination.removed.slice(0, Math.min(3, depth))];
+      const limit = kind === 'shortcut' ? 1 : Math.min(3, depth);
+      route.gates = [waves[0].slice(0, limit), destination.removed.slice(0, limit)];
       route.finale = { board: next.board, colors: next.colors, refill: next.refill };
       route.solution = [level.solution[0], next.solution[0]];
-      goal = 2;
+      if (kind === 'detour') {
+        const later = play(finaleState, ...next.solution[1], true).frames.find(frame => frame.removed.length);
+        // The second stage can already open in the first cascade. The remaining gate still needs a fresh hit.
+        const opening = first.frames.filter(frame => frame.removed.length);
+        const extra = opening[1]?.removed ?? later.removed;
+        route.gates.push(extra.slice(0, 1));
+        route.solution.push(next.solution[1]);
+      }
+      goal = route.gates.length;
     } else if (kind === 'gates') {
       const middle = Math.max(1, Math.floor(waves.length / 2));
       const west = [...new Set(waves.slice(0, middle).flat())];
@@ -504,7 +531,91 @@ const FruitEngine = (() => {
     return { ...level, route, solution: route.solution ?? level.solution, goals: [{ type: 'route', amount: goal }] };
   }
 
-  function resolve(state, activated, animate, preferred = [], targets = new Map(), fusion = null) {
+  function featureRoute(level, kind) {
+    const index = level.number % WIDTH;
+    const masks = [
+      [0, 1, 8, 9, 54, 55, 62, 63],
+      [3, 11, 19, 27, 35, 43, 51, 59],
+      [0, 7, 8, 15, 48, 55, 56, 63]
+    ];
+    const route = { kind, track: [], blockers: [], pods: [], gates: [[], []] };
+    const variant = { ...level, route, goals: [] };
+    if (kind === 'islands') {
+      route.holes = masks[level.number % masks.length];
+      variant.board = level.board.map((tile, cell) => route.holes.includes(cell) ? VOID : tile);
+      if (!legalMoves(variant.board).length) variant.board = freshBoard(random(level.refill), level.colors, route.holes);
+      variant.crates = level.crates.filter(cell => !route.holes.includes(cell));
+      variant.nectar = level.nectar.filter(cell => !route.holes.includes(cell));
+      variant.frost = level.frost.filter(([cell]) => !route.holes.includes(cell));
+    }
+    if (kind === 'chutes') route.transport = [index, CELLS - 1 - index];
+    if (kind === 'lanes') route.transport = Array.from({ length: WIDTH }, (_, col) => index * WIDTH + col);
+    const probe = createState(variant);
+    const solution = [];
+    const rounds = kind === 'weeds' || kind === 'shields' ? 1 : 3;
+    for (let i = 0; i < rounds; i++) {
+      const moves = legalMoves(probe.board);
+      const move = moves[(level.number + i * 19) % moves.length];
+      const frames = play(probe, ...move, true).frames;
+      if (kind === 'weeds' || kind === 'shields') {
+        route.blockers = frames.find(frame => frame.removed.length).removed.slice(0, kind === 'weeds' ? 3 : 2)
+          .map(cell => [cell, 1]);
+        if (kind === 'weeds') route.growth = 2 + index % 3;
+      }
+      solution.push(move);
+    }
+    const amount = kind === 'weeds' ? 1 : kind === 'shields' ? route.blockers.length : Math.max(30, probe.score - probe.score % 10);
+    route.total = amount;
+    return { ...variant, solution, goals: [{ type: 'route', amount }] };
+  }
+
+  function blockedRay(route, from, to) {
+    if (route?.kind !== 'shields' || from === to) return false;
+    const sameRow = Math.floor(from / WIDTH) === Math.floor(to / WIDTH);
+    const sameColumn = from % WIDTH === to % WIDTH;
+    if (!sameRow && !sameColumn) return false;
+    const step = Math.sign(to - from) * (sameRow ? 1 : WIDTH);
+    for (let cell = from + step; cell !== to; cell += step) if (route.blockers.has(cell)) return true;
+    return false;
+  }
+
+  function shiftTerrain(state) {
+    const route = state.route;
+    if (!route) return false;
+    route.turns++;
+    if (route.kind === 'weeds' && route.turns % route.growth === 0 && route.blockers.size && route.blockers.size < 12) {
+      const choices = [...route.blockers.keys()].flatMap(cell => neighbors[cell]).filter(cell => !route.blockers.has(cell));
+      if (choices.length) route.blockers.set(choices[(route.turns + route.blockers.size) % choices.length], 1);
+    }
+    const lane = route.transport;
+    if (!lane?.length) return false;
+    const tiles = lane.map(cell => state.board[cell]);
+    lane.forEach((cell, index) => { state.board[cell] = tiles[(index + tiles.length - 1) % tiles.length]; });
+    return true;
+  }
+
+  function settleColumn(state, board, column, moved, animate) {
+    for (let end = (WIDTH - 1) * WIDTH + column; end >= 0;) {
+      if (board[end] === VOID) { end -= WIDTH; continue; }
+      let top = end;
+      while (top >= WIDTH && board[top - WIDTH] !== VOID) top -= WIDTH;
+      let dest = end;
+      for (let src = end; src >= top; src -= WIDTH) {
+        if (board[src] === EMPTY) continue;
+        board[dest] = board[src];
+        if (animate && src !== dest) moved.push([dest, (dest - src) / WIDTH]);
+        dest -= WIDTH;
+      }
+      const newRows = (dest - top) / WIDTH + 1;
+      for (; dest >= top; dest -= WIDTH) {
+        board[dest] = state.pick(state.colors);
+        if (animate) moved.push([dest, newRows]);
+      }
+      end = top - WIDTH;
+    }
+  }
+
+  function resolve(state, activated, animate, preferred = [], targets = new Map(), fusion = null, turn = false) {
     const board = state.board;
     let matched = runs(board);
     const frames = [];
@@ -517,11 +628,21 @@ const FruitEngine = (() => {
     }
     frame();
     let combo = 0;
-    while (matched.length || (combo === 0 && activated.length)) {
+    while (matched.length || (combo === 0 && activated.length) || turn) {
+      if (!matched.length && (combo || !activated.length)) {
+        if (!turn) break;
+        turn = false;
+        if (!complete(state) && shiftTerrain(state)) {
+          frame();
+          matched = runs(board);
+        }
+        if (!matched.length) break;
+      }
       const hits = new Set(matched.flat());
       if (combo === 0) {
         activated.forEach(index => hits.add(index));
         addFusionHits(hits, fusion, board, activated, targets);
+        for (const cell of hits) if (!validTile(board[cell])) hits.delete(cell);
       }
       const blasts = [...hits].filter(index => power(board[index]));
       const fired = new Set();
@@ -529,6 +650,7 @@ const FruitEngine = (() => {
         if (fired.has(index)) continue;
         fired.add(index);
         for (const cell of blastCells(board, index, combo === 0 ? targets : new Map())) {
+          if (!validTile(board[cell]) || blockedRay(state.route, index, cell)) continue;
           if (!hits.has(cell) && power(board[cell])) blasts.push(cell);
           hits.add(cell);
         }
@@ -564,23 +686,10 @@ const FruitEngine = (() => {
       advanceRoute(state.route, removed);
       state.score += hits.size * 10 * combo;
       const moved = [];
-      for (let column = 0; column < WIDTH; column++) {
-        let dest = (WIDTH - 1) * WIDTH + column;
-        for (let src = dest; src >= 0; src -= WIDTH) {
-          if (board[src] === EMPTY) continue;
-          board[dest] = board[src];
-          if (animate && src !== dest) moved.push([dest, (dest - src) / WIDTH]);
-          dest -= WIDTH;
-        }
-        const newRows = Math.floor(dest / WIDTH) + 1;
-        for (; dest >= 0; dest -= WIDTH) {
-          board[dest] = state.pick(state.colors);
-          if (animate) moved.push([dest, newRows]);
-        }
-      }
+      for (let column = 0; column < WIDTH; column++) settleColumn(state, board, column, moved, animate);
       frame([], moved);
       const route = state.route;
-      if (route?.kind === 'finale' && route.stage === 1 && !route.finaleShown) {
+      if (route?.finale && route.stage === 1 && !route.finaleShown) {
         route.finaleShown = true;
         state.board.splice(0, CELLS, ...route.finale.board);
         state.colors = route.finale.colors;
@@ -596,7 +705,7 @@ const FruitEngine = (() => {
     }
     const shuffled = legalMoves(board).length === 0 && state.moves > 0 && !complete(state);
     if (shuffled) {
-      state.board = freshBoard(state.pick, state.colors);
+      state.board = freshBoard(state.pick, state.colors, state.route?.holes);
       frame();
     }
     return { frames, combo, shuffled, fusion };
@@ -748,7 +857,7 @@ const FruitEngine = (() => {
     else state.board[advantage.cell] = color(state.board[advantage.cell]) | LINE;
   }
 
-  return { WIDTH, CELLS, TOTAL, LINE, BURST, PRISM, GIANT, TALENTS, MELON, MELON_LEVEL, GRAPE, GRAPE_LEVEL, PINEAPPLE, PINEAPPLE_LEVEL, isMystery, power, color, adjacent, runs, legalMoves, createState, generate, generateDaily, play, tap, replant, extend, findHint, seedCrossbeam, seedGiant, giantChoices, fruitChoices, talentCells, talentPreview, trialValue, applyAdvantage, goalTargets, routeModes, routeLevel, routeView, levelFruitTypes, lessons, createLesson, complete, goalValue };
+  return { WIDTH, CELLS, TOTAL, VOID, LINE, BURST, PRISM, GIANT, TALENTS, MELON, MELON_LEVEL, GRAPE, GRAPE_LEVEL, PINEAPPLE, PINEAPPLE_LEVEL, isMystery, power, color, adjacent, runs, legalMoves, createState, generate, generateDaily, play, tap, replant, extend, cloneState, findHint, seedCrossbeam, seedGiant, giantChoices, fruitChoices, talentCells, talentPreview, trialValue, applyAdvantage, goalTargets, routeModes, routeLevel, routeView, levelFruitTypes, lessons, createLesson, complete, goalValue };
 })();
 
 if (typeof module !== 'undefined') module.exports = FruitEngine;

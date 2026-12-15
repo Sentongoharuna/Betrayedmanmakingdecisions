@@ -176,8 +176,11 @@ const OrchardExpedition = (() => {
       const ids = value => Array.isArray(value) ? value.filter(id => validInt(id, 0, 1000000)) : [];
       saved[key] = [...new Set([...ids(saved[key]), ...ids(extra[key])])];
     }
-    const routeKeys = value => Array.isArray(value) ? value.filter(id =>
-      typeof id === 'string' && /^(waterway|vines|drops|gates|fork|delivery|finale):[1-9]\d{0,4}$/.test(id)) : [];
+    const routeKeys = value => Array.isArray(value) ? value.filter(id => {
+      if (typeof id !== 'string') return false;
+      const [kind, level] = id.split(':');
+      return Object.hasOwn(engine.routeModes, kind) && validInt(Number(level), 1, engine.TOTAL);
+    }) : [];
     saved.routes = [...new Set([...routeKeys(saved.routes), ...routeKeys(extra.routes)])];
     merged.savedAt = new Date().toISOString();
     return merged;

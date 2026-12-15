@@ -27,6 +27,7 @@ function shopRender() {
       if (!supplies.cosmetics.includes(skin.id)) {
         if (journal.coins < skin.price) return;
         journal.coins -= skin.price;
+        recordGold(skin.name + ' cosmetic', -skin.price);
         supplies.cosmetics.push(skin.id);
       }
       supplies.cosmetic = skin.id;
@@ -36,12 +37,17 @@ function shopRender() {
       $('jubilee-shop-status').textContent = skin.name + ' equipped.';
       shopRender();
     });
-    row.append(title, control);
+    const preview = document.createElement('button');
+    preview.textContent = 'Preview ' + skin.name;
+    preview.className = 'cosmetic-preview';
+    preview.addEventListener('click', () => window.forgeSkin?.(skin));
+    row.append(title, preview, control);
     return row;
   }));
 }
 
 function openShop() {
+  window.forgeReceipts?.();
   if ($('home').open) $('home').close();
   $('jubilee-shop-status').textContent = '';
   shopRender();
@@ -193,9 +199,10 @@ function drawMascot(time) {
   const canvas = $('review-mascot');
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
+  const hype = supplies.options.mascot === 'adaptive' && (lastJubilee?.[4] || lastJubilee?.[3] >= 3);
   const [body, chest] = mascotColor();
   const progress = Math.min(time / 1200, 1);
-  const bounce = -Math.abs(Math.sin(progress * Math.PI * 2)) * 20;
+  const bounce = -Math.abs(Math.sin(progress * Math.PI * 2)) * (hype ? 28 : 15);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.save();
   ctx.translate(106, 88 + bounce);
@@ -217,6 +224,10 @@ function drawMascot(time) {
   ellipse(18, -34, 10, 13, '#ffffed');
   ellipse(-7, -30, 4, 6, '#263945');
   ellipse(19, -33, 4, 6, '#263945');
+  if (hype) {
+    ellipse(-21, -18, 6, 3, '#f3aa7c');
+    ellipse(25, -21, 6, 3, '#f3aa7c');
+  }
   ctx.fillStyle = '#f5b748';
   ctx.beginPath();
   ctx.moveTo(2, -23); ctx.lineTo(28, -17); ctx.lineTo(7, -7); ctx.closePath(); ctx.fill();
@@ -239,7 +250,8 @@ $('result').addEventListener('close', stopFinale);
 
 window.jubileeReview = (won, gold, moveGold, stars, firstWin) => {
   stopFinale();
-  $('review-mascot').hidden = !won;
+  const presentation = supplies.options.ceremony;
+  $('review-mascot').hidden = !won || ['coins', 'instant'].includes(presentation);
   const best = supplies.timeRecords[(level.route?.kind ?? 'campaign') + ':' + level.number + ':' + (activeRun.clockMode ?? 'standard')];
   $('review-best-time').hidden = !best || !activeRun.startedAt || weeklyWeek !== null;
   if (best) $('review-best-time').textContent = 'Fastest clear for this timer · ' + bestText(best);
@@ -249,7 +261,8 @@ window.jubileeReview = (won, gold, moveGold, stars, firstWin) => {
   $('review-gold-breakdown').textContent = gold ? 'Clear +10 · ' + stars + ' stars +' + stars * 5 +
     ' · Spare moves +' + moveGold + ' · Total +' + gold : '';
   $('review-mascot-caption').textContent = won
-    ? supplies.options.language === 'lg' ? 'Okoze bulungi!' : (firstWin ? 'First try! Splendid work.' : 'Orchard Jubilee!')
+    ? supplies.options.language === 'lg' ? 'Okoze bulungi!' : (firstWin ? 'First try! Splendid work.' :
+      stars >= 3 ? 'Three stars. What a harvest!' : 'Harvest complete!')
     : '';
   $('review-practice-timeout').hidden = !activeRun.expired || !state.moves;
   $('review-save-race').hidden = !won || practice || activeRun.week !== null || activeRun.day !== null || Boolean(level.route) ||
@@ -268,15 +281,16 @@ window.jubileeReview = (won, gold, moveGold, stars, firstWin) => {
       return row;
     }));
   }
-  if (!won || motionOff()) return;
+  if (!won || motionOff() || presentation === 'instant') return;
   $('review-skip-finale').hidden = false;
   const start = performance.now();
   function frame(now) {
     drawMascot(now - start);
     if (now - start < 1200 && $('result').open) mascotFrame = requestAnimationFrame(frame);
   }
-  mascotFrame = requestAnimationFrame(frame);
-  if (moveGold) {
+  if (!$('review-mascot').hidden && supplies.options.mascot !== 'quiet') mascotFrame = requestAnimationFrame(frame);
+  else if (!$('review-mascot').hidden) drawMascot(1200);
+  if (moveGold && presentation !== 'mascot') {
     $('jubilee-bonus').hidden = false;
     let remaining = moveGold;
     bonusTimer = setInterval(() => {

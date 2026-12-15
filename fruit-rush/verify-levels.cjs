@@ -412,7 +412,7 @@ assert.deepEqual(merged.supplies.journal.talentWins, [0, 1]);
 assert.deepEqual(merged.supplies.journal.coinClaims, ['campaign:1', 'campaign:2']);
 assert.equal(merged.supplies.giants, 1);
 assert.equal(merged.supplies.journal.coins, 25);
-console.log('Verified 70,000 solvable side missions, exact planting, division score cards, and reward-safe save comparison.');
+console.log('Verified 140,000 solvable side missions, exact planting, division score cards, and reward-safe save comparison.');
 
 const code = expedition.packChallenge(13, 'finale', 'sprint');
 assert.deepEqual(expedition.openChallenge(code), { id: 13, variant: 'finale', clock: 'sprint' });
@@ -433,3 +433,22 @@ assert.deepEqual(expedition.duelResult([
   { player: 1, score: 30, moves: 6, cascade: 1, won: true }
 ], 3), { wins: [2, 0], done: true });
 console.log('Verified challenge codes, independent finale refills, and an alternating best-of-three series.');
+
+const forge = require('./forge-core');
+for (let fruit = 0; fruit < 9; fruit++) {
+  for (const [id, recipe] of Object.entries(forge.recipes)) {
+    const trial = engine.createState(forge.recipeBoard(fruit, id));
+    assert.ok(engine.play(trial, recipe.from, recipe.to));
+    assert.ok(trial.board.some(tile => engine.power(tile) === recipe.power));
+  }
+}
+const original = engine.createState(engine.generate(13));
+const both = engine.legalMoves(original.board).slice(0, 2);
+for (const pair of both) assert.ok(forge.outcome(original, ...pair));
+assert.deepEqual(original.board, engine.generate(13).board);
+assert.equal(forge.qr('FR13.123.shortcut.sprint').length, 25);
+assert.equal(forge.qr('x'.repeat(33)), null);
+const gif = forge.gif([new Uint8Array(16), new Uint8Array(16).fill(1)], 4, 4, [[0, 0, 0], [255, 0, 0]]);
+assert.equal(Buffer.from(gif.subarray(0, 6)).toString(), 'GIF89a');
+assert.equal(gif.at(-1), 0x3b);
+console.log('Verified 27 recipes, non-mutating practice previews, QR layout and animated replay export.');
