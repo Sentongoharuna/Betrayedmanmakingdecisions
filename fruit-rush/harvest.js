@@ -48,8 +48,8 @@
         (route.nextObjective ? ' · Next ' + nutrition.fruits[route.nextObjective.fruit].name : '') : 'All orders packed',
       tide: (route.wet ? 'High tide · pockets covered' : 'Low tide · pockets open') + ' · changes in ' + (2 - route.turns % 2),
       lantern: route.objective ? 'Lantern ' + (route.stage + 1) + ' of ' + route.total + ' · clue at ' + expedition.coordinate(route.objective.cell) : 'Hidden trail lit',
-      storm: 'Next gust ' + ((Math.floor((route.turns + 1) / 2) % 2 ? -1 : 1) * (route.transport[0] % 16 ? -1 : 1) < 0 ? 'left' : 'right'),
-      relay: window.journeyPlayer?.(route.turns % 2) + '’s turn · bonus for ' + nutrition.fruits[route.players[route.turns % 2]].name,
+      storm: 'Next gust ' + ((Math.floor((route.turns + 1) / 2) % 2 ? -1 : 1) * (route.transport?.[0] % 16 ? -1 : 1) < 0 ? 'left' : 'right'),
+      relay: window.journeyPlayer?.(route.turns % 2) + '’s turn · bonus for ' + nutrition.fruits[route.players?.[route.turns % 2]]?.name,
       carry: route.objective ? 'Board ' + (route.stage + 1) + '/' + route.total + ' · +1 move or Crossbeam' + (route.carry ? ' · Brought ' + route.carry : '') : 'All three boards cleared'
     };
     const detail = descriptors[route.kind] ?? (route.pending.length ? route.pending.length + ' gate markers left' :
