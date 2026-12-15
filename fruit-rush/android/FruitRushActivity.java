@@ -1,6 +1,12 @@
 package com.haruna.fruitrush;
 
 import android.app.Activity;
+import android.app.PendingIntent;
+import android.appwidget.AppWidgetManager;
+import android.appwidget.AppWidgetProvider;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.graphics.Color;
@@ -8,6 +14,9 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Vibrator;
 import android.webkit.JavascriptInterface;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.Voice;
+import android.widget.RemoteViews;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
@@ -25,6 +34,8 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.IOException;
 import java.util.Collections;
+import java.util.Calendar;
+import java.util.Locale;
 
 public final class FruitRushActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
@@ -34,10 +45,18 @@ public final class FruitRushActivity extends Activity {
     private static final int OPEN_BACKUP = 411;
     private static final int MAX_BACKUP_BYTES = 4500000;
     private WebView game;
+    private boolean pageReady;
+    private TextToSpeech speech;
+    private boolean voiceReady;
+    private String queuedCheer;
+    private String shortcut;
+    private static final String WIDGET_PREFS = "orchard_widget";
+    private static final String WIDGET_ACTION = "orchard_action";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        shortcut = getIntent().getStringExtra(WIDGET_ACTION);
         getWindow().setStatusBarColor(Color.rgb(16, 39, 40));
         getWindow().setNavigationBarColor(Color.rgb(16, 39, 40));
         game = new WebView(this);
@@ -49,6 +68,13 @@ public final class FruitRushActivity extends Activity {
         settings.setAllowContentAccess(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         game.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                if (!isGamePage(Uri.parse(url))) return;
+                pageReady = true;
+                deliverShortcut();
+            }
+
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 Uri url = request.getUrl();
@@ -80,6 +106,54 @@ public final class FruitRushActivity extends Activity {
         game.addJavascriptInterface(new OrchardDevice(), "OrchardDevice");
         setContentView(game);
         game.loadUrl("https://" + HOST + GAME_PATH);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        shortcut = intent.getStringExtra(WIDGET_ACTION);
+        deliverShortcut();
+    }
+
+    private void deliverShortcut() {
+        if (!pageReady || (!"resume".equals(shortcut) && !"daily".equals(shortcut))) return;
+        notifyGame("orchardShortcut", shortcut);
+        shortcut = null;
+    }
+
+    private void speakIfReady() {
+        if (!voiceReady || queuedCheer == null) return;
+        String text = queuedCheer;
+        queuedCheer = null;
+        speech.speak(text, TextToSpeech.QUEUE_FLUSH, null, "fruit-rush-cheer");
+    }
+
+    public static final class OrchardWidget extends AppWidgetProvider {
+        @Override public void onUpdate(Context context, AppWidgetManager manager, int[] widgetIds) {
+            for (int widgetId : widgetIds) manager.updateAppWidget(widgetId, views(context));
+        }
+
+        private static RemoteViews views(Context context) {
+            SharedPreferences prefs = context.getSharedPreferences(WIDGET_PREFS, MODE_PRIVATE);
+            Calendar now = Calendar.getInstance();
+            String date = now.get(Calendar.YEAR) + "-" + (now.get(Calendar.MONTH) + 1) + "-" + now.get(Calendar.DAY_OF_MONTH);
+            boolean daily = prefs.getBoolean("today", false) && date.equals(prefs.getString("date", ""));
+            String status = "Level " + prefs.getInt("level", 1) + (prefs.getBoolean("resume", false) ? " · Resume board" : "") +
+                (daily ? " · Daily done" : " · Daily ready");
+            RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.orchard_widget);
+            views.setTextViewText(R.id.orchard_widget_status, status);
+            views.setOnClickPendingIntent(R.id.orchard_widget_resume, button(context, "resume", 701));
+            views.setOnClickPendingIntent(R.id.orchard_widget_daily, button(context, "daily", 702));
+            return views;
+        }
+
+        private static PendingIntent button(Context context, String action, int request) {
+            Intent intent = new Intent(context, FruitRushActivity.class);
+            intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            intent.putExtra(WIDGET_ACTION, action);
+            return PendingIntent.getActivity(context, request, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        }
     }
 
     private File stagedBackup() {
@@ -143,6 +217,51 @@ public final class FruitRushActivity extends Activity {
                 try {
                     startActivity(Intent.createChooser(intent, "Share Fruit Rush result"));
                 } catch (ActivityNotFoundException ignored) {}
+            });
+        }
+
+        @JavascriptInterface
+        public void widgetStatus(String encoded) {
+            try {
+                JSONObject values = new JSONObject(encoded);
+                int level = Math.max(1, Math.min(10000, values.optInt("level", 1)));
+                boolean resume = values.optBoolean("resume");
+                boolean today = values.optBoolean("today");
+                Calendar now = Calendar.getInstance();
+                String date = now.get(Calendar.YEAR) + "-" + (now.get(Calendar.MONTH) + 1) + "-" + now.get(Calendar.DAY_OF_MONTH);
+                SharedPreferences prefs = getSharedPreferences(WIDGET_PREFS, MODE_PRIVATE);
+                if (level == prefs.getInt("level", 0) && resume == prefs.getBoolean("resume", false)
+                        && today == prefs.getBoolean("today", false) && date.equals(prefs.getString("date", ""))) return;
+                prefs.edit().putInt("level", level).putBoolean("resume", resume).putBoolean("today", today).putString("date", date).apply();
+                runOnUiThread(() -> {
+                    AppWidgetManager manager = AppWidgetManager.getInstance(FruitRushActivity.this);
+                    int[] ids = manager.getAppWidgetIds(new ComponentName(FruitRushActivity.this, OrchardWidget.class));
+                    if (ids.length > 0) manager.updateAppWidget(ids, OrchardWidget.views(FruitRushActivity.this));
+                });
+            } catch (org.json.JSONException ignored) {}
+        }
+
+        @JavascriptInterface
+        public void cheer(String text) {
+            if (!"Sweet cascade!".equals(text) && !"Brilliant harvest!".equals(text)
+                    && !"Orchard complete. Excellent!".equals(text)) return;
+            runOnUiThread(() -> {
+                queuedCheer = text;
+                if (speech != null) { speakIfReady(); return; }
+                speech = new TextToSpeech(FruitRushActivity.this, status -> runOnUiThread(() -> {
+                    if (status != TextToSpeech.SUCCESS || isDestroyed() || speech.getVoices() == null) return;
+                    Voice fallback = null;
+                    Voice preferred = null;
+                    for (Voice voice : speech.getVoices()) {
+                        if (voice.isNetworkConnectionRequired() || !Locale.ENGLISH.getLanguage().equals(voice.getLocale().getLanguage())) continue;
+                        if (fallback == null) fallback = voice;
+                        if (voice.getName().matches("(?i).*(female|samantha|zira|susan|karen|aria).*")) preferred = voice;
+                    }
+                    if (fallback == null) return;
+                    voiceReady = speech.setVoice(preferred != null ? preferred : fallback) == TextToSpeech.SUCCESS;
+                    speech.setPitch(1.12f);
+                    speakIfReady();
+                }));
             });
         }
 
@@ -220,6 +339,7 @@ public final class FruitRushActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (speech != null) speech.shutdown();
         game.destroy();
         super.onDestroy();
     }

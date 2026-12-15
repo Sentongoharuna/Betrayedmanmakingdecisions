@@ -6,6 +6,9 @@ const expeditionRecord = supplies.expedition;
 let pendingBackup = null;
 let replayFrames = [];
 let replayIndex = 0;
+let cascadeIndex = 0;
+const selectedDivision = () => expedition.divisionOf($('weekly-division').value);
+const bestWeekly = () => selectedDivision() === 'advanced' ? expeditionRecord.advanced : expeditionRecord.latest;
 
 function closeToHome(id) {
   $(id).close();
@@ -19,10 +22,10 @@ function orderTitle(task) {
 }
 
 function insertCard(card) {
-  const index = expeditionRecord.cards.findIndex(item => item.week === card.week &&
+  const index = expeditionRecord.cards.findIndex(item => item.week === card.week && item.division === card.division &&
     item.team === card.team && item.name.toLowerCase() === card.name.toLowerCase());
-  const duplicate = [expeditionRecord.latest, ...expeditionRecord.cards].some(item => item && item.week === card.week &&
-    item.team === card.team && item.name.toLowerCase() !== card.name.toLowerCase() &&
+  const duplicate = [expeditionRecord.latest, expeditionRecord.advanced, ...expeditionRecord.cards].some(item => item && item.week === card.week &&
+    item.division === card.division && item.team === card.team && item.name.toLowerCase() !== card.name.toLowerCase() &&
     expedition.proof(item) === expedition.proof(card));
   if (duplicate) return false;
   if (index < 0) {
@@ -37,8 +40,9 @@ function insertCard(card) {
 
 function renderLeaderboard() {
   const week = currentWeek();
-  const scoreRows = expeditionRecord.cards.filter(card => card.week === week);
-  const best = expeditionRecord.latest;
+  const division = selectedDivision();
+  const scoreRows = expeditionRecord.cards.filter(card => card.week === week && card.division === division);
+  const best = bestWeekly();
   if (best?.week === week) {
     const existing = scoreRows.findIndex(card => card.name.toLowerCase() === best.name.toLowerCase() && card.team === best.team);
     if (existing < 0) scoreRows.push(best);
@@ -61,7 +65,15 @@ function renderLeaderboard() {
   const stars = entries.reduce((sum, card) => sum + card.stars, 0);
   const milestones = [6, 12, 24];
   const milestone = milestones.find(value => stars < value);
-  const earned = milestones.findIndex((value, index) => stars >= value && !expeditionRecord.teamRewards.includes(week * 3 + index));
+  const earned = milestones.findIndex((value, index) => stars >= value &&
+    !expeditionRecord.teamRewards.includes(teamRewardId(week, division, index)));
+  const objectives = { frost: 8, fruit: 45, cascade: 6 };
+  $('team-roles').replaceChildren(...Object.entries(expedition.roles).map(([role, name]) => {
+    const row = document.createElement('li');
+    const value = entries.filter(card => card.role === role).reduce((sum, card) => sum + card.metrics[role], 0);
+    row.textContent = name + ' · ' + number(value) + ' / ' + objectives[role];
+    return row;
+  }));
   $('team-claim').hidden = !team || best?.week !== week || best.team !== team || earned < 0;
   $('team-claim').dataset.reward = String(earned);
   $('team-progress').textContent = team ? 'Team ' + team + ' · ' + stars + ' stars from ' + entries.length +
@@ -69,15 +81,47 @@ function renderLeaderboard() {
     'Enter the same team code as friends and exchange result cards to build a shared star total.';
 }
 
+function teamRewardId(week, division, index) {
+  return week * 3 + index + (division === 'advanced' ? 300000 : 0);
+}
+
+function configureWeekly() {
+  const week = currentWeek();
+  const qualified = expeditionRecord.weeklyWins.length >= 3;
+  const picker = $('weekly-division');
+  picker.options[1].disabled = !qualified;
+  picker.value = qualified ? expeditionRecord.division : 'rookie';
+  const division = selectedDivision();
+  $('weekly-qualification').textContent = qualified ? 'Advanced unlocked.' :
+    'Win in 3 distinct weeks to unlock Advanced · ' + expeditionRecord.weeklyWins.length + ' / 3';
+  $('weekly-info').textContent = 'Board ' + number(expedition.weeklyLevel(week, division)) +
+    ' · Matched starting boards, fixed time allowance when timed, and no boosters.';
+  $('team-role').value = expeditionRecord.role;
+  $('weekly-export').disabled = bestWeekly()?.week !== week;
+  $('weekly-card').value = '';
+  renderLeaderboard();
+}
+
 function showExpedition() {
   const day = dayNumber();
-  const week = currentWeek();
   const localChoice = expeditionRecord.orderDay === day ? expeditionRecord.orderKind : 'fruit';
   $('order-pick').replaceChildren(...['fruit', 'cascade', 'clean'].map(kind => new Option(orderTitle(expedition.order(day, kind)), kind)));
   $('order-pick').value = localChoice;
   const orderDone = expeditionRecord.orders.includes(day);
   $('order-pick').disabled = orderDone;
   $('order-status').textContent = orderDone ? 'Completed today.' : 'Reward · 1 Harvest booster';
+  const step = expeditionRecord.chainDay === day ? expeditionRecord.chainStep : 0;
+  $('order-chain').replaceChildren(...[
+    orderTitle(expedition.order(day, 'fruit')),
+    'Open or thaw 2 terrain tiles, or collect 2 Nectar on a board without crate or frost goals',
+    'Win without assists'
+  ].map((title, index) => {
+    const row = document.createElement('li');
+    row.textContent = (index < step ? '✓ ' : '') + title;
+    if (index === step) row.setAttribute('aria-current', 'step');
+    return row;
+  }));
+  $('order-chain-status').textContent = expeditionRecord.chainClaims.includes(day) ? 'Chain completed.' : 'Complete all three in order for one Giant Fruit charge.';
   const stamps = expeditionRecord.stamps.length;
   const fill = stamps && stamps % 5 === 0 && !expeditionRecord.stamps.includes(day) ? 0 : stamps % 5 || (stamps ? 5 : 0);
   $('stamp-card').replaceChildren(...Array.from({ length: 5 }, (_, index) => {
@@ -88,11 +132,9 @@ function showExpedition() {
     return stamp;
   }));
   $('stamp-status').textContent = number(stamps) + ' lifetime stamps · Five stamps earn one Replant and one +3 moves.';
-  $('weekly-info').textContent = 'Board ' + number(expedition.weeklyLevel(week)) + ' · Same starting board and no boosters for every player.';
   $('weekly-name').value = expeditionRecord.player;
   $('weekly-team').value = expeditionRecord.team;
-  $('weekly-export').disabled = expeditionRecord.latest?.week !== week;
-  $('weekly-card').value = '';
+  configureWeekly();
   $('weekly-status').textContent = 'Imported scores are replayed against this week’s board.';
   renderLeaderboard();
   $('expedition').showModal();
@@ -113,7 +155,7 @@ $('team-claim').addEventListener('click', () => {
   renderLeaderboard();
   const button = $('team-claim');
   if (button.hidden) return;
-  expeditionRecord.teamRewards.push(currentWeek() * 3 + Number(button.dataset.reward));
+  expeditionRecord.teamRewards.push(teamRewardId(currentWeek(), selectedDivision(), Number(button.dataset.reward)));
   supplies.harvest++;
   persistSupplies();
   renderLeaderboard();
@@ -121,8 +163,27 @@ $('team-claim').addEventListener('click', () => {
 });
 $('weekly-play').addEventListener('click', () => {
   $('expedition').close();
-  startWeekly(currentWeek());
+  startWeekly(currentWeek(), selectedDivision());
 });
+$('weekly-division').addEventListener('change', () => {
+  expeditionRecord.division = selectedDivision();
+  configureWeekly();
+  persistSupplies();
+});
+$('team-role').addEventListener('change', () => {
+  expeditionRecord.role = expedition.roleOf($('team-role').value);
+  persistSupplies();
+});
+$('weekly-duel').addEventListener('click', () => {
+  const week = currentWeek();
+  const division = selectedDivision();
+  const duel = expeditionRecord.duel;
+  const second = duel?.week === week && duel.division === division && duel.scores.length === 1;
+  if (!second) expeditionRecord.duel = { week, division, scores: [] };
+  $('expedition').close();
+  startWeekly(week, division, second ? 2 : 1);
+});
+
 for (const [field, property, format] of [['weekly-name', 'player', expedition.playerName], ['weekly-team', 'team', expedition.teamName]]) {
   $(field).addEventListener('change', () => {
     expeditionRecord[property] = format($(field).value);
@@ -132,10 +193,11 @@ for (const [field, property, format] of [['weekly-name', 'player', expedition.pl
   });
 }
 $('weekly-export').addEventListener('click', () => {
-  const best = expeditionRecord.latest;
+  const best = bestWeekly();
   if (best?.week !== currentWeek()) return;
   best.name = expedition.playerName($('weekly-name').value);
   best.team = expedition.teamName($('weekly-team').value);
+  best.role = expedition.roleOf($('team-role').value);
   expeditionRecord.player = best.name;
   expeditionRecord.team = best.team;
   $('weekly-card').value = JSON.stringify(best);
@@ -147,12 +209,12 @@ $('weekly-import').addEventListener('click', () => {
   const text = $('weekly-card').value;
   try {
     const card = text.length <= 20000 ? expedition.verifyCard(JSON.parse(text), currentWeek()) : null;
-    if (!card) throw new Error('Invalid card');
+    if (!card || card.division !== selectedDivision()) throw new Error('Invalid card or division');
     $('weekly-status').textContent = insertCard(card) ? 'Verified result imported.' : 'This run is already on the board, a stronger result is saved, or the board is full.';
     persistSupplies();
     renderLeaderboard();
   } catch {
-    $('weekly-status').textContent = 'Choose a valid result card from this week’s challenge.';
+    $('weekly-status').textContent = 'Choose a valid result card from this week and the selected division.';
   }
 });
 $('weekly-share').addEventListener('click', async () => {
@@ -171,18 +233,36 @@ $('weekly-share').addEventListener('click', async () => {
   }
 });
 
+function backupSummary(data) {
+  const journalData = FruitJournal.read(data.supplies.journal);
+  const when = Date.parse(data.savedAt);
+  const date = Number.isFinite(when) ? new Date(when).toLocaleString() : 'date unavailable';
+  return date + ' · ' + number(Object.keys(data.progress).length) + ' levels · ' + journalData.talentWins.length +
+    ' talent medals · ' + journalData.fruitBadges.length + ' specialist badges · ' +
+    number(data.supplies.giants ?? 0) + ' Giant Fruit · ' + number(data.supplies.harvest ?? 0) + ' Harvest · ' +
+    number(data.supplies.replant ?? 0) + ' Replant · ' + number(data.supplies.water ?? 0) + ' extra-move boosters · ' +
+    number(journalData.coins) + ' gold';
+}
+
 function acceptBackup(text) {
   pendingBackup = expedition.parseBackup(text);
   $('backup-confirm').hidden = !pendingBackup;
-  $('backup-status').textContent = pendingBackup ?
-    number(Object.keys(pendingBackup.progress).length) + ' saved campaign levels. Restoring replaces the current save.' :
+  $('backup-merge').hidden = !pendingBackup;
+  $('backup-comparison').hidden = !pendingBackup;
+  $('backup-status').textContent = pendingBackup ? 'Choose how to restore the selected save.' :
     'This file is not a valid Fruit Rush backup.';
+  if (pendingBackup) {
+    $('backup-current').textContent = 'Current · ' + backupSummary(saveEnvelope());
+    $('backup-incoming').textContent = 'Selected · ' + backupSummary(pendingBackup);
+  }
 }
 window.fruitBackupReceived = acceptBackup;
 window.fruitBackupStatus = message => { $('backup-status').textContent = message; };
 $('home-backup').addEventListener('click', () => {
   pendingBackup = null;
   $('backup-confirm').hidden = true;
+  $('backup-merge').hidden = true;
+  $('backup-comparison').hidden = true;
   $('backup-status').textContent = '';
   $('home').close();
   $('backup').showModal();
@@ -216,25 +296,31 @@ $('backup-file').addEventListener('change', async () => {
   }
   input.value = '';
 });
-$('backup-confirm').addEventListener('click', () => {
+function storeBackup(merge) {
   if (!pendingBackup) return;
   try {
-    localStorage.setItem(slotKey, JSON.stringify(pendingBackup));
+    localStorage.setItem(slotKey, JSON.stringify(merge ? expedition.mergeSave(saveEnvelope(), pendingBackup) : pendingBackup));
     location.reload();
   } catch {
     $('backup-status').textContent = 'The selected backup could not be saved on this device.';
   }
-});
+}
+$('backup-confirm').addEventListener('click', () => storeBackup(false));
+$('backup-merge').addEventListener('click', () => storeBackup(true));
 
 function renderReplay() {
   const frame = replayFrames[replayIndex];
-  const before = $('replay-before').checked && frame.before;
+  const cascade = frame.cascades?.[cascadeIndex];
+  const before = $('replay-before').checked && (cascade?.board ?? frame.before);
   const cells = before || frame.board;
   $('replay-detail').textContent = frame.label + ' · Step ' + replayIndex + ' / ' + (replayFrames.length - 1) +
-    ' · ' + number(frame.score) + ' points after the move · ' + frame.moves + ' moves left';
+    ' · ' + number(frame.score) + ' points after the move · ' + frame.moves + ' moves left' +
+    (before && cascade ? ' · Cascade ' + (cascadeIndex + 1) + ' / ' + frame.cascades.length +
+      ' · ' + cascade.hits.length + ' hits · ' + cascade.crates + ' crates · ' + cascade.frost + ' frost · ' +
+      cascade.nectar + ' Nectar · +' + number(cascade.points) + ' points' : '');
   $('replay-board').replaceChildren(...cells.map((tile, index) => {
     const cell = document.createElement('span');
-    const targeted = Boolean(before && frame.hits.includes(index));
+    const targeted = Boolean(before && (cascade?.hits ?? frame.hits).includes(index));
     cell.className = 'cell replay-tile' + (targeted ? ' drill-hit' : '');
     cell.append(fruit(engine.color(tile)));
     if (targeted) cell.setAttribute('aria-label', 'Hit ' + expedition.coordinate(index));
@@ -242,6 +328,8 @@ function renderReplay() {
   }));
   $('replay-prev').disabled = replayIndex === 0;
   $('replay-next').disabled = replayIndex === replayFrames.length - 1;
+  $('cascade-prev').disabled = cascadeIndex === 0;
+  $('cascade-next').disabled = cascadeIndex >= (frame.cascades?.length ?? 0) - 1;
 }
 
 $('review-replay').addEventListener('click', () => {
@@ -249,16 +337,28 @@ $('review-replay').addEventListener('click', () => {
   if (!run) return;
   replayFrames = run.trail;
   replayIndex = replayFrames.length - 1;
+  cascadeIndex = 0;
   renderReplay();
   $('move-replay').showModal();
 });
 $('replay-close').addEventListener('click', () => $('move-replay').close());
 $('replay-before').addEventListener('change', renderReplay);
-$('replay-prev').addEventListener('click', () => { replayIndex--; renderReplay(); });
-$('replay-next').addEventListener('click', () => { replayIndex++; renderReplay(); });
+$('replay-prev').addEventListener('click', () => { replayIndex--; cascadeIndex = 0; renderReplay(); });
+$('replay-next').addEventListener('click', () => { replayIndex++; cascadeIndex = 0; renderReplay(); });
+$('cascade-prev').addEventListener('click', () => { cascadeIndex--; $('replay-before').checked = true; renderReplay(); });
+$('cascade-next').addEventListener('click', () => { cascadeIndex++; $('replay-before').checked = true; renderReplay(); });
 $('replay-impact').addEventListener('click', () => {
-  replayIndex = replayFrames.reduce((best, frame, index) =>
-    frame.hits.length > replayFrames[best].hits.length ? index : best, 0);
+  let best = 0;
+  replayIndex = 0;
+  cascadeIndex = 0;
+  for (const [move, frame] of replayFrames.entries()) {
+    for (const [cascade, burst] of (frame.cascades ?? []).entries()) {
+      if (burst.hits.length <= best) continue;
+      best = burst.hits.length;
+      replayIndex = move;
+      cascadeIndex = cascade;
+    }
+  }
   $('replay-before').checked = true;
   renderReplay();
 });

@@ -370,3 +370,46 @@ assert.equal(expedition.verifyCard(posted, week + 1), null);
 assert.equal(expedition.scoreCard({ ...sharedRun, actions: [['water'], ...sharedRun.actions] }, 'Harvester', 'grove'), null);
 assert.equal(expedition.orderMet(expedition.order(20802, 'clean'), commonBoard, { boosted: true }), false);
 console.log('Verified checkpoint replay, backup data, 36 terrain drills, nine fruit badges, and shared weekly score validation.');
+
+for (let id = 1; id <= engine.TOTAL; id++) {
+  const base = engine.generate(id);
+  for (const mode of Object.keys(engine.routeModes)) {
+    const level = engine.routeLevel(base, mode);
+    const state = engine.createState(level);
+    assert.ok(level.goals[0].amount > 0, id + ' ' + mode + ' has a target');
+    for (const move of base.solution) {
+      assert.ok(engine.play(state, ...move), id + ' ' + mode + ' route move');
+      if (engine.complete(state)) break;
+    }
+    assert.ok(engine.complete(state), id + ' ' + mode + ' route goal');
+  }
+}
+const exact = engine.createState(engine.generate(8));
+const exactCell = exact.board.lastIndexOf(0);
+assert.ok(engine.seedGiant(exact, 0, 0, 'center', exactCell));
+assert.equal(engine.power(exact.board[exactCell]), engine.TALENTS[0]);
+const advancedLevel = engine.generate(expedition.weeklyLevel(week, 'advanced'));
+const advancedState = engine.createState(advancedLevel);
+const advancedRun = { id: advancedLevel.number, week, day: null, division: 'advanced', actions: [] };
+for (const pair of advancedLevel.solution) {
+  assert.ok(engine.play(advancedState, ...pair));
+  advancedRun.actions.push(['swap', ...pair]);
+  if (engine.complete(advancedState)) break;
+}
+const advancedCard = expedition.scoreCard(advancedRun, 'Player', 'GROVE', 'frost');
+assert.equal(advancedCard.division, 'advanced');
+assert.equal(expedition.verifyCard({ ...advancedCard, metrics: { frost: 500 } }, week).metrics.frost, advancedState.thawed);
+assert.equal(expedition.scoreCard({ ...advancedRun, duel: 1 }, 'Player', 'GROVE'), null);
+const mergeCurrent = { progress: { 1: 2 }, supplies: {
+  giants: 1, journal: journalEngine.read({ talentWins: [0], coins: 25, coinClaims: ['campaign:1'] })
+} };
+const mergeIncoming = { progress: { 1: 3, 2: 2 }, supplies: {
+  giants: 10, journal: journalEngine.read({ talentWins: [1], coins: 50, coinClaims: ['campaign:1', 'campaign:2'] })
+} };
+const merged = expedition.mergeSave(mergeCurrent, mergeIncoming);
+assert.deepEqual(merged.progress, { 1: 3, 2: 2 });
+assert.deepEqual(merged.supplies.journal.talentWins, [0, 1]);
+assert.deepEqual(merged.supplies.journal.coinClaims, ['campaign:1', 'campaign:2']);
+assert.equal(merged.supplies.giants, 1);
+assert.equal(merged.supplies.journal.coins, 25);
+console.log('Verified 40,000 solvable side missions, exact planting, division score cards, and reward-safe save comparison.');

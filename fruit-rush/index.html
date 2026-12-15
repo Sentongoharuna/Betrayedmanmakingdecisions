@@ -4,24 +4,25 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#102728">
-  <title>Fruit Rush — Orchard Expedition</title>
+  <title>Fruit Rush — Orchard Crossroads</title>
   <link rel="stylesheet" href="style.css">
   <script defer src="fruit-guide.js"></script>
   <script defer src="engine.js"></script>
-  <script defer src="expedition.js"></script>
   <script defer src="scenery.js"></script>
   <script defer src="journal.js"></script>
+  <script defer src="expedition.js"></script>
   <script defer src="fruit-art.js"></script>
   <script defer src="orchard-audio.js"></script>
   <script defer src="game.js"></script>
   <script defer src="expedition-ui.js"></script>
+  <script defer src="crossroads.js"></script>
 </head>
 <body>
   <canvas id="landscape" aria-hidden="true"></canvas>
   <main class="shell">
     <header class="top">
-      <div class="brand"><span class="brand-mark" aria-hidden="true"><span class="fruit" data-color="0"></span></span><div><h1>Fruit Rush</h1><p>Orchard Expedition</p></div></div>
-      <div class="navigation"><button id="sound" aria-pressed="false">Sound off</button><button class="map-button" id="map-open">▦ <span>Adventure map</span></button></div>
+      <div class="brand"><span class="brand-mark" aria-hidden="true"><span class="fruit" data-color="0"></span></span><div><h1>Fruit Rush</h1><p>Orchard Crossroads</p></div></div>
+      <div class="navigation"><span class="coin-total" id="coin-total" aria-label="Gold">◉ <b id="gold-total">0</b></span><button id="sound" aria-pressed="false">Sound off</button><button class="map-button" id="map-open">▦ <span>Adventure map</span></button></div>
     </header>
     <nav class="journey" aria-label="Play sequence">
       <button id="step-home" type="button">Home</button>
@@ -46,7 +47,8 @@
         <header class="level-header">
           <div><p id="region">SUNRISE GROVE</p><h2 id="level-title">Level 1</h2></div>
           <div class="level-tags"><span id="difficulty"></span><span id="practice-badge" hidden>Practice</span></div>
-          <div class="moves"><span>Moves</span><strong id="moves">--</strong></div>
+          <div class="level-clock" id="level-clock" hidden><span id="time-caption">Time</span> <strong id="time-left"></strong></div>
+          <div class="moves"><span id="moves-caption">Moves</span><strong id="moves">--</strong></div>
         </header>
         <div class="mobile-status"><div class="mobile-goals" id="mobile-goals"></div><div class="live-score">Score <strong id="live-score">0</strong></div></div>
         <div class="board-frame">
@@ -56,6 +58,7 @@
         <div class="actions">
           <button id="hint">✦ Hint</button>
           <p id="message" role="status"></p>
+          <button id="practice-undo" type="button" hidden>Undo move</button>
           <button id="retry">↻ Restart</button>
         </div>
         <div class="trial-card" id="live-trial" hidden aria-label="Level trials"></div>
@@ -86,9 +89,9 @@
   </main>
 
   <dialog id="home" aria-labelledby="home-title">
-    <div class="dialog-head"><h2 id="home-title">Orchard Expedition</h2><button id="home-close" aria-label="Close Home">×</button></div>
+    <div class="dialog-head"><h2 id="home-title">Orchard Crossroads</h2><button id="home-close" aria-label="Close Home">×</button></div>
     <p id="home-next"></p>
-    <div class="home-expedition"><button id="home-expedition">Expedition board</button><button id="home-backup">Save and transfer</button></div>
+    <div class="home-expedition"><button id="home-expedition">Expedition board</button><button id="home-backup">Save and transfer</button><button id="home-routes">Orchard routes</button><button id="home-fusion">Fruit fusion lab</button></div>
     <button class="rank-entry" id="home-rank"></button>
     <div class="journey-settings" aria-label="Play settings">
       <button type="button" data-setting="briefings" aria-pressed="true">Mission briefings <b>On</b></button>
@@ -99,6 +102,9 @@
       <button type="button" data-setting="music" aria-pressed="false">Orchard music <b>Off</b></button>
       <button type="button" data-setting="symbols" aria-pressed="false">Fruit symbols <b>Off</b></button>
       <button type="button" data-setting="aim" aria-pressed="true">Talent aim preview <b>On</b></button>
+      <button type="button" data-setting="timed" aria-pressed="true">Level timer <b>On</b></button>
+      <button type="button" data-setting="autoNext" aria-pressed="false">Quick next level <b>Off</b></button>
+      <button type="button" data-setting="praise" aria-pressed="false">Spoken praise <b>Off</b></button>
       <button type="button" data-setting="trials" aria-pressed="true">Live field trial tracker <b>On</b></button>
       <button type="button" data-setting="haptics" aria-pressed="false">Vibration <b>Off</b></button>
     </div>
@@ -111,6 +117,10 @@
       <label>Graphics <select data-option="graphics"><option value="economy">Economy</option><option value="balanced">Balanced</option><option value="detail">Detail</option></select></label>
       <label>Talent sounds <select data-option="talentSound"><option value="signature">Fruit signatures</option><option value="classic">Classic</option><option value="silent">Silent talent cues</option></select></label>
       <label>Haptic intensity <select data-option="haptic"><option value="soft">Soft</option><option value="normal">Standard</option><option value="strong">Strong</option></select></label>
+      <label>Language <select data-option="language"><option value="en">English</option><option value="lg">Luganda</option></select></label>
+      <label>Handedness <select data-option="handedness"><option value="both">Standard</option><option value="left">Left hand</option><option value="right">Right hand</option></select></label>
+      <label>Wide layout <select data-option="layout"><option value="auto">Adaptive</option><option value="stack">Stacked</option></select></label>
+      <label>Time allowance <select data-option="clock"><option value="standard">Standard</option><option value="relaxed">Relaxed</option><option value="sprint">Sprint</option></select></label>
       <label>Effects volume <input data-option="effectsVolume" type="range" min="0" max="100" step="5"></label>
       <label>Music volume <input data-option="musicVolume" type="range" min="0" max="100" step="5"></label>
     </details>
@@ -140,6 +150,8 @@
     <select id="map-filter"><option value="all">All levels</option><option value="field">Unfinished field trials</option><option value="mastery">Unfinished mastery trials</option><option value="medal">Levels for missing talent medals</option><option value="fruit">Featuring fruit</option></select>
     <select id="map-fruit" aria-label="Featured fruit" hidden></select>
     <p id="map-filter-summary" role="status"></p>
+    <p id="orchard-completion"></p>
+    <div class="expedition-actions"><button id="map-pins" type="button">Pinned route</button></div>
     <div id="levels" class="levels"></div>
     <form id="practice-form">
       <label for="practice-level">Practice any level</label>
@@ -221,6 +233,7 @@
   <dialog id="briefing" aria-labelledby="brief-title">
     <div class="dialog-head"><h2 id="brief-title"></h2><button id="brief-close" aria-label="Close mission briefing">×</button></div>
     <p id="brief-info"></p>
+    <p id="brief-time"></p>
     <div id="brief-goals" class="brief-goals"></div>
     <section class="trial-card brief-trial" id="brief-trial" aria-labelledby="brief-trial-title">
       <strong id="brief-trial-title">Level trials</strong>
@@ -242,6 +255,7 @@
         <select id="brief-giant"></select>
         <label id="brief-style-label" hidden>Attack style <select id="brief-style"></select></label>
         <label id="brief-placement-label" hidden>Planting position <select id="brief-placement"></select></label>
+        <label id="brief-exact-label" hidden>Exact starting tile <select id="brief-exact"></select></label>
         <small id="giant-help"></small>
       </div>
     </div>
@@ -249,6 +263,7 @@
       <label>Saved loadout <select id="loadout-slot"><option value="0">Slot 1</option><option value="1">Slot 2</option><option value="2">Slot 3</option></select></label>
       <button id="loadout-apply" type="button">Equip</button><button id="loadout-save" type="button">Save selection</button><small id="loadout-status" role="status"></small>
     </div>
+    <div class="expedition-actions" id="brief-pin-row"><label>Pin target <select id="brief-pin-kind"><option value="field">Field trial</option><option value="mastery">Mastery trial</option></select></label><button id="brief-pin" type="button">Pin level</button></div><p id="brief-pin-status" role="status"></p>
     <div class="result-actions"><button id="brief-play">Start level</button></div>
   </dialog>
 
@@ -257,6 +272,9 @@
     <div class="result-mark" id="result-mark" aria-hidden="true"></div>
     <h2 id="result-title"></h2>
     <p id="result-detail"></p>
+    <p id="review-time" hidden></p>
+    <button id="keep-review" type="button" hidden>Stay on Review</button>
+    <div class="review-gold" id="review-gold" hidden>◉ <strong id="review-gold-value"></strong><span id="review-gold-added"></span></div>
     <section class="review-awards" id="review-awards" hidden aria-label="Campaign rewards">
       <strong id="review-grade"></strong>
       <ul id="review-earned"></ul>
@@ -270,6 +288,8 @@
     <p id="review-comparison" hidden></p>
     <p id="review-expedition" role="status" hidden></p>
     <button id="review-replay" type="button">Replay moves</button>
+    <button id="review-pins" type="button" hidden>Continue pinned route</button>
+    <button id="review-undo" type="button" hidden>Undo last practice move</button>
     <section class="trial-card" id="review-trial" aria-label="Level trials" hidden></section>
     <button id="result-rescue" hidden>Use +3 moves</button>
     <div class="result-actions">
@@ -286,12 +306,15 @@
       <select id="order-pick"></select>
       <p id="order-status"></p>
     </section>
+    <section class="expedition-panel"><h3>Three-part Orchard Order</h3><ol id="order-chain"></ol><p id="order-chain-status"></p></section>
     <section class="expedition-panel"><h3>Daily stamp card</h3><div id="stamp-card" aria-label="Stamps"></div><p id="stamp-status"></p></section>
     <section class="expedition-panel">
-      <h3>Weekly seeded challenge</h3><p id="weekly-info"></p>
-      <div class="expedition-actions"><button id="weekly-play">Play shared board</button><button id="weekly-export">Create result card</button></div>
+      <h3>Weekly seeded challenge</h3><label>Division <select id="weekly-division"><option value="rookie">Rookie</option><option value="advanced">Advanced</option></select></label>
+      <p id="weekly-qualification"></p><p id="weekly-info"></p>
+      <div class="expedition-actions"><button id="weekly-play">Play shared board</button><button id="weekly-export">Create result card</button><button id="weekly-duel">Pass and play</button></div>
       <div class="share-fields"><label>Player name <input id="weekly-name" maxlength="24"></label><label>Team code <input id="weekly-team" maxlength="14"></label></div>
-      <p id="team-progress"></p><button id="team-claim" type="button" hidden>Claim team milestone</button>
+      <label>Team role <select id="team-role"><option value="frost">Frost Keeper</option><option value="fruit">Fruit Gatherer</option><option value="cascade">Cascade Scout</option></select></label>
+      <p id="team-progress"></p><ul id="team-roles"></ul><button id="team-claim" type="button" hidden>Claim team milestone</button>
       <label for="weekly-card">Result card to share or paste</label>
       <textarea id="weekly-card" rows="3"></textarea>
       <div class="expedition-actions"><button id="weekly-import">Import result card</button><button id="weekly-share">Share card</button></div>
@@ -306,6 +329,8 @@
     <div class="expedition-actions"><button id="backup-save">Export backup</button><button id="backup-load">Choose backup</button></div>
     <input id="backup-file" type="file" accept=".json,application/json" hidden>
     <p id="backup-status" role="status"></p>
+    <div class="backup-comparison" id="backup-comparison" hidden><p id="backup-current"></p><p id="backup-incoming"></p></div>
+    <button id="backup-merge" type="button" hidden>Merge achievements, keep current boosters</button>
     <button id="backup-confirm" hidden>Replace progress with selected backup</button>
     <button id="backup-home">Home</button>
   </dialog>
@@ -315,7 +340,35 @@
     <p id="replay-detail" role="status"></p>
     <div id="replay-board" aria-label="Replay board"></div>
     <div class="expedition-actions"><button id="replay-prev">Previous move</button><button id="replay-impact">Biggest burst</button><button id="replay-next">Next move</button></div>
+    <div class="expedition-actions"><button id="cascade-prev" type="button">Previous cascade</button><button id="cascade-next" type="button">Next cascade</button></div>
     <label><input id="replay-before" type="checkbox"> Show tiles targeted in the first burst</label>
+  </dialog>
+  <dialog id="routes" aria-labelledby="routes-title">
+    <div class="dialog-head"><h2 id="routes-title">Orchard routes</h2><button id="routes-close" aria-label="Close Orchard routes">×</button></div>
+    <section class="expedition-panel">
+      <h3>Side missions</h3>
+      <label>Level <input id="route-level" type="number" min="1" max="10000" value="1"></label>
+      <label>Route <select id="route-kind"></select></label>
+      <p id="route-help"></p>
+      <button id="route-play">Start side mission</button>
+      <button id="route-practice">Practise route</button>
+    </section>
+    <section class="expedition-panel"><h3>Pinned trials</h3><ol id="pinned-list"></ol><p id="pin-route-status">Pin up to five trials from a campaign briefing.</p></section>
+    <button id="routes-home">Home</button>
+  </dialog>
+
+  <dialog id="fusion-lab" aria-labelledby="fusion-lab-title">
+    <div class="dialog-head"><h2 id="fusion-lab-title">Fruit fusion lab</h2><button id="fusion-close" aria-label="Close fruit fusion lab">×</button></div>
+    <div class="talent-selects">
+      <label>First fruit <select id="fusion-fruit-a"></select></label>
+      <label>First attack <select id="fusion-style-a"></select></label>
+      <label>Second fruit <select id="fusion-fruit-b"></select></label>
+      <label>Second attack <select id="fusion-style-b"></select></label>
+    </div>
+    <div id="fusion-grid" class="board workshop-board" aria-label="Fruit fusion preview"></div>
+    <p id="fusion-report" role="status"></p>
+    <div class="expedition-actions"><button id="fusion-test">Fire both talents</button><button id="fusion-reset">Reset board</button></div>
+    <button id="fusion-home">Home</button>
   </dialog>
 </body>
 </html>

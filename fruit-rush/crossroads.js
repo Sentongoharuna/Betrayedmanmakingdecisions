@@ -1,0 +1,358 @@
+'use strict';
+
+const routeRecord = supplies.expedition;
+const routeNames = Object.entries(engine.routeModes);
+const routeKind = $('route-kind');
+let pinnedLevel = 0;
+routeKind.replaceChildren(...routeNames.map(([id, mode]) => new Option(mode.title, id)));
+
+function renderPinnedRoute() {
+  const pins = routeRecord.pins;
+  $('pinned-list').replaceChildren(...pins.map((pin, index) => {
+    const row = document.createElement('li');
+    const earned = (pin.kind === 'mastery' ? journal.masteryTrials : journal.trials).includes(pin.id);
+    const open = document.createElement('button');
+    open.textContent = (earned ? '✓ ' : '') + 'Level ' + number(pin.id) + ' · ' + (pin.kind === 'mastery' ? 'Mastery' : 'Field');
+    open.disabled = pin.id > unlocked;
+    open.addEventListener('click', () => {
+      $('routes').close();
+      previewMission(pin.id, false, null, true);
+    });
+    const remove = document.createElement('button');
+    remove.textContent = 'Remove';
+    remove.addEventListener('click', () => {
+      pins.splice(index, 1);
+      persistSupplies();
+      renderPinnedRoute();
+    });
+    row.append(open, remove);
+    return row;
+  }));
+}
+
+function showRoutes() {
+  $('route-level').value = Math.min(unlocked, level.number);
+  describeRoute();
+  renderPinnedRoute();
+  $('routes').showModal();
+}
+
+for (const [button, from] of [['home-routes', 'home'], ['map-pins', 'map'], ['review-pins', 'result']]) {
+  $(button).addEventListener('click', () => {
+    $(from).close();
+    showRoutes();
+  });
+}
+$('routes-close').addEventListener('click', () => $('routes').close());
+$('routes-home').addEventListener('click', () => closeToHome('routes'));
+
+function describeRoute() {
+  const id = $('route-level').valueAsNumber;
+  const kind = routeKind.value;
+  const reward = routeRecord.routes.includes(kind + ':' + id) ? 'Reward collected.' : 'First clear earns one Harvest.';
+  $('route-help').textContent = engine.routeModes[kind].help + ' ' + reward;
+  $('route-play').disabled = !Number.isInteger(id) || id < 1 || id > unlocked;
+  $('route-practice').disabled = !Number.isInteger(id) || id < 1 || id > engine.TOTAL;
+}
+
+routeKind.addEventListener('change', describeRoute);
+$('route-level').addEventListener('input', describeRoute);
+for (const [button, trial] of [['route-play', false], ['route-practice', true]]) {
+  $(button).addEventListener('click', () => {
+    if ($(button).disabled) return;
+    const id = $('route-level').valueAsNumber;
+    $('routes').close();
+    start(id, trial, null, false, null, null, null, null, { variant: routeKind.value });
+  });
+}
+
+function updatePin() {
+  const marked = routeRecord.pins.some(pin => pin.id === pinnedLevel && pin.kind === $('brief-pin-kind').value);
+  $('brief-pin').textContent = marked ? 'Remove pin' : 'Pin level';
+  $('brief-pin').disabled = !marked && routeRecord.pins.length >= 5;
+  $('brief-pin-status').textContent = routeRecord.pins.length + ' / 5 pinned';
+}
+
+window.refreshOrchardPin = (id, hidden) => {
+  pinnedLevel = id;
+  $('brief-pin-row').hidden = hidden;
+  $('brief-pin-status').hidden = hidden;
+  updatePin();
+};
+
+$('brief-pin-kind').addEventListener('change', updatePin);
+$('brief-pin').addEventListener('click', () => {
+  const pins = routeRecord.pins;
+  const kind = $('brief-pin-kind').value;
+  const index = pins.findIndex(pin => pin.id === pinnedLevel && pin.kind === kind);
+  if (index >= 0) pins.splice(index, 1);
+  else if (pins.length < 5) pins.push({ id: pinnedLevel, kind });
+  persistSupplies();
+  updatePin();
+});
+
+function exactPlanting() {
+  const pick = $('brief-giant').value;
+  const id = pendingMission?.id;
+  const available = pick !== '' && id && journal.fruitBadges.includes(Number(pick));
+  $('brief-exact-label').hidden = !available;
+  const menu = $('brief-exact');
+  if (!available) {
+    menu.replaceChildren();
+    return;
+  }
+  const old = menu.value;
+  const mission = pendingMission.mission;
+  const advantage = mission.field?.[$('brief-advantage').value];
+  menu.replaceChildren(new Option('Automatic placement', ''), ...mission.board.flatMap((tile, cell) =>
+    engine.color(tile) === Number(pick) && !engine.power(tile) && advantage?.cell !== cell
+      ? [new Option('Row ' + (Math.floor(cell / engine.WIDTH) + 1) + ', column ' + (cell % engine.WIDTH + 1), cell)] : []));
+  if ([...menu.options].some(option => option.value === old)) menu.value = old;
+}
+window.refreshExactPlanting = exactPlanting;
+for (const id of ['brief-giant', 'brief-advantage', 'brief-style', 'brief-seed', 'loadout-apply']) {
+  $(id).addEventListener(id === 'loadout-apply' ? 'click' : 'change', exactPlanting);
+}
+
+const fusionIds = ['a', 'b'];
+for (const slot of fusionIds) {
+  const menu = $('fusion-fruit-' + slot);
+  menu.replaceChildren(...nutrition.fruits.map((item, index) => new Option(item.name, index)));
+  menu.value = slot === 'a' ? 0 : 6;
+  menu.addEventListener('change', () => {
+    selectFusionStyle(slot);
+    renderFusion();
+  });
+  $('fusion-style-' + slot).addEventListener('change', () => renderFusion());
+  selectFusionStyle(slot);
+}
+
+function selectFusionStyle(slot) {
+  const color = Number($('fusion-fruit-' + slot).value);
+  $('fusion-style-' + slot).replaceChildren(...nutrition.talents[color].modes.map((mode, index) => new Option(mode.name, index)));
+}
+
+function renderFusion(execute = false) {
+  const demo = engine.createState({ ...engine.generate(engine.PINEAPPLE_LEVEL), goals: [] });
+  const pair = [27, 28];
+  for (const [index, slot] of fusionIds.entries()) {
+    const color = Number($('fusion-fruit-' + slot).value);
+    const mode = Number($('fusion-style-' + slot).value);
+    demo.board[pair[index]] = color | engine.TALENTS[mode];
+  }
+  const run = engine.play(demo, ...pair, true);
+  const burst = run.frames.find(frame => frame.hits.length);
+  const hit = new Set(burst.hits);
+  $('fusion-grid').replaceChildren(...burst.board.map((tile, index) => {
+    const cell = document.createElement('span');
+    cell.className = 'cell' + (hit.has(index) ? ' fusion-target' : '') +
+      (pair.includes(index) ? ' giant' : '') + (execute && hit.has(index) ? ' hit' : '');
+    cell.append(fruit(engine.color(tile)));
+    return cell;
+  }));
+  $('fusion-report').textContent = (execute ? 'Fusion fired. ' : 'Preview. ') + 'First burst targets ' + hit.size +
+    ' tiles' + (execute ? ' · ' + number(demo.score) + ' points including cascades.' : '.');
+  if (execute) OrchardAudio.play('fusion');
+}
+$('fusion-test').addEventListener('click', () => renderFusion(true));
+$('fusion-reset').addEventListener('click', () => renderFusion());
+$('home-fusion').addEventListener('click', () => {
+  $('home').close();
+  renderFusion();
+  $('fusion-lab').showModal();
+});
+$('fusion-close').addEventListener('click', () => $('fusion-lab').close());
+$('fusion-home').addEventListener('click', () => closeToHome('fusion-lab'));
+
+const labels = {
+  'step-home': 'Awaka', 'step-map': 'Maapu', 'step-workshop': 'Okugezaako', 'step-brief': 'Enteekateeka',
+  'step-play': 'Zannya', 'step-review': 'Ebyavuddemu', 'home-play': 'Weeyongere', 'home-map': 'Maapu y’ennimiro',
+  'home-guide': 'Obusobozi bw’ebibala', 'home-daily': 'Omuzannyo gwa leero', 'home-basket': 'Ekibbo ky’ebiyamba',
+  'home-brief': 'Teekateeka omutendera', 'home-workshop': 'Okugezaako okukwataganya', 'home-routes': 'Amakubo g’ennimiro',
+  'home-fusion': 'Okugezaako ebibala bibiri', 'home-backup': 'Tereka era ssaamu', 'home-expedition': 'Olugendo lw’ennimiro',
+  'brief-play': 'Tandika omutendera', 'result-home': 'Awaka', 'result-map': 'Maapu',
+  'moves-caption': 'Enzannya', 'time-caption': 'Obudde', 'keep-review': 'Sigala ku byavuddemu',
+  'review-replay': 'Laba engeri gye wazannya', 'practice-undo': 'Jjulula oluzannya', 'retry': 'Ddamu',
+  'route-play': 'Tandika ekkubo', 'route-practice': 'Gezaako ekkubo', 'fusion-test': 'Gezaako ebibala byombi',
+  'routes-home': 'Awaka', 'fusion-home': 'Awaka', 'backup-home': 'Awaka', 'expedition-home': 'Awaka'
+};
+for (const id of Object.keys(labels)) $(id).dataset.english = $(id).textContent;
+window.updateOrchardLanguage = () => {
+  const language = supplies.options.language;
+  document.documentElement.lang = language;
+  for (const [id, translation] of Object.entries(labels)) $(id).textContent = language === 'lg' ? translation : $(id).dataset.english;
+  const settings = { briefings: 'Enteekateeka y’omutendera', hints: 'Obuyambi', effects: 'Entambula', particles: 'Emikolo',
+    sound: 'Amaloboozi', music: 'Ennyimba', symbols: 'Obubonero bw’ebibala', aim: 'Laba aw’okutunuulira',
+    timed: 'Ekibala obudde', praise: 'Ebigambo eby’okusiima', trials: 'Londoola ebigendererwa', haptics: 'Okukankana', autoNext: 'Omutendera oguddako' };
+  for (const button of document.querySelectorAll('[data-setting]')) {
+    const node = button.firstChild;
+    button.dataset.english ||= node.textContent.trim();
+    node.textContent = (language === 'lg' ? settings[button.dataset.setting] : button.dataset.english) + ' ';
+    if (language === 'lg') button.querySelector('b').textContent = button.getAttribute('aria-pressed') === 'true' ? 'Kiggule' : 'Kiggale';
+    else button.querySelector('b').textContent = button.getAttribute('aria-pressed') === 'true' ? 'On' : 'Off';
+  }
+  window.orchardLocalizeRound?.();
+};
+window.orchardLocalizeRound = () => {
+  if (supplies.options.language !== 'lg') {
+    if ($('home').open) $('home-next').textContent = 'Campaign resumes at Level ' + number(unlocked) + ' · ' +
+      number(journal.trials.length) + ' field trials · ' + number(journal.masteryTrials.length) + ' mastery trials.';
+    return;
+  }
+  if ($('home').open) $('home-next').textContent = 'Weeyongere ku mutendera ' + number(unlocked) + '.';
+  if ($('briefing').open) {
+    const mission = pendingMission.mission;
+    $('brief-title').textContent = pendingMission.day !== null ? 'Omuzannyo gwa leero' : 'Omutendera ' + number(mission.number);
+    $('brief-info').textContent = 'Enzannya ' + number(mission.moves);
+    $('brief-time').textContent = pendingMission.isPractice || !supplies.settings.timed ? 'Tewali kkomo lya budde' :
+      'Obudde ' + timeText(timeLimit(mission, false));
+  }
+  if ($('result').open) $('result-title').textContent = activeRun.expired ? 'Obudde buwedde' :
+    engine.complete(state) ? 'Omutendera guwedde!' : 'Enzannya ziwedde';
+  if (!level.route && weeklyWeek === null) $('level-title').textContent = dailyDay === null ? 'Omutendera ' + number(level.number) : 'Omuzannyo gwa leero';
+};
+window.updateOrchardLanguage();
+
+let clockPoll;
+function timeText(seconds) {
+  return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+}
+function timeLimit(mission, division) {
+  const terrain = mission.crates.length + mission.frost.length + mission.nectar.length;
+  const seconds = Math.max(65, mission.moves * 7 + terrain + (mission.route ? 14 : 0));
+  return Math.round(seconds * (division ? 1 : ({ standard: 1, relaxed: 1.5, sprint: .75 })[supplies.options.clock]));
+}
+function stopClock() {
+  clearInterval(clockPoll);
+  clockPoll = null;
+}
+function tickClock() {
+  if (!activeRun?.deadline || finished || practice) return;
+  const remaining = Math.max(0, Math.ceil((activeRun.deadline - Date.now()) / 1000));
+  $('time-left').textContent = timeText(remaining);
+  $('level-clock').classList.toggle('urgent', remaining <= 15);
+  if (remaining || busy || engine.complete(state)) return;
+  activeRun.expired = true;
+  for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
+  finish(false);
+}
+function syncClock(begin) {
+  stopClock();
+  const running = supplies.settings.timed && !practice && !finished;
+  $('level-clock').hidden = !running;
+  if (!running) return;
+  if (begin && !activeRun.deadline) {
+    activeRun.deadline = Date.now() + timeLimit(level, weeklyWeek !== null) * 1000;
+    persistSupplies();
+  }
+  if (activeRun.deadline) {
+    tickClock();
+    if (!finished) clockPoll = setInterval(tickClock, 250);
+  } else $('time-left').textContent = timeText(timeLimit(level, weeklyWeek !== null));
+}
+window.orchardClock = {
+  sync: syncClock, stop: stopClock,
+  allowance: (mission, ranked) => timeText(timeLimit(mission, ranked)),
+  beforeMove() { if (!activeRun.deadline) syncClock(true); else tickClock(); return !finished; },
+  change() {
+    if (!supplies.settings.timed) delete activeRun.deadline;
+    syncClock(false);
+  }
+};
+syncClock(false);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) tickClock(); });
+
+let praisedAt = 0;
+window.orchardPraise = text => {
+  if (!text || !supplies.settings.praise || !supplies.sound || Date.now() - praisedAt < 1400) return;
+  if (window.OrchardDevice?.cheer) {
+    praisedAt = Date.now();
+    window.OrchardDevice.cheer(text);
+    return;
+  }
+  if (!window.speechSynthesis) return;
+  const voice = speechSynthesis.getVoices().filter(candidate => candidate.localService && candidate.lang.startsWith('en'))
+    .find(candidate => /female|samantha|victoria|zira|susan|karen|aria/i.test(candidate.name)) ??
+    speechSynthesis.getVoices().find(candidate => candidate.localService && candidate.lang.startsWith('en'));
+  if (!voice) return;
+  const cheer = new SpeechSynthesisUtterance(text);
+  cheer.voice = voice;
+  cheer.pitch = 1.15;
+  cheer.rate = 1.05;
+  cheer.volume = supplies.options.effectsVolume / 100;
+  praisedAt = Date.now();
+  speechSynthesis.speak(cheer);
+};
+
+window.orchardCelebration = (gold, previous) => {
+  window.orchardPraise('Orchard complete. Excellent!');
+  if (motionOff() || !gold || typeof Element.prototype.animate !== 'function') return;
+  const panel = $('result');
+  const top = $('review-gold').getBoundingClientRect();
+  const mark = $('result-mark').getBoundingClientRect();
+  const value = $('review-gold-value');
+  const total = previous + gold;
+  value.textContent = number(previous);
+  const count = Math.min(gold, 11);
+  for (let i = 0; i < count; i++) {
+    const coin = document.createElement('span');
+    coin.className = 'flying-gold';
+    coin.setAttribute('aria-hidden', 'true');
+    const angle = i / count * Math.PI * 2;
+    coin.style.left = mark.left + mark.width / 2 + 'px';
+    coin.style.top = mark.top + mark.height / 2 + 'px';
+    coin.style.setProperty('--coin-x', Math.cos(angle) * 95 + 'px');
+    coin.style.setProperty('--coin-y', Math.sin(angle) * 62 + 24 + 'px');
+    coin.style.setProperty('--target-x', top.left + top.width / 2 - mark.left - mark.width / 2 + 'px');
+    coin.style.setProperty('--target-y', top.top + top.height / 2 - mark.top - mark.height / 2 + 'px');
+    coin.style.animationDelay = Math.round(i * 29) + 'ms';
+    coin.textContent = '◉';
+    panel.append(coin);
+    coin.addEventListener('animationend', () => {
+      coin.remove();
+      if (panel.open && journal.coins === total)
+        value.textContent = number(previous + Math.round(gold * (i + 1) / count));
+      if (i === count - 1) note([659, 880, 1175]);
+    }, { once: true });
+  }
+  panel.addEventListener('close', () => panel.querySelectorAll('.flying-gold').forEach(coin => coin.remove()), { once: true });
+};
+
+let quickTimer;
+function cancelQuickNext() {
+  clearInterval(quickTimer);
+  quickTimer = null;
+  $('keep-review').hidden = true;
+  $('result-play').classList.remove('quick-next');
+  if (finished && engine.complete(state) && weeklyWeek === null && dailyDay === null && !level.route && level.number < engine.TOTAL)
+    $('result-play').textContent = supplies.options.language === 'lg' ? 'Omutendera oguddako' : 'Next level';
+}
+$('keep-review').addEventListener('click', cancelQuickNext);
+$('result').addEventListener('close', cancelQuickNext);
+window.orchardQuickNext = eligible => {
+  cancelQuickNext();
+  if (!eligible || !supplies.settings.autoNext) return;
+  let remaining = 5;
+  $('keep-review').hidden = false;
+  $('result-play').classList.add('quick-next');
+  const tick = () => {
+    if (document.querySelector('dialog[open]:not(#result)')) { cancelQuickNext(); return; }
+    $('result-play').textContent = (supplies.options.language === 'lg' ? 'Omutendera oguddako' : 'Next level') + ' · ' + remaining;
+    if (remaining-- === 0) {
+      cancelQuickNext();
+      $('result-play').click();
+    }
+  };
+  tick();
+  quickTimer = setInterval(tick, 1000);
+};
+
+window.orchardShortcut = action => {
+  if (action === 'daily') {
+    for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
+    showDaily();
+  } else if (action === 'resume') {
+    $('home').close();
+    if (!finished) syncClock(true);
+  }
+};

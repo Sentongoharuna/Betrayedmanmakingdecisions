@@ -2,10 +2,14 @@
 
 const OrchardExpedition = (() => {
   const engine = typeof module === 'undefined' ? FruitEngine : require('./engine.js');
+  const journalApi = typeof module === 'undefined' ? FruitJournal : require('./journal.js');
   const cap = 1000;
   const validInt = (value, min, max) => Number.isSafeInteger(value) && value >= min && value <= max;
   const weekOf = day => Math.floor((day + 3) / 7);
-  const weeklyLevel = week => 401 + ((week * 97) % 9600 + 9600) % 9600;
+  const weeklyLevel = (week, division = 'rookie') => 401 + ((week * 97 + (division === 'advanced' ? 5113 : 0)) % 9600 + 9600) % 9600;
+  const roles = { frost: 'Frost Keeper', fruit: 'Fruit Gatherer', cascade: 'Cascade Scout' };
+  const roleOf = value => Object.hasOwn(roles, value) ? value : 'fruit';
+  const divisionOf = value => value === 'advanced' ? 'advanced' : 'rookie';
   const dayOptions = ['fruit', 'cascade', 'clean'];
   const teamName = value => String(value ?? '').trim().toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 14);
   const playerName = value => String(value ?? '').trim().slice(0, 24) || 'Player';
@@ -13,9 +17,11 @@ const OrchardExpedition = (() => {
   function stage(run) {
     if (!run || !validInt(run.id, 1, engine.TOTAL) || !Array.isArray(run.actions) || run.actions.length > cap) return null;
     if (run.day !== null && !validInt(run.day, 0, 1000000)) return null;
-    if (run.week !== null && (!validInt(run.week, 0, 100000) || run.id !== weeklyLevel(run.week) ||
-      run.day !== null || run.advantage || run.seed || run.giant || run.practice)) return null;
-    const level = run.day === null ? engine.generate(run.id) : engine.generateDaily(run.day);
+    if (run.week !== null && (!validInt(run.week, 0, 100000) || run.id !== weeklyLevel(run.week, divisionOf(run.division)) ||
+      run.day !== null || run.advantage || run.seed || run.giant || run.practice || run.variant)) return null;
+    if (run.variant && !Object.hasOwn(engine.routeModes, run.variant)) return null;
+    const base = run.day === null ? engine.generate(run.id) : engine.generateDaily(run.day);
+    const level = run.variant ? engine.routeLevel(base, run.variant) : base;
     const state = engine.createState(level);
     if (run.advantage) {
       if (!['advantage', 'alternate'].includes(run.advantage) || !level.field) return null;
@@ -23,7 +29,7 @@ const OrchardExpedition = (() => {
     }
     if (run.giant) {
       const { fruit, mode, placement } = run.giant;
-      if (!['center', 'edge', 'goal'].includes(placement) || !engine.seedGiant(state, fruit, mode, placement)) return null;
+      if (!['center', 'edge', 'goal'].includes(placement) || !engine.seedGiant(state, fruit, mode, placement, run.giant.exact ?? null)) return null;
     } else if (run.seed && !engine.seedCrossbeam(state)) return null;
     return { state, level };
   }
@@ -62,7 +68,19 @@ const OrchardExpedition = (() => {
       if (collect) {
         const label = kind === 'swap' ? 'Swap ' + coordinate(a) + ' ↔ ' + coordinate(b) :
           kind === 'harvest' ? 'Harvest ' + coordinate(a) : kind === 'water' ? 'Added 3 moves' : 'Replanted';
-        trail.push({ board: state.board.slice(), before: openings[0]?.board, hits, score: state.score, moves: state.moves, label });
+        const cascades = (result.frames ?? []).flatMap((frame, index, frames) => {
+          if (!frame.hits.length) return [];
+          const after = frames[index + 1] ?? frame;
+          return [{
+            board: frame.board, hits: frame.hits,
+            crates: frame.crates.length - after.crates.length,
+            frost: frame.frost.length - after.frost.length,
+            nectar: frame.nectar.length - after.nectar.length,
+            points: after.score - frame.score
+          }];
+        });
+        trail.push({ board: state.board.slice(), before: openings[0]?.board, hits, cascades,
+          score: state.score, moves: state.moves, label });
       }
     }
     return { ...round, review, trail, won: engine.complete(state) };
@@ -97,20 +115,72 @@ const OrchardExpedition = (() => {
     return !review.boosted;
   }
 
-  function scoreCard(run, name, team) {
-    if (!run || run.week === null) return null;
+  function scoreCard(run, name, team, role = 'fruit') {
+    if (!run || run.week === null || run.duel) return null;
     const result = replay(run);
     if (!result?.won) return null;
     const stars = result.state.moves >= 6 ? 3 : result.state.moves >= 3 ? 2 : 1;
+    const metrics = {
+      frost: result.state.thawed,
+      fruit: result.state.counts.reduce((sum, count) => sum + count, 0),
+      cascade: result.review.cascade
+    };
     return {
-      version: 1, week: run.week, name: playerName(name), team: teamName(team),
-      actions: run.actions.map(action => action.slice()), score: result.state.score, moves: result.state.moves, stars
+      version: 2, week: run.week, division: divisionOf(run.division), name: playerName(name), team: teamName(team),
+      role: roleOf(role), metrics, actions: run.actions.map(action => action.slice()),
+      score: result.state.score, moves: result.state.moves, stars
     };
   }
 
   function verifyCard(raw, week) {
-    if (!raw || raw.version !== 1 || raw.week !== week || !Array.isArray(raw.actions) || raw.actions.length > 64) return null;
-    return scoreCard({ id: weeklyLevel(week), week, day: null, actions: raw.actions }, raw.name, raw.team);
+    if (!raw || ![1, 2].includes(raw.version) || raw.week !== week || !Array.isArray(raw.actions) || raw.actions.length > 64) return null;
+    const division = raw.version === 1 ? 'rookie' : divisionOf(raw.division);
+    return scoreCard({ id: weeklyLevel(week, division), division, week, day: null, actions: raw.actions }, raw.name, raw.team, raw.role);
+  }
+
+  function chain(day, state, review, current) {
+    if (current === 0) return orderMet(order(day, 'fruit'), state, review);
+    if (current === 1) {
+      const total = state.broken + state.thawed;
+      return total >= 2 || (state.goals.every(goal => !['crate', 'frost'].includes(goal.type)) && state.collected >= 2);
+    }
+    return !review.boosted;
+  }
+
+  function mergeSave(current, incoming) {
+    const merged = JSON.parse(JSON.stringify(current));
+    for (const [key, stars] of Object.entries(incoming.progress)) {
+      if (!/^[1-9]\d*$/.test(key) || Number(key) > engine.TOTAL || !validInt(stars, 1, 3)) continue;
+      merged.progress[key] = Math.max(merged.progress[key] || 0, stars);
+    }
+    const own = journalApi.read(current.supplies.journal);
+    const other = journalApi.read(incoming.supplies.journal);
+    for (const key of ['trials', 'masteryTrials', 'talentWins', 'talentDrills', 'fruitBadges', 'cleanLevels', 'skillClaimed', 'claimed', 'coinClaims']) {
+      own[key] = [...new Set([...own[key], ...other[key]])];
+    }
+    for (const [id, score] of Object.entries(other.scores)) own.scores[id] = Math.max(own.scores[id] || 0, score);
+    for (const key of ['cascade', 'fusions', 'dailyWins', 'bestStreak']) own[key] = Math.max(own[key], other[key]);
+    own.fruitCleared = own.fruitCleared.map((count, color) => Math.max(count, other.fruitCleared[color]));
+    if ((other.lastDay ?? -1) > (own.lastDay ?? -1)) {
+      own.lastDay = other.lastDay;
+      own.streak = other.streak;
+      own.dailyScore = other.dailyScore;
+    } else if (other.lastDay === own.lastDay) {
+      own.streak = Math.max(own.streak, other.streak);
+      own.dailyScore = Math.max(own.dailyScore, other.dailyScore);
+    }
+    merged.supplies.journal = own;
+    const saved = merged.supplies.expedition ?? (merged.supplies.expedition = {});
+    const extra = incoming.supplies.expedition ?? {};
+    for (const key of ['stamps', 'orders', 'teamRewards', 'chainClaims', 'weeklyWins']) {
+      const ids = value => Array.isArray(value) ? value.filter(id => validInt(id, 0, 1000000)) : [];
+      saved[key] = [...new Set([...ids(saved[key]), ...ids(extra[key])])];
+    }
+    const routeKeys = value => Array.isArray(value) ? value.filter(id =>
+      typeof id === 'string' && /^(waterway|vines|drops|gates):[1-9]\d{0,4}$/.test(id)) : [];
+    saved.routes = [...new Set([...routeKeys(saved.routes), ...routeKeys(extra.routes)])];
+    merged.savedAt = new Date().toISOString();
+    return merged;
   }
 
   function proof(card) {
@@ -131,7 +201,7 @@ const OrchardExpedition = (() => {
     }
   }
 
-  return { cap, weekOf, weeklyLevel, playerName, teamName, replay, coordinate, drillLevel, order, orderMet, scoreCard, verifyCard, proof, parseBackup };
+  return { cap, weekOf, weeklyLevel, playerName, teamName, replay, coordinate, drillLevel, order, orderMet, scoreCard, verifyCard, divisionOf, roleOf, roles, chain, mergeSave, proof, parseBackup };
 })();
 
 if (typeof module !== 'undefined') module.exports = OrchardExpedition;

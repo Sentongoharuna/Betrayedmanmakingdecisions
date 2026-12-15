@@ -1,0 +1,14 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:padding="12dp" android:background="#173D32">
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="Fruit Rush" android:textColor="#FFF0B1" android:textSize="17sp" android:textStyle="bold" />
+    <TextView android:id="@+id/orchard_widget_status" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="Campaign" android:textColor="#E4F3D4" android:textSize="13sp" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+        <Button android:id="@+id/orchard_widget_resume" android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:text="Resume" android:minHeight="40dp" android:textSize="12sp" />
+        <Button android:id="@+id/orchard_widget_daily" android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:text="Daily" android:minHeight="40dp" android:textSize="12sp" />
+    </LinearLayout>
+</LinearLayout>

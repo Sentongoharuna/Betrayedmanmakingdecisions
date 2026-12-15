@@ -51,6 +51,9 @@ const FruitJournal = (() => {
     }
     return {
       scores: wins,
+      coins: valid(raw.coins) ? raw.coins : 0,
+      coinClaims: Array.isArray(raw.coinClaims) ? [...new Set(raw.coinClaims.filter(key =>
+        typeof key === 'string' && /^(campaign|waterway|drops|gates|vines|daily|weekly):[0-9]{1,7}$/.test(key)))] : [],
       trials: savedIds(raw.trials, 1, 10000),
       masteryTrials: savedIds(raw.masteryTrials, 1, 10000),
       talentWins: savedIds(raw.talentWins, 0, talentLimit),

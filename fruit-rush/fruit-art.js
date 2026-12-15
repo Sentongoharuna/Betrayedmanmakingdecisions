@@ -182,6 +182,7 @@ const FruitArt = (() => {
     const ctx = canvas.getContext('2d');
     if (!ctx || typeof Path2D === 'undefined') return null;
     ctx.scale(resolution / 100, resolution / 100);
+    ctx.imageSmoothingQuality = 'high';
     ctx.shadowColor = '#1a101e6e';
     ctx.shadowBlur = 3;
     ctx.shadowOffsetY = 2;
@@ -198,18 +199,49 @@ const FruitArt = (() => {
         oval(ctx, x - size * 1.6, y + size * 2, size * .17, size * .22, .1, '#fffadd88');
       }
     }
-    return canvas.toDataURL('image/png');
+    const rim = ctx.createLinearGradient(30, 29, 70, 83);
+    rim.addColorStop(0, '#fff8cc8f');
+    rim.addColorStop(.55, '#fff8cc00');
+    rim.addColorStop(1, '#ffdb9826');
+    if (id < 6) {
+      ctx.lineWidth = .68;
+      ctx.strokeStyle = rim;
+      ctx.stroke(new Path2D(fruitPaths[id]));
+    } else if (id === 6) line(ctx, 'M18 68Q50 88 82 68', '#aef4a074', .9);
+    else if (id === 7) {
+      for (const [x, y] of [[27,52],[39,67],[50,80],[63,64],[73,47]]) oval(ctx, x, y, .66, .86, 0, '#f2ffba9e');
+    } else line(ctx, 'M28 54Q34 42 49 41', '#fff1a29d', .9);
+    return canvas.toDataURL('image/webp', .9);
   }
 
   let installed;
+  let seedReady = false;
   function install(profile = 'balanced') {
     if (installed === profile) return;
-    const resolution = { economy: 240, balanced: 440, detail: 512 }[profile];
-    const images = colors.map((_, id) => render(id, resolution));
-    if (images.some(src => !src)) return;
-    images.forEach((src, id) => document.documentElement.style.setProperty('--art-' + id, 'url("' + src + '")'));
-    document.documentElement.classList.add('fruit-illustrations');
+    const requested = { economy: 260, balanced: 460, detail: 560 }[profile];
+    const root = document.documentElement;
+    function put(id, resolution) {
+      const src = render(id, resolution);
+      if (src) root.style.setProperty('--art-' + id, 'url("' + src + '")');
+      return Boolean(src);
+    }
     installed = profile;
+    if (!seedReady) {
+      seedReady = colors.every((_, id) => put(id, 176));
+      if (!seedReady) return;
+      root.classList.add('fruit-illustrations');
+      performance.mark('fruit-first-sprites');
+    }
+    const idle = callback => typeof requestIdleCallback === 'function' ?
+      requestIdleCallback(callback, { timeout: 180 }) : setTimeout(callback, 12);
+    let color = 0;
+    function upgrade() {
+      if (installed !== profile) return;
+      put(color++, requested);
+      if (color < colors.length) idle(upgrade);
+      else performance.mark('fruit-detail-sprites');
+    }
+    idle(upgrade);
   }
 
   return { install };
