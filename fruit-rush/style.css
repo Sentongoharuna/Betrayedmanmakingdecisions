@@ -944,3 +944,31 @@ h1, h2 { letter-spacing: -.035em; }
   100% { translate: 0 0; scale: 1; }
 }
 .cell.hit .fruit { animation: pop 150ms cubic-bezier(.22,.8,.35,1) both; }
+
+#brief-info { margin: 8px 0 12px; color: var(--muted); }
+.brief-goals { display: grid; gap: 6px; margin-bottom: 14px; }
+.brief-goals > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 10px;
+  background: #102b24;
+  border: 1px solid #5b7964;
+  border-radius: 8px;
+}
+.brief-goals > div > span { display: flex; align-items: center; gap: 7px; }
+.brief-goals strong { color: var(--lime); font-variant-numeric: tabular-nums; }
+.brief-booster {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 14px;
+  padding: 8px;
+  background: #344933;
+  border-radius: 8px;
+}
+.brief-booster[hidden] { display: none; }
+.brief-booster input { width: 18px; min-height: 18px; accent-color: #bade83; }
+.brief-booster small { display: block; color: var(--muted); }
+#brief-play { min-width: 10rem; background: #d4ed8d; color: #132b1d; }

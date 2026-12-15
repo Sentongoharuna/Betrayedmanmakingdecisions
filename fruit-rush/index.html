@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#102728">
-  <title>Fruit Rush — Orchard Expedition</title>
+  <title>Fruit Rush — Orchard Tactics</title>
   <link rel="stylesheet" href="style.css">
   <script defer src="fruit-guide.js"></script>
   <script defer src="engine.js"></script>
@@ -16,7 +16,7 @@
   <canvas id="landscape" aria-hidden="true"></canvas>
   <main class="shell">
     <header class="top">
-      <div class="brand"><span class="brand-mark" aria-hidden="true"><span class="fruit" data-color="0"></span></span><div><h1>Fruit Rush</h1><p>Orchard Expedition</p></div></div>
+      <div class="brand"><span class="brand-mark" aria-hidden="true"><span class="fruit" data-color="0"></span></span><div><h1>Fruit Rush</h1><p>Orchard Tactics</p></div></div>
       <div class="navigation"><button id="sound" aria-pressed="false">Sound off</button><button class="map-button" id="map-open">▦ <span>Adventure map</span></button></div>
     </header>
     <section class="campaign" aria-label="Campaign progress">
@@ -65,6 +65,7 @@
             <li><b>✺ Sunburst</b><span>Make a T or L to clear a 3 × 3 area.</span></li>
             <li><b>◆ Prism</b><span>Match five, then swap to clear that color.</span></li>
           </ul>
+          <p>Swap two powered fruits to trigger a fusion. Two Prisms set off an Orchard Aurora.</p>
           <p>Clear over crates and frost. Clear fruit on or next to a golden Nectar tile to collect it.</p>
         </details>
       </aside>
@@ -123,6 +124,17 @@
     <p>On nutrition levels, clear fruit from the target group to score points. A earns 3, B earns 2, and C earns 1.</p>
     <div id="fruit-guide-list"></div>
     <p><a href="https://www.ars.usda.gov/ARSUserFiles/80400535/Data/SR/SR28/reports/sr28fg09.pdf" target="_blank" rel="noopener noreferrer">USDA fruit nutrient data</a></p>
+  </dialog>
+
+  <dialog id="briefing" aria-labelledby="brief-title">
+    <div class="dialog-head"><h2 id="brief-title"></h2><button id="brief-close" aria-label="Close mission briefing">×</button></div>
+    <p id="brief-info"></p>
+    <div id="brief-goals" class="brief-goals"></div>
+    <label class="brief-booster" id="brief-booster">
+      <input id="brief-seed" type="checkbox">
+      <span><strong>Seed a Crossbeam</strong><small>Start with a powered fruit. Costs 1 Harvest booster.</small></span>
+    </label>
+    <div class="result-actions"><button id="brief-play">Start level</button></div>
   </dialog>
 
   <dialog id="result" aria-labelledby="result-title">

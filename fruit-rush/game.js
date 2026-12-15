@@ -65,6 +65,7 @@ let pointer = null;
 let suppressClick = false;
 let orchardShown = 1;
 let resultAction;
+let pendingMission;
 
 function firstUncleared() {
   let next = 1;
@@ -148,20 +149,25 @@ function renderBoard(values = state.board, crates = state.crates, hits = [], mov
   });
 }
 
+function goalPresentation(goal) {
+  const icon = document.createElement('span');
+  icon.className = 'mini';
+  icon.setAttribute('aria-hidden', 'true');
+  const group = goal.type === 'nutrition' ? nutrition.groups[goal.group] : null;
+  if (goal.type === 'fruit') icon.append(fruit(goal.color));
+  else icon.textContent = group?.icon ?? { crate: '▧', frost: '❄', nectar: '✧', score: '✦' }[goal.type];
+  const name = goal.type === 'fruit' ? nutrition.fruits[goal.color].name :
+    group?.name ?? { crate: 'Crates', frost: 'Frost', nectar: 'Nectar', score: 'Score' }[goal.type];
+  return { name, icon };
+}
+
 function drawGoals(container) {
   container.replaceChildren(...state.goals.map(goal => {
     const row = document.createElement('div');
     row.className = 'goal';
     const label = document.createElement('span');
     label.className = 'goal-label';
-    const icon = document.createElement('span');
-    icon.className = 'mini';
-    icon.setAttribute('aria-hidden', 'true');
-    const group = goal.type === 'nutrition' ? nutrition.groups[goal.group] : null;
-    if (goal.type === 'fruit') icon.append(fruit(goal.color));
-    else icon.textContent = group?.icon ?? { crate: '▧', frost: '❄', nectar: '✧', score: '✦' }[goal.type];
-    const name = goal.type === 'fruit' ? nutrition.fruits[goal.color].name :
-      group?.name ?? { crate: 'Crates', frost: 'Frost', nectar: 'Nectar', score: 'Score' }[goal.type];
+    const { name, icon } = goalPresentation(goal);
     label.append(icon, name);
     const amount = document.createElement('b');
     const meter = document.createElement('progress');
@@ -216,10 +222,15 @@ function setMessage(message) {
   $('message').textContent = message;
 }
 
-function start(id, isPractice = false, day = null) {
+function start(id, isPractice = false, day = null, withSeed = false) {
   dailyDay = day;
   level = day === null ? engine.generate(id) : engine.generateDaily(day);
   state = engine.createState(level);
+  if (withSeed && !isPractice && day === null && supplies.harvest > 0) {
+    engine.seedCrossbeam(state);
+    supplies.harvest--;
+    persistSupplies();
+  }
   practice = isPractice;
   selected = -1;
   hinted = [];
@@ -344,7 +355,7 @@ async function showMove(result) {
   clearSelection();
   lock(true);
   $('moves').textContent = state.moves;
-  const message = result.shuffled ? 'Fresh board' : result.combo > 1 ? result.combo + '× cascade!' : 'Good match!';
+  const message = result.fusion || (result.shuffled ? 'Fresh board' : result.combo > 1 ? result.combo + '× cascade!' : 'Good match!');
   setMessage(message);
   board.style.setProperty('--cell-step', Math.abs(cells[engine.WIDTH].offsetTop - cells[0].offsetTop) + 'px');
   let beat = 0;
@@ -358,7 +369,8 @@ async function showMove(result) {
     if (frame.hits.length) {
       beat++;
       note([392 + Math.min(beat - 1, 6) * 70, frame.blasts.length ? 880 : 660]);
-      if (beat > 1) showBoardEffect('combo-toast', beat + '× cascade');
+      if (beat === 1 && result.fusion) showBoardEffect('combo-toast', result.fusion);
+      else if (beat > 1) showBoardEffect('combo-toast', beat + '× cascade');
       for (const cell of frame.blasts) showPower(cell, engine.power(frame.board[cell]));
     }
     await delay(index === 0 ? 42 : frame.hits.length ? 150 : frame.moved.length ? 225 : 110);
@@ -579,7 +591,7 @@ $('daily-open').addEventListener('click', showDaily);
 $('daily-close').addEventListener('click', () => $('daily').close());
 $('daily-play').addEventListener('click', () => {
   $('daily').close();
-  start(null, false, FruitJournal.dayNumber());
+  previewMission(null, false, FruitJournal.dayNumber());
 });
 $('daily-campaign').addEventListener('click', () => {
   $('daily').close();
@@ -685,10 +697,10 @@ function finish(won) {
     resultAction = () => start(unlocked);
   } else if (won && !last) {
     $('result-play').textContent = 'Next level';
-    resultAction = () => start(level.number + 1, practice);
+    resultAction = () => previewMission(level.number + 1, practice);
   } else {
     $('result-play').textContent = 'Play again';
-    resultAction = () => start(level.number, practice, dailyDay);
+    resultAction = () => previewMission(level.number, practice, dailyDay);
   }
   $('result').showModal();
 }
@@ -745,11 +757,44 @@ $('hint').addEventListener('click', () => {
   selected = -1;
   tool = '';
   renderTools();
-  hinted = engine.legalMoves(state.board)[0] || [];
+  const hint = engine.findHint(state);
+  hinted = hint?.move ?? [];
   renderBoard();
-  setMessage(hinted.length ? 'Swap the highlighted fruits.' : 'No swap is available.');
+  const goal = state.goals.find((_, index) => hint?.gain[index] > 0);
+  setMessage(goal ? 'Hint advances ' + goalPresentation(goal).name + '.' :
+    hinted.length ? 'Try this swap to open the board.' : 'No swap is available.');
+
 });
-$('retry').addEventListener('click', () => start(level.number, practice, dailyDay));
+$('retry').addEventListener('click', () => previewMission(level.number, practice, dailyDay));
+
+function previewMission(id, isPractice = false, day = null) {
+  const mission = day === null ? engine.generate(id) : engine.generateDaily(day);
+  pendingMission = { id, isPractice, day };
+  $('brief-title').textContent = day !== null ? 'Daily Orchard' : 'Level ' + number(id);
+  const mode = isPractice ? 'Practice' : day !== null ? 'Daily puzzle' : mission.mystery ? 'Mystery Grove' : 'Campaign';
+  $('brief-info').textContent = mode + ' · ' + number(mission.moves) + ' moves';
+  $('brief-goals').replaceChildren(...mission.goals.map(goal => {
+    const row = document.createElement('div');
+    const { name, icon } = goalPresentation(goal);
+    const label = document.createElement('span');
+    label.append(icon, name);
+    const target = document.createElement('strong');
+    target.textContent = number(goal.amount);
+    row.append(label, target);
+    return row;
+  }));
+  $('brief-seed').checked = false;
+  $('brief-booster').hidden = isPractice || day !== null || supplies.harvest < 1;
+  $('briefing').showModal();
+}
+
+$('brief-close').addEventListener('click', () => $('briefing').close());
+$('brief-play').addEventListener('click', () => {
+  const { id, isPractice, day } = pendingMission;
+  const seeded = !$('brief-booster').hidden && $('brief-seed').checked;
+  $('briefing').close();
+  start(id, isPractice, day, seeded);
+});
 
 function clearedIn(orchard) {
   const first = (orchard - 1) * 100 + 1;
@@ -795,7 +840,7 @@ function showOrchard(id) {
     button.setAttribute('aria-label', 'Level ' + number(current) + (hiddenGrove ? ', Mystery Grove' : '') + label);
     button.addEventListener('click', () => {
       $('map').close();
-      start(current);
+      previewMission(current);
     });
     path.append(button);
   }
@@ -822,7 +867,7 @@ $('practice-form').addEventListener('submit', event => {
   const id = $('practice-level').valueAsNumber;
   if (!Number.isInteger(id) || id < 1 || id > engine.TOTAL) return;
   $('map').close();
-  start(id, true);
+  previewMission(id, true);
 });
 $('result-map').addEventListener('click', () => {
   $('result').close();

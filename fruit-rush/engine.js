@@ -23,10 +23,12 @@ const FruitEngine = (() => {
       .filter(other => other >= 0 && other < CELLS && adjacent(cell, other)));
 
   function random(seed) {
-    return limit => {
+    function pick(limit) {
       seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
       return Math.floor(seed / 4294967296 * limit);
-    };
+    }
+    pick.fork = () => random(seed);
+    return pick;
   }
 
   function adjacent(a, b) {
@@ -130,6 +132,34 @@ const FruitEngine = (() => {
     return state.goals.length > 0 && state.goals.every(goal => goalValue(state, goal) >= goal.amount);
   }
 
+  function findHint(state) {
+    if (state.moves < 1 || complete(state)) return null;
+    const initial = state.goals.map(goal => goalValue(state, goal));
+    let best;
+    for (const move of legalMoves(state.board)) {
+      const trial = {
+        ...state, board: state.board.slice(), counts: state.counts.slice(),
+        crates: new Set(state.crates), frost: new Map(state.frost), nectar: new Set(state.nectar),
+        pick: state.pick.fork()
+      };
+      play(trial, ...move);
+      const gain = trial.goals.map((goal, index) => Math.max(0,
+        Math.min(goal.amount, goalValue(trial, goal)) - initial[index]));
+      const rank = gain.reduce((sum, points, index) => sum + points /
+        Math.max(1, trial.goals[index].amount - initial[index]), 0) + (complete(trial) ? 10 : 0);
+      const score = trial.score - state.score;
+      if (!best || rank > best.rank || (rank === best.rank && score > best.score)) {
+        best = { move, gain, rank, score };
+      }
+    }
+    return best ?? null;
+  }
+
+  function seedCrossbeam(state) {
+    const center = 3 * WIDTH + 3;
+    state.board[center] = color(state.board[center]) | LINE;
+  }
+
   function play(state, a, b, animate = false) {
     if (state.moves < 1 || !Number.isInteger(a) || !Number.isInteger(b) ||
         a < 0 || b < 0 || a >= CELLS || b >= CELLS || !adjacent(a, b)) return null;
@@ -142,7 +172,7 @@ const FruitEngine = (() => {
     }
     const targets = new Map([[a, color(board[b])], [b, color(board[a])]]);
     state.moves--;
-    return resolve(state, activated, animate, [b, a], targets);
+    return resolve(state, activated, animate, [b, a], targets, describeFusion(board, activated));
   }
 
   function tap(state, index, animate = false) {
@@ -205,7 +235,34 @@ const FruitEngine = (() => {
     return charges;
   }
 
-  function resolve(state, activated, animate, preferred = [], targets = new Map()) {
+  function describeFusion(board, activated) {
+    if (activated.length !== 2) return null;
+    const [one, two] = activated.map(index => power(board[index]));
+    if (one === PRISM && two === PRISM) return 'Orchard Aurora';
+    if (one === PRISM || two === PRISM) return 'Prism Bloom';
+    return 'Canopy Wave';
+  }
+
+  function addFusionHits(hits, fusion, board, activated, targets) {
+    if (!fusion) return;
+    if (fusion === 'Orchard Aurora') {
+      for (let i = 0; i < CELLS; i++) hits.add(i);
+    } else if (fusion === 'Prism Bloom') {
+      const prism = activated.find(index => power(board[index]) === PRISM);
+      for (const index of blastCells(board, prism, targets)) {
+        neighbors[index].forEach(cell => hits.add(cell));
+      }
+    } else {
+      for (const center of activated) {
+        for (const neighbor of neighbors[center]) {
+          hits.add(neighbor);
+          neighbors[neighbor].forEach(cell => hits.add(cell));
+        }
+      }
+    }
+  }
+
+  function resolve(state, activated, animate, preferred = [], targets = new Map(), fusion = null) {
     const board = state.board;
     let matched = runs(board);
     const frames = [];
@@ -220,7 +277,10 @@ const FruitEngine = (() => {
     let combo = 0;
     while (matched.length || (combo === 0 && activated.length)) {
       const hits = new Set(matched.flat());
-      if (combo === 0) activated.forEach(index => hits.add(index));
+      if (combo === 0) {
+        activated.forEach(index => hits.add(index));
+        addFusionHits(hits, fusion, board, activated, targets);
+      }
       const blasts = [...hits].filter(index => power(board[index]));
       const fired = new Set();
       for (const index of blasts) {
@@ -282,7 +342,7 @@ const FruitEngine = (() => {
       state.board = freshBoard(state.pick, state.colors);
       frame();
     }
-    return { frames, combo, shuffled };
+    return { frames, combo, shuffled, fusion };
   }
 
   function generate(levelNumber) {
@@ -396,7 +456,7 @@ const FruitEngine = (() => {
     return level;
   }
 
-  return { WIDTH, CELLS, TOTAL, LINE, BURST, PRISM, MELON, MELON_LEVEL, GRAPE, GRAPE_LEVEL, PINEAPPLE, PINEAPPLE_LEVEL, isMystery, power, color, adjacent, runs, legalMoves, createState, generate, generateDaily, play, tap, replant, extend, complete, goalValue };
+  return { WIDTH, CELLS, TOTAL, LINE, BURST, PRISM, MELON, MELON_LEVEL, GRAPE, GRAPE_LEVEL, PINEAPPLE, PINEAPPLE_LEVEL, isMystery, power, color, adjacent, runs, legalMoves, createState, generate, generateDaily, play, tap, replant, extend, findHint, seedCrossbeam, complete, goalValue };
 })();
 
 if (typeof module !== 'undefined') module.exports = FruitEngine;

@@ -11,6 +11,9 @@ const FruitJournal = (() => {
     { id: 'daily', name: 'Early Riser', label: 'Daily puzzles won', stat: 'dailyWins', target: 1, reward: 'harvest' },
     { id: 'streak', name: 'Three Sunrises', label: 'Best daily streak', stat: 'bestStreak', target: 3, reward: 'water' },
     { id: 'hundred', name: 'Master Grower', label: 'Campaign levels', stat: 'cleared', target: 100, reward: 'water' },
+    { id: 'trail-master', name: 'Trailblazer', label: 'Three-star levels', stat: 'perfect', target: 10, reward: 'water' },
+    { id: 'grove-master', name: 'Mystery Explorer', label: 'Mystery Groves cleared', stat: 'groves', target: 3, reward: 'replant' },
+    { id: 'nutrition-master', name: 'Nutrition Master', label: 'Nutrition stages cleared', stat: 'nutrition', target: 5, reward: 'harvest' },
     ...guide.fruits.map((fruit, index) => ({
       id: 'fruit-' + index, name: fruit.name + ' Collector', label: fruit.name + ' cleared',
       stat: 'fruit-' + index, target: fruitTarget, reward: 'harvest'
@@ -57,9 +60,13 @@ const FruitJournal = (() => {
 
   function stats(journal, progress) {
     const ratings = Object.values(progress);
+    const ids = Object.keys(progress).map(Number);
     return {
       cleared: ratings.length, stars: ratings.reduce((sum, rating) => sum + rating, 0),
       dailyWins: journal.dailyWins, bestStreak: journal.bestStreak,
+      perfect: ratings.filter(rating => rating === 3).length,
+      groves: ids.filter(id => id % 12 === 0).length,
+      nutrition: ids.filter(id => id >= 24 && id % 6 === 0).length,
       ...Object.fromEntries(journal.fruitCleared.map((count, index) => ['fruit-' + index, count]))
     };
   }
