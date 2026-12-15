@@ -60,7 +60,7 @@ async function run() {
     for (const { name, width, height } of layout) {
       const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' });
       const errors = [];
-      page.on('pageerror', error => errors.push(error.message));
+      page.on('pageerror', error => {errors.push(error.message);console.error(name, error.stack);});
       await page.goto(url);
       await page.locator('#home[open]').waitFor();
       await page.locator('[data-setting="timed"]').click();
@@ -168,6 +168,9 @@ async function run() {
         await page.locator('#forge-plan-close').click();
         await page.locator('#step-home').click();
         await page.locator('#home-guide').click();
+        await page.locator('#valley-serving').selectOption('portion');
+        assert.equal(await page.locator('[data-valley-measure]').count(),15);
+        assert.match(await page.locator('[data-valley-measure="14"]').textContent(),/131 g/);
         await page.locator('#designs-compare-fruit').click();
         assert.match(await page.locator('#designs-nutrition-result').textContent(), /100 g raw edible portion/);
         await page.locator('#designs-grains').selectOption('custom');

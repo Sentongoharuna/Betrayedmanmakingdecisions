@@ -12,7 +12,8 @@
   const portions = [
     [152, '1 cup, halves'], [165, '1 cup, pieces'], [55, '1 fruit'], [66, '1 fruit'],
     [148, '1 cup'], [150, '1 medium fruit'], [152, '1 cup, diced'],
-    [151, '1 cup'], [165, '1 cup, chunks'], [18, '1 fruit'], [165, '1 cup, sliced']
+    [151, '1 cup'], [165, '1 cup, chunks'], [18, '1 fruit'], [165, '1 cup, sliced'],
+    [118, '1 medium banana'], [145, '1 cup, pieces'], [50, '50 g slice'], [131, '1 medium orange']
   ];
   let selections = [];
   let lastMagnifier = '';
@@ -291,7 +292,7 @@
       const id = Number(item.dataset.valleyMeasure);
       const fruit = nutrition.fruits[id];
       const unit = nutrition.groups[fruit.group].unit;
-      const [grams, description] = portions[id];
+      const [grams, description] = portions[id] ?? [100, '100 g sample'];
       item.textContent = prefs.serving === 'portion' ?
         new Intl.NumberFormat('en', { maximumFractionDigits: 2 }).format(fruit.amount * grams / 100) + ' ' + unit +
           ' · ' + description + ' (' + grams + ' g)' : number(fruit.amount) + ' ' + unit + ' per 100 g';
