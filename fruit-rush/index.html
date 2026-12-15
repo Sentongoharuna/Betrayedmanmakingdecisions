@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#102728">
-  <title>Fruit Rush — Orchard Encore</title>
+  <title>Fruit Rush — Orchard Champions</title>
   <link rel="stylesheet" href="style.css">
   <script defer src="fruit-guide.js"></script>
   <script defer src="engine.js"></script>
@@ -18,7 +18,7 @@
   <canvas id="landscape" aria-hidden="true"></canvas>
   <main class="shell">
     <header class="top">
-      <div class="brand"><span class="brand-mark" aria-hidden="true"><span class="fruit" data-color="0"></span></span><div><h1>Fruit Rush</h1><p>Orchard Encore</p></div></div>
+      <div class="brand"><span class="brand-mark" aria-hidden="true"><span class="fruit" data-color="0"></span></span><div><h1>Fruit Rush</h1><p>Orchard Champions</p></div></div>
       <div class="navigation"><button id="sound" aria-pressed="false">Sound off</button><button class="map-button" id="map-open">▦ <span>Adventure map</span></button></div>
     </header>
     <nav class="journey" aria-label="Play sequence">
@@ -83,8 +83,9 @@
   </main>
 
   <dialog id="home" aria-labelledby="home-title">
-    <div class="dialog-head"><h2 id="home-title">Orchard Encore</h2><button id="home-close" aria-label="Close Home">×</button></div>
+    <div class="dialog-head"><h2 id="home-title">Orchard Champions</h2><button id="home-close" aria-label="Close Home">×</button></div>
     <p id="home-next"></p>
+    <button class="rank-entry" id="home-rank"></button>
     <div class="journey-settings" aria-label="Play settings">
       <button type="button" data-setting="briefings" aria-pressed="true">Mission briefings <b>On</b></button>
       <button type="button" data-setting="hints" aria-pressed="true">Goal-aware hints <b>On</b></button>
@@ -149,6 +150,14 @@
       <div><strong id="journal-cleared">0</strong><span>Levels cleared</span></div>
       <div><strong id="journal-stars">0</strong><span>Stars earned</span></div>
     </div>
+    <section class="rank-panel" aria-labelledby="rank-title">
+      <h3 id="rank-title">Player grade</h3>
+      <p id="rank-next"></p>
+      <ol id="rank-ladder" class="rank-ladder"></ol>
+      <h3>Skill achievements</h3>
+      <div id="skill-awards" class="milestones"></div>
+    </section>
+    <h3>Harvest achievements</h3>
     <div id="milestones" class="milestones"></div>
     <p id="reward-message" role="status"></p>
   </dialog>
@@ -169,6 +178,14 @@
       <input id="brief-seed" type="checkbox">
       <span><strong>Seed a Crossbeam</strong><small>Start with a powered fruit. Costs 1 Harvest booster.</small></span>
     </label>
+    <div class="giant-prep" id="giant-prep" hidden>
+      <span class="giant-preview" id="giant-preview" aria-hidden="true"></span>
+      <div>
+        <label for="brief-giant"><strong>Plant Giant Fruit</strong> <small id="giant-balance"></small></label>
+        <select id="brief-giant"></select>
+        <small id="giant-help"></small>
+      </div>
+    </div>
     <div class="result-actions"><button id="brief-play">Start level</button></div>
   </dialog>
 
@@ -177,6 +194,10 @@
     <div class="result-mark" id="result-mark" aria-hidden="true"></div>
     <h2 id="result-title"></h2>
     <p id="result-detail"></p>
+    <section class="review-awards" id="review-awards" hidden aria-label="Campaign rewards">
+      <strong id="review-grade"></strong>
+      <ul id="review-earned"></ul>
+    </section>
     <dl class="review-metrics">
       <div><dt>Moves used</dt><dd id="review-moves"></dd></div>
       <div><dt>Best cascade</dt><dd id="review-cascade"></dd></div>

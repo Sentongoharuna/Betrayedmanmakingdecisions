@@ -37,13 +37,13 @@ try {
   // Storage may be unavailable in a restricted browser session.
 }
 const supplies = {
-  harvest: 3, replant: 2, water: 1, last: '', sound: false, journal: FruitJournal.read(),
+  harvest: 3, replant: 2, water: 1, giants: 0, last: '', sound: false, journal: FruitJournal.read(),
   settings: { briefings: true, hints: true, effects: true, particles: true, music: false, haptics: false }, lessons: []
 };
 const rewardNames = { harvest: 'Harvest', replant: 'Replant', water: '+3 moves' };
 try {
   const saved = JSON.parse(localStorage.getItem(supplyKey)) || {};
-  for (const key of ['harvest', 'replant', 'water']) {
+  for (const key of ['harvest', 'replant', 'water', 'giants']) {
     if (Number.isSafeInteger(saved[key]) && saved[key] >= 0) supplies[key] = saved[key];
   }
   if (typeof saved.last === 'string') supplies.last = saved.last;
@@ -120,7 +120,7 @@ function renderBoard(values = state.board, crates = state.crates, hits = [], mov
   cells.forEach((cell, index) => {
     const c = engine.color(values[index]);
     const power = engine.power(values[index]);
-    const powerName = power === engine.PRISM ? 'Prism ' : power === engine.BURST ? 'Sunburst ' : power ? 'Crossbeam ' : '';
+    const powerName = power === engine.GIANT ? 'Giant ' : power === engine.PRISM ? 'Prism ' : power === engine.BURST ? 'Sunburst ' : power ? 'Crossbeam ' : '';
     const row = Math.floor(index / engine.WIDTH);
     const col = index % engine.WIDTH;
     cell.className = 'cell';
@@ -128,6 +128,7 @@ function renderBoard(values = state.board, crates = state.crates, hits = [], mov
     cell.classList.toggle('crate', boxed.has(index));
     cell.classList.toggle('charged', power !== 0);
     cell.classList.toggle('burst', power === engine.BURST);
+    cell.classList.toggle('giant', power === engine.GIANT);
     cell.classList.toggle('prism', power === engine.PRISM);
     cell.classList.toggle('frost', icy.has(index));
     cell.classList.toggle('nectar', golden.has(index));
@@ -232,16 +233,21 @@ function setMessage(message) {
   $('message').textContent = message;
 }
 
-function start(id, isPractice = false, day = null, withSeed = false) {
+function start(id, isPractice = false, day = null, withSeed = false, giant = null) {
   dailyDay = day;
   level = day === null ? engine.generate(id) : engine.generateDaily(day);
   state = engine.createState(level);
-  review = { moves: 0, cascade: 0, fusions: 0 };
+  review = { moves: 0, cascade: 0, fusions: 0, boosted: false };
   $('step-review').disabled = true;
   $('step-review').removeAttribute('aria-current');
-  if (withSeed && !isPractice && day === null && supplies.harvest > 0) {
+  if (giant !== null && !isPractice && day === null && supplies.giants > 0 && engine.seedGiant(state, giant)) {
+    supplies.giants--;
+    review.boosted = true;
+    persistSupplies();
+  } else if (withSeed && !isPractice && day === null && supplies.harvest > 0) {
     engine.seedCrossbeam(state);
     supplies.harvest--;
+    review.boosted = true;
     persistSupplies();
   }
   practice = isPractice;
@@ -392,6 +398,7 @@ async function showMove(result) {
       if (beat === 1) buzz(result.fusion ? [25, 35, 28] : frame.blasts.length ? 25 : 12);
       animateJuice(frame);
       if (beat === 1 && result.fusion) showBoardEffect('combo-toast', result.fusion);
+      else if (frame.blasts.some(cell => engine.power(frame.board[cell]) === engine.GIANT)) showBoardEffect('combo-toast', 'Giant Harvest');
       else if (beat > 1) showBoardEffect('combo-toast', beat + '× cascade');
       for (const cell of frame.blasts) showPower(cell, engine.power(frame.board[cell]));
     }
@@ -417,7 +424,7 @@ function showBoardEffect(className, label = '') {
 }
 
 function showPower(index, power) {
-  const effect = showBoardEffect('power-flash ' + (power === engine.LINE ? 'crossbeam' :
+  const effect = showBoardEffect('power-flash ' + (power === engine.GIANT ? 'giant-flash' : power === engine.LINE ? 'crossbeam' :
     power === engine.BURST ? 'sunburst' : 'prism-flash'));
   if (!effect) return;
   const bounds = $('effects').getBoundingClientRect();
@@ -527,6 +534,7 @@ function spend(name) {
   tool = '';
   if (!practice) {
     supplies[name]--;
+    review.boosted = true;
     persistSupplies();
   }
   renderTools();
@@ -596,8 +604,52 @@ function showDaily() {
   $('daily').showModal();
 }
 
+function skillSummary(item) {
+  const giant = item.giants + ' Giant Fruit ' + (item.giants === 1 ? 'charge' : 'charges');
+  return item.water ? giant + ' and ' + item.water + ' × +3 moves' : giant;
+}
+
+function renderPlayerTrack(track) {
+  const { grade, ladder, totals, awards } = track;
+  const next = ladder.find(item => !item.earned);
+  $('rank-title').textContent = 'Grade ' + grade.label + ' · ' + grade.name;
+  $('rank-next').textContent = next
+    ? 'Next grade ' + next.label + ' · ' + number(totals.cleared) + ' / ' + number(next.levels) +
+      ' clears · ' + number(totals.stars) + ' / ' + number(next.stars) + ' stars'
+    : 'Highest grade earned.';
+  $('rank-ladder').replaceChildren(...ladder.map(item => {
+    const row = document.createElement('li');
+    row.className = item.earned ? 'earned' : '';
+    if (item.label === grade.label) row.setAttribute('aria-current', 'true');
+    const badge = document.createElement('b');
+    badge.textContent = item.label;
+    const name = document.createElement('span');
+    name.textContent = item.name;
+    const detail = document.createElement('small');
+    detail.textContent = item.levels
+      ? number(item.levels) + ' clears · ' + number(item.stars) + ' stars · ' + skillSummary(item)
+      : 'Starting grade';
+    row.append(badge, name, detail);
+    return row;
+  }));
+  $('skill-awards').replaceChildren(...awards.map(item => {
+    const row = document.createElement('div');
+    row.className = 'skill-row';
+    const label = document.createElement('strong');
+    label.textContent = item.name;
+    const status = document.createElement('span');
+    status.textContent = item.earned ? 'Earned' : number(item.value) + ' / ' + number(item.target);
+    const description = document.createElement('small');
+    description.textContent = item.description + ' Reward: ' + skillSummary(item) + '.';
+    row.append(label, status, description);
+    return row;
+  }));
+}
+
 function showJournal() {
-  const totals = FruitJournal.stats(journal, progress);
+  const track = FruitJournal.skillTrack(journal, progress);
+  const totals = track.totals;
+  renderPlayerTrack(track);
   $('journal-cleared').textContent = number(totals.cleared);
   $('journal-stars').textContent = number(totals.stars);
   $('milestones').replaceChildren(...FruitJournal.milestones.map(item => {
@@ -641,10 +693,15 @@ $('daily-campaign').addEventListener('click', () => {
   $('daily').close();
   start(unlocked);
 });
-$('journal-open').addEventListener('click', () => {
+function openJournal() {
   $('reward-message').textContent = '';
   showJournal();
   $('journal').showModal();
+}
+$('journal-open').addEventListener('click', openJournal);
+$('home-rank').addEventListener('click', () => {
+  $('home').close();
+  openJournal();
 });
 $('journal-close').addEventListener('click', () => $('journal').close());
 
@@ -706,6 +763,7 @@ function finish(won) {
   const stars = state.moves >= 6 ? 3 : state.moves >= 3 ? 2 : 1;
   let dailyReward = false;
   let mysteryReward = false;
+  let earned = [];
   if (won && dailyDay !== null) {
     dailyReward = FruitJournal.recordDaily(journal, dailyDay, state.score);
     if (dailyReward) supplies.water++;
@@ -719,8 +777,10 @@ function finish(won) {
       }
     }
     journal.scores[level.number] = Math.max(journal.scores[level.number] || 0, state.score);
-    persistSupplies();
     progress[level.number] = Math.max(progress[level.number] || 0, stars);
+    FruitJournal.recordPerformance(journal, level.number, stars, review);
+    earned = FruitJournal.awardSkill(supplies, progress);
+    persistSupplies();
     unlocked = firstUncleared();
     try {
       localStorage.setItem(saveKey, JSON.stringify(progress));
@@ -737,6 +797,18 @@ function finish(won) {
     (dailyDay !== null ? 'Daily puzzle cleared!' : last && !practice ? 'Campaign complete!' : 'Level cleared!') : 'Out of moves';
   const summary = number(state.score) + ' points' + (won ? ' · ' + '★'.repeat(stars) : '');
   $('result-detail').textContent = summary + (won && practice ? ' · Practice' : '') + (dailyReward ? ' · +3 moves earned' : '') + (mysteryReward ? ' · Harvest booster found' : '');
+  const campaignWin = won && !practice && dailyDay === null;
+  $('review-awards').hidden = !campaignWin;
+  if (campaignWin) {
+    const { grade } = FruitJournal.skillTrack(journal, progress);
+    $('review-grade').textContent = 'Grade ' + grade.label + ' · ' + grade.name + ' · ' + supplies.giants + ' Giant Fruit charges';
+    $('review-earned').replaceChildren(...earned.map(item => {
+      const row = document.createElement('li');
+      row.textContent = item.name + ' earned · ' + skillSummary(item);
+      return row;
+    }));
+    $('review-earned').hidden = earned.length === 0;
+  }
   if (won && dailyDay !== null) {
     $('result-play').textContent = 'Back to campaign';
     resultAction = () => start(unlocked);
@@ -834,6 +906,34 @@ function fillMissionGoals(container, goals, playedState = null) {
   }));
 }
 
+const giantBenefits = { vitamin: 'Clear up to 3 columns', fiber: 'Clear up to a 5 × 5 area', water: 'Clear up to 3 rows' };
+
+function updateGiantPreview() {
+  const value = $('brief-giant').value;
+  const selectedFruit = value === '' ? null : nutrition.fruits[Number(value)];
+  $('giant-preview').replaceChildren(...(selectedFruit ? [fruit(value)] : []));
+  $('giant-help').textContent = selectedFruit
+    ? giantBenefits[selectedFruit.group] + ' when swapped. Uses 1 charge.'
+    : 'Choose a Grade A fruit from this orchard.';
+  if (selectedFruit) $('brief-seed').checked = false;
+}
+
+function prepareGiant(mission, unavailable) {
+  const choices = unavailable ? [] : engine.giantChoices(engine.createState(mission).board);
+  $('giant-prep').hidden = !choices.length || supplies.giants === 0;
+  $('giant-balance').textContent = supplies.giants + ' available';
+  $('brief-giant').replaceChildren(new Option('Play without a Giant', ''), ...choices.map(index =>
+    new Option(nutrition.fruits[index].name + ' · ' + nutrition.groups[nutrition.fruits[index].group].name, index)));
+  updateGiantPreview();
+}
+
+$('brief-giant').addEventListener('change', updateGiantPreview);
+$('brief-seed').addEventListener('change', () => {
+  if (!$('brief-seed').checked) return;
+  $('brief-giant').value = '';
+  updateGiantPreview();
+});
+
 function previewMission(id, isPractice = false, day = null, force = false) {
   if (!supplies.settings.briefings && !force) {
     start(id, isPractice, day);
@@ -846,6 +946,7 @@ function previewMission(id, isPractice = false, day = null, force = false) {
   $('brief-info').textContent = mode + ' · ' + number(mission.moves) + ' moves';
   fillMissionGoals($('brief-goals'), mission.goals);
   $('brief-seed').checked = false;
+  prepareGiant(mission, isPractice || day !== null);
   $('brief-booster').hidden = isPractice || day !== null || supplies.harvest < 1;
   $('briefing').showModal();
 }
@@ -854,8 +955,9 @@ $('brief-close').addEventListener('click', () => $('briefing').close());
 $('brief-play').addEventListener('click', () => {
   const { id, isPractice, day } = pendingMission;
   const seeded = !$('brief-booster').hidden && $('brief-seed').checked;
+  const giant = $('brief-giant').value === '' ? null : Number($('brief-giant').value);
   $('briefing').close();
-  start(id, isPractice, day, seeded);
+  start(id, isPractice, day, seeded, giant);
 });
 
 function clearedIn(orchard) {
@@ -989,6 +1091,8 @@ document.addEventListener('keydown', OrchardAudio.unlock);
 
 function openHome() {
   $('home-next').textContent = 'Campaign resumes at Level ' + number(unlocked) + '.';
+  const { grade } = FruitJournal.skillTrack(journal, progress);
+  $('home-rank').textContent = 'Grade ' + grade.label + ' · ' + grade.name + ' · ' + supplies.giants + ' Giant Fruit charges';
   $('home').showModal();
 }
 
@@ -1087,6 +1191,7 @@ for (const id of ['workshop-done', 'workshop-close']) $(id).addEventListener('cl
 $('workshop-reset').addEventListener('click', () => startLesson(activeLesson));
 
 FruitArt.install();
+if (FruitJournal.awardSkill(supplies, progress).length) persistSupplies();
 start(unlocked);
 refreshSettings();
 openHome();

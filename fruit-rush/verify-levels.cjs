@@ -218,3 +218,40 @@ for (const lesson of engine.lessons) {
 }
 assert.throws(() => engine.createLesson('unknown'), RangeError);
 console.log('Verified all three workshop lessons in either selection order.');
+
+const trackSave = { journal: journalEngine.read(), giants: 0, water: 0 };
+const rankedClears = { 1: 3, 2: 2, 3: 1 };
+const greatPlay = { cascade: 3, fusions: 1, boosted: false };
+journalEngine.recordPerformance(trackSave.journal, 1, 3, greatPlay);
+journalEngine.recordPerformance(trackSave.journal, 1, 3, greatPlay);
+journalEngine.recordPerformance(trackSave.journal, 2, 3, { ...greatPlay, boosted: true });
+assert.deepEqual(trackSave.journal.cleanLevels, [1]);
+assert.equal(journalEngine.skillTrack(trackSave.journal, rankedClears).grade.label, 'C');
+assert.equal(journalEngine.skillTrack(trackSave.journal, { 1: 1, 2: 1, 3: 1 }).grade.label, 'D');
+assert.equal(journalEngine.awardSkill(trackSave, rankedClears).length, 4);
+assert.equal(trackSave.giants, 4);
+assert.equal(trackSave.water, 1);
+trackSave.journal = journalEngine.read(JSON.parse(JSON.stringify(trackSave.journal)));
+assert.deepEqual(journalEngine.awardSkill(trackSave, rankedClears), []);
+const veteran = { journal: journalEngine.read(), giants: 0, water: 0 };
+assert.equal(journalEngine.awardSkill(veteran, rankedClears).length, 1);
+assert.equal(veteran.giants, 1);
+
+const giantLevel = engine.generate(engine.PINEAPPLE_LEVEL);
+for (const [color, expected] of [[engine.PINEAPPLE, 24], [engine.MELON, 24], [2, 25]]) {
+  const state = engine.createState(giantLevel);
+  assert.ok(engine.giantChoices(state.board).includes(color));
+  assert.equal(engine.seedGiant(state, color), true);
+  assert.equal(state.moves, giantLevel.moves);
+  assert.deepEqual(state.board.map(engine.color), giantLevel.board.map(engine.color));
+  const center = 3 * engine.WIDTH + 3;
+  const seed = state.board.findIndex(tile => engine.power(tile) === engine.GIANT);
+  const swapIn = center + 1;
+  state.board[seed] = engine.color(state.board[seed]);
+  state.board[swapIn] = color | engine.GIANT;
+  const blast = engine.play(state, center, swapIn, true).frames[1];
+  assert.ok(blast.blasts.includes(center));
+  assert.ok(blast.hits.length >= expected);
+}
+assert.equal(engine.seedGiant(engine.createState(giantLevel), engine.GRAPE), false);
+console.log('Verified rank thresholds, one-time rewards across reloads, and all three Giant Fruit blasts.');

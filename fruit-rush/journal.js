@@ -20,6 +20,23 @@ const FruitJournal = (() => {
     }))
   ];
 
+  const grades = [
+    { label: 'D', name: 'Seedling', levels: 0, stars: 0, giants: 0, water: 0 },
+    { label: 'C', name: 'Fruit Picker', levels: 3, stars: 6, giants: 1, water: 1 },
+    { label: 'B', name: 'Orchard Grower', levels: 10, stars: 24, giants: 2, water: 1 },
+    { label: 'A', name: 'Harvest Champion', levels: 25, stars: 65, giants: 3, water: 2 },
+    { label: 'S', name: 'Grove Master', levels: 75, stars: 205, giants: 4, water: 3 },
+    { label: 'S+', name: 'Orchard Legend', levels: 250, stars: 700, giants: 6, water: 5 }
+  ];
+  const skillAwards = [
+    { id: 'cascade-3', name: 'Cascade Starter', description: 'Land a 3× cascade in a campaign win.', stat: 'cascade', target: 3, giants: 1 },
+    { id: 'cascade-5', name: 'Cascade Champion', description: 'Land a 5× cascade in a campaign win.', stat: 'cascade', target: 5, giants: 2 },
+    { id: 'fusion-1', name: 'Fusion Specialist', description: 'Trigger a fusion in a campaign win.', stat: 'fusions', target: 1, giants: 1 },
+    { id: 'fusion-3', name: 'Fusion Master', description: 'Trigger 3 fusions in one campaign win.', stat: 'fusions', target: 3, giants: 2 },
+    { id: 'clean-1', name: 'Perfect Harvest', description: 'Earn 3 stars without boosters on a campaign level.', stat: 'clean', target: 1, giants: 1 },
+    { id: 'clean-10', name: 'Pure Skill', description: 'Earn 3 stars without boosters on 10 different campaign levels.', stat: 'clean', target: 10, giants: 3 }
+  ];
+  const rewardIds = [...grades.slice(1).map(grade => 'grade-' + grade.label), ...skillAwards.map(award => award.id)];
   const valid = value => Number.isSafeInteger(value) && value >= 0;
   function read(raw = {}) {
     raw ||= {};
@@ -30,6 +47,10 @@ const FruitJournal = (() => {
     }
     return {
       scores: wins,
+      cascade: valid(raw.cascade) ? raw.cascade : 0,
+      fusions: valid(raw.fusions) ? raw.fusions : 0,
+      cleanLevels: Array.isArray(raw.cleanLevels) ? [...new Set(raw.cleanLevels.filter(id => Number.isInteger(id) && id >= 1 && id <= 10000))] : [],
+      skillClaimed: Array.isArray(raw.skillClaimed) ? [...new Set(raw.skillClaimed.filter(id => rewardIds.includes(id)))] : [],
       fruitCleared: guide.fruits.map((_, index) => valid(raw.fruitCleared?.[index]) ? raw.fruitCleared[index] : 0),
       lastDay: valid(raw.lastDay) ? raw.lastDay : null,
       dailyScore: valid(raw.dailyScore) ? raw.dailyScore : 0,
@@ -84,7 +105,37 @@ const FruitJournal = (() => {
     });
   }
 
-  return { milestones, fruitTarget, read, dayNumber, recordDaily, recordFruit, stats, claim };
+  function recordPerformance(journal, id, stars, review) {
+    journal.cascade = Math.max(journal.cascade, review.cascade);
+    journal.fusions = Math.max(journal.fusions, review.fusions);
+    if (stars === 3 && !review.boosted && !journal.cleanLevels.includes(id)) journal.cleanLevels.push(id);
+  }
+
+  function skillTrack(journal, progress) {
+    const totals = stats(journal, progress);
+    const performance = { cascade: journal.cascade, fusions: journal.fusions, clean: journal.cleanLevels.length };
+    const ladder = grades.map(grade => ({
+      ...grade, id: 'grade-' + grade.label, earned: totals.cleared >= grade.levels && totals.stars >= grade.stars
+    }));
+    const awards = skillAwards.map(award => ({
+      ...award, earned: performance[award.stat] >= award.target, value: Math.min(performance[award.stat], award.target)
+    }));
+    return { totals, ladder, grade: ladder.filter(grade => grade.earned).pop(), awards };
+  }
+
+  function awardSkill(supplies, progress) {
+    const journal = supplies.journal;
+    const track = skillTrack(journal, progress);
+    const earned = [...track.ladder.slice(1), ...track.awards].filter(item => item.earned && !journal.skillClaimed.includes(item.id));
+    for (const item of earned) {
+      supplies.giants += item.giants;
+      supplies.water += item.water || 0;
+      journal.skillClaimed.push(item.id);
+    }
+    return earned;
+  }
+
+  return { recordPerformance, skillTrack, awardSkill, milestones, fruitTarget, read, dayNumber, recordDaily, recordFruit, stats, claim };
 })();
 
 if (typeof module !== 'undefined') module.exports = FruitJournal;

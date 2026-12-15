@@ -8,6 +8,7 @@ const FruitEngine = (() => {
   const LINE = 16;
   const BURST = 32;
   const PRISM = LINE | BURST;
+  const GIANT = 64;
   const EMPTY = -1;
   const MELON = 6;
   const MELON_LEVEL = 16;
@@ -16,7 +17,7 @@ const FruitEngine = (() => {
   const PINEAPPLE = 8;
   const PINEAPPLE_LEVEL = 22;
   const isMystery = id => id % 12 === 0;
-  const power = tile => tile & PRISM;
+  const power = tile => tile & (PRISM | GIANT);
   const color = tile => tile & 15;
   const neighbors = Array.from({ length: CELLS }, (_, cell) =>
     [cell - WIDTH, cell + WIDTH, cell - 1, cell + 1]
@@ -176,6 +177,21 @@ const FruitEngine = (() => {
     state.board[center] = color(state.board[center]) | LINE;
   }
 
+  function giantChoices(board) {
+    return nutrition.fruits.flatMap((fruit, index) =>
+      fruit.grade === 'A' && board.some(tile => color(tile) === index && !power(tile)) ? [index] : []);
+  }
+
+  function seedGiant(state, fruit) {
+    if (!giantChoices(state.board).includes(fruit)) return false;
+    const center = (WIDTH - 1) / 2;
+    const distance = index => Math.abs(index % WIDTH - center) + Math.abs(Math.floor(index / WIDTH) - center);
+    const eligible = state.board.flatMap((tile, index) => color(tile) === fruit && !power(tile) ? [index] : []);
+    const position = eligible.reduce((best, index) => distance(index) < distance(best) ? index : best);
+    state.board[position] |= GIANT;
+    return true;
+  }
+
   function play(state, a, b, animate = false) {
     if (state.moves < 1 || !Number.isInteger(a) || !Number.isInteger(b) ||
         a < 0 || b < 0 || a >= CELLS || b >= CELLS || !adjacent(a, b)) return null;
@@ -218,6 +234,15 @@ const FruitEngine = (() => {
         const target = targets.get(index) ?? color(board[index]);
         return board.flatMap((tile, cell) => color(tile) === target ? [cell] : []);
       }
+      case GIANT: {
+        const group = nutrition.fruits[color(board[index])].group;
+        return board.flatMap((_, cell) => {
+          const across = Math.abs(cell % WIDTH - col);
+          const down = Math.abs(Math.floor(cell / WIDTH) - row);
+          const hit = group === 'vitamin' ? across <= 1 : group === 'water' ? down <= 1 : across <= 2 && down <= 2;
+          return hit ? [cell] : [];
+        });
+      }
       case BURST: {
         const area = [];
         for (let y = Math.max(0, row - 1); y <= Math.min(WIDTH - 1, row + 1); y++) {
@@ -256,6 +281,7 @@ const FruitEngine = (() => {
     const [one, two] = activated.map(index => power(board[index]));
     if (one === PRISM && two === PRISM) return 'Orchard Aurora';
     if (one === PRISM || two === PRISM) return 'Prism Bloom';
+    if (one === GIANT || two === GIANT) return 'Giant Harvest';
     return 'Canopy Wave';
   }
 
@@ -472,7 +498,7 @@ const FruitEngine = (() => {
     return level;
   }
 
-  return { WIDTH, CELLS, TOTAL, LINE, BURST, PRISM, MELON, MELON_LEVEL, GRAPE, GRAPE_LEVEL, PINEAPPLE, PINEAPPLE_LEVEL, isMystery, power, color, adjacent, runs, legalMoves, createState, generate, generateDaily, play, tap, replant, extend, findHint, seedCrossbeam, lessons, createLesson, complete, goalValue };
+  return { WIDTH, CELLS, TOTAL, LINE, BURST, PRISM, GIANT, MELON, MELON_LEVEL, GRAPE, GRAPE_LEVEL, PINEAPPLE, PINEAPPLE_LEVEL, isMystery, power, color, adjacent, runs, legalMoves, createState, generate, generateDaily, play, tap, replant, extend, findHint, seedCrossbeam, seedGiant, giantChoices, lessons, createLesson, complete, goalValue };
 })();
 
 if (typeof module !== 'undefined') module.exports = FruitEngine;
