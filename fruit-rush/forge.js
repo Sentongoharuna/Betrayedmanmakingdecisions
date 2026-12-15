@@ -320,8 +320,10 @@ function paintReplay(context, step, caption, fraction=0) {
     context.fillRect(x, y, size, size);
     const id = engine.color(tile);
     if (id < 0) continue;
-    if (!clipSprites.has(id)) clipSprites.set(id, FruitArt.sprite(id));
-    context.drawImage(clipSprites.get(id), x, y, size, size);
+    const res=size>96?224:96,key=id+':'+res;
+    if (!clipSprites.has(key)) clipSprites.set(key, FruitArt.sprite(id,res));
+    const squeeze=step.movie && bright.has(index) ? .19*Math.sin(fraction*Math.PI) : 0;
+    context.drawImage(clipSprites.get(key),x+size*squeeze/2,y+size*squeeze/2,size*(1-squeeze),size*(1-squeeze));
     if (engine.power(tile)) {
       context.strokeStyle = '#ffe68b';
       context.lineWidth = Math.max(1, size / 18);

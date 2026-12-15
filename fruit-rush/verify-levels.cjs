@@ -412,7 +412,7 @@ assert.deepEqual(merged.supplies.journal.talentWins, [0, 1]);
 assert.deepEqual(merged.supplies.journal.coinClaims, ['campaign:1', 'campaign:2']);
 assert.equal(merged.supplies.giants, 1);
 assert.equal(merged.supplies.journal.coins, 25);
-console.log('Verified 550,000 solvable side missions, exact planting, division score cards, and reward-safe save comparison.');
+console.log('Verified 590,000 solvable side missions, exact planting, division score cards, and reward-safe save comparison.');
 
 const code = expedition.packChallenge(13, 'finale', 'sprint');
 assert.deepEqual(expedition.openChallenge(code), { id: 13, variant: 'finale', clock: 'sprint', rules: 18 });
@@ -464,7 +464,7 @@ assert.equal(Buffer.from(gif.subarray(0, 6)).toString(), 'GIF89a');
 assert.equal(gif.at(-1), 0x3b);
 console.log('Verified 45 recipes, non-mutating practice previews, QR layout and animated replay export.');
 
-assert.equal(Object.keys(engine.routeModes).length, 55);
+assert.equal(Object.keys(engine.routeModes).length, 59);
 assert.equal(engine.compostPower(0, 0), engine.PRISM);
 assert.equal(engine.compostPower(0, 1), engine.BURST);
 assert.equal(engine.compostPower(0, 2), engine.LINE);

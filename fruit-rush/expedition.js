@@ -220,10 +220,11 @@ const OrchardExpedition = (() => {
     garden: 'fruit-rush-garden-v1',
     lost: 'fruit-rush-lost-v1',
     market: 'fruit-rush-market-v1',
+    festival: 'fruit-rush-festival-v1',
     designs: 'fruit-rush-designs-v1'
   };
 
-  const displayFields = ['lighting','motion','slice','pool','musicDrive',...Array.from({length:15},(_,i)=>'touch'+i),'animal','affinity','petStyle','dock','hintSlot','boosterOrder','slowFinish','finishMotion',
+  const displayFields = ['spin','flex','tilt','refresh','gleam','gift','ending','peer','skin',...Array.from({length:15},(_,i)=>'bend'+i),'lighting','motion','slice','pool','musicDrive',...Array.from({length:15},(_,i)=>'touch'+i),'animal','affinity','petStyle','dock','hintSlot','boosterOrder','slowFinish','finishMotion',
     'syncPulses','juice','performance','parade','conflict','layout', 'captions', 'adaptive', 'flash', 'magnifier', 'ambience', 'serving',
     'interval', 'cue', 'contrast', 'stereo', 'trip', 'ornament0', 'ornament1', 'ornament2', 'ornament3', 'battery', 'narration', 'scan', 'fold', 'matchPulse', 'powerPulse', 'rewardPulse', 'scene'];
   const record = value => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -243,6 +244,17 @@ const OrchardExpedition = (() => {
           typeof value === 'string' && /^[a-z0-9-]{1,30}$/.test(value) ? [[field, value]] : [];
       }));
       for (const field of ['stamps', 'restored', 'medals']) if (Array.isArray(source[field])) item[field] = labels(source[field]);
+      if(name==='festival'){
+        if(record(source.collections))item.collections=Object.fromEntries(Object.entries(source.collections)
+          .filter(([k,row])=>/^\d{6}$/.test(k)&&record(row)).map(([k,row])=>[k,{
+            qty:Array.from({length:15},(_,i)=>validInt(row.qty?.[i],0,999999)?row.qty[i]:0),
+            points:validInt(row.points,0,9999999)?row.points:0,
+            claimed:!!row.claimed,packs:validInt(row.packs,0,999999)?row.packs:0
+          }]));
+        if(record(source.history))item.history=Object.fromEntries(Object.entries(source.history)
+          .filter(([key,val])=>/^\d{1,7}:[A-F0-9]{8}:[ra]$/.test(key)&&validInt(val,1,100000000)));
+        if(Array.isArray(source.cups))item.cups=[...new Set(source.cups.filter(x=>validInt(x,1,engine.TOTAL)))];
+      }
       if (name === 'lost') {
         for (const field of ['treasures', 'weekly']) if (Array.isArray(source[field])) {
           item[field] = [...new Set(source[field].filter(id => field === 'treasures' ? validInt(id, 1, engine.TOTAL) :
@@ -268,6 +280,17 @@ const OrchardExpedition = (() => {
       const item = own[name] ?? (own[name] = {});
       for (const [field, value] of Object.entries(other)) {
         if (Array.isArray(value)) item[field] = [...new Set([...(item[field] ?? []), ...value])];
+        else if (field==='history') {
+          item.history??={};
+          for(const [k,v] of Object.entries(value))item.history[k]=Math.max(item.history[k]||0,v);
+        } else if(field==='collections'){
+          // Keep the local wallet on conflict, merge missing seasons and never grant a second season chest.
+          item.collections??={};
+          for(const [k,v] of Object.entries(value)){
+            if(!item.collections[k])item.collections[k]=v;
+            else {const a=item.collections[k];a.claimed||=v.claimed;a.qty=a.qty.map((x,i)=>x||Math.min(1,v.qty[i]));}
+          }
+        }
         else if (field === 'records') {
           item.records ??= {};
           for (const [id, row] of Object.entries(value)) {
@@ -286,14 +309,14 @@ const OrchardExpedition = (() => {
   const newRoutes = ['pressure', 'graft', 'weighted', 'shelter', 'compost'];
 
   const gardenRoutes = ['reservoir', 'scion', 'pulley', 'monsoon', 'mulch'];
-  function packChallenge(id, variant, clock, rules = engine.markets.includes(variant) ? 22 : engine.lostKinds.includes(variant) ? 21 : gardenRoutes.includes(variant) ? 19 : 18) {
+  function packChallenge(id, variant, clock, rules = engine.festival.includes(variant) ? 23 : engine.markets.includes(variant) ? 22 : engine.lostKinds.includes(variant) ? 21 : gardenRoutes.includes(variant) ? 19 : 18) {
     return validInt(id, 1, engine.TOTAL) && (variant === 'campaign' || Object.hasOwn(engine.routeModes, variant)) &&
-      [13, 18, 19, 21, 22].includes(rules) && (rules>=22 || !engine.markets.includes(variant)) && (rules >= 21 || !engine.lostKinds.includes(variant)) && (rules >= 18 || !newRoutes.includes(variant)) && (rules >= 19 || !gardenRoutes.includes(variant)) &&
+      [13, 18, 19, 21, 22, 23].includes(rules) && (rules>=23 || !engine.festival.includes(variant)) && (rules>=22 || !engine.markets.includes(variant)) && (rules >= 21 || !engine.lostKinds.includes(variant)) && (rules >= 18 || !newRoutes.includes(variant)) && (rules >= 19 || !gardenRoutes.includes(variant)) &&
       ['standard', 'relaxed', 'sprint'].includes(clock) ? 'FR' + rules + '.' + id + '.' + variant + '.' + clock : null;
   }
 
   function openChallenge(text) {
-    const [, rule, raw, variant, clock] = /^FR(13|18|19|21|22)\.([1-9]\d{0,4})\.([a-z]+)\.(standard|relaxed|sprint)$/.exec(String(text).trim()) ?? [];
+    const [, rule, raw, variant, clock] = /^FR(13|18|19|21|22|23)\.([1-9]\d{0,4})\.([a-z]+)\.(standard|relaxed|sprint)$/.exec(String(text).trim()) ?? [];
     return packChallenge(Number(raw), variant, clock, Number(rule)) ? { id: Number(raw), variant, clock, rules: Number(rule) } : null;
   }
 

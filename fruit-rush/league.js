@@ -11,7 +11,13 @@
   const address=$('m-address'),ready=$('m-go');
   const say=s=>{text('m-lan-msg',s);if(gameRace)text('market-live',s);};
   function send(type,body){native?.raceSend?.(JSON.stringify({type,body}));}
+  window.pearlSend=send;
+  window.pearlPaired=()=>paired&&!gameRace;
+  window.pearlProgress=()=>{
+    if(window.leagueRace()&&paired)send('progress',activeRun.actions.map(a=>a.slice(0,3)));
+  };
   function reset(){
+    window.pearlDisconnect?.();
     native?.raceClose?.();host=paired=false;gameRace=race=null;
     ready.hidden=true;address.textContent='';$('market-live').hidden=true;
   }
@@ -31,24 +37,36 @@
     panel.close();
     start(race.id,true,null,false,null,null,null,null,{variant:race.kind,modifier:'clean'});
     gameRace=activeRun;
+    window.pearlDisconnect?.();
     $('market-live').hidden=false;
     say('Nearby race · Same board · Boosters off');
   }
   const movesOK=actions=>Array.isArray(actions)&&actions.length<=64&&actions.every(a=>Array.isArray(a)&&a.length===3&&a[0]==='swap'&&a.slice(1).every(i=>Number.isInteger(i)&&i>=0&&i<64));
   window.marketPacket=s=>{
-    if(s.startsWith('room:')){address.textContent=s.slice(5);say('Enter this address and code on the second phone.');return;}
+    if(s.startsWith('room:')){address.textContent=s.slice(5);window.pearlInvite?.(s.slice(5));say('Enter this address and code on the second phone.');return;}
     if(s==='closed'){
       const done=race?.local&&race?.other?raceResult():'Connection ended. Check Wi-Fi and the room address.';
       reset();say(done);return;
     }
     if(s==='paired'){
-      paired=true;
+      paired=true;window.pearlTrading?.();
       if(host){send('offer',selection);say('Waiting for the other player…');}else say('Connected · waiting for level');
       return;
     }
     if(!paired||!s.startsWith('packet:'))return;
     try{
       const {type,body}=JSON.parse(s.slice(7));
+      if(type==='trade'&&!gameRace){window.pearlTradePacket?.(body);return;}
+      if(type==='progress'&&gameRace&&race&&!race.other&&movesOK(body)&&body.length>(race.progress||0)){
+        const p=expedition.replay({day:null,week:null,id:race.id,variant:race.kind,routeModifier:'clean',practice:true,actions:body});
+        if(p){
+          race.progress=body.length;
+          const goals=p.state.goals;
+          const done=goals.reduce((v,g)=>v+Math.min(1,engine.goalValue(p.state,g)/g.amount),0);
+          say('Rival · '+p.state.score+' points · '+p.state.moves+' moves left · '+Math.floor(done*100/goals.length)+'%');
+        }
+        return;
+      }
       if(type==='offer'&&!host&&!race&&engine.markets.includes(body.kind)&&Number.isInteger(body.id)&&body.id>0&&body.id<=10000){
         race={id:body.id,kind:body.kind};
         say(engine.routeModes[body.kind].title+' · Level '+body.id);
@@ -78,6 +96,14 @@
   window.leagueRound=()=>{if(gameRace&&activeRun!==gameRace)reset();};
   window.leagueRace=()=>!!race&&gameRace===activeRun;
   window.leagueFinish=won=>{
+    if(won&&weeklyWeek===week()&&!activeRun.duel){
+      const verified=expedition.scoreCard(activeRun);
+      if(verified){
+        const day=FruitJournal.dayNumber();
+        store('played-'+verified.division,{day,actions:JSON.stringify(verified.actions)});
+        window.pearlRecord?.(code,day,verified.division,verified.score);
+      }
+    }
     if(connected && won && weeklyWeek===week()&&!activeRun.duel)publish();
     if(!window.leagueRace())return '';
     race.local={score:state.score,moves:state.moves,won};
@@ -87,7 +113,7 @@
   // Public beta. The wire format contains only a random tag, week, division and swaps.
   const generateTag=()=>[...crypto.getRandomValues(new Uint8Array(4))].map(x=>x.toString(16).padStart(2,'0')).join('').toUpperCase();
   const code=read('player',null)||generateTag();
-  store('player',code);
+  store('player',code);window.pearlTag=code;
   const friends=new Set(read('friends',[]));
   let filter=false, socket, ping, liveWeek, connected=false;
   const scoreboard=new Map();
@@ -96,16 +122,17 @@
   const status=s=>text('m-wstatus',s);
   function accept(row){
     if(typeof row?.tag!=='string'||!tagPattern.test(row.tag)||row.week!==week()||!['rookie','advanced'].includes(row.division)||!movesOK(row.actions))return;
-    const token=row.tag+row.division+JSON.stringify(row.actions);
+    const token=row.tag+row.division+JSON.stringify(row.actions)+'-'+row.day;
     if(checked.has(token))return;
     if(checked.size>300)checked.clear();
     checked.add(token);
     const card=expedition.verifyCard({version:2,week:row.week,division:row.division,actions:row.actions},week());
     if(!card)return;
+    if(Number.isInteger(row.day)&&expedition.weekOf(row.day)===week())window.pearlRecord?.(row.tag,row.day,card.division,card.score);
     const id=row.tag+card.division;
     const prior=scoreboard.get(id);
     if(prior&&compareRuns(card,prior)<=0)return;
-    scoreboard.set(id,{tag:row.tag,week:row.week,score:card.score,moves:card.moves,division:card.division,actions:card.actions});
+    scoreboard.set(id,{tag:row.tag,day:row.day,week:row.week,score:card.score,moves:card.moves,division:card.division,actions:card.actions});
     if(scoreboard.size>90){
       const tail=[...scoreboard.entries()].filter(([,s])=>s.tag!==code&&!friends.has(s.tag)).sort((a,b)=>a[1].score-b[1].score);
       if(tail.length)scoreboard.delete(tail[0][0]);
@@ -125,7 +152,8 @@
   }
   function personal(){
     return [supplies.expedition.latest,supplies.expedition.advanced].filter(c=>c?.week===week()).map(c=>({
-      tag:code,week:week(),division:c.division,actions:c.actions.map(a=>a.slice(0,3))
+      tag:code,week:week(),division:c.division,actions:c.actions.map(a=>a.slice(0,3)),
+      day:read('played-'+c.division,{}).actions===JSON.stringify(c.actions)?read('played-'+c.division,{}).day:undefined
     }));
   }
   let loaded=false;

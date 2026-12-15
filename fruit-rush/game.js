@@ -102,7 +102,7 @@ try {
   if (Array.isArray(saved.cosmetics)) supplies.cosmetics = skins.filter(item => item === 'orchard' || saved.cosmetics.includes(item));
   if (supplies.cosmetics.includes(saved.cosmetic)) supplies.cosmetic = saved.cosmetic;
   supplies.timeRecords = Object.fromEntries(Object.entries(saved.timeRecords ?? {}).filter(([id, entry]) =>
-    /^(campaign|waterway|vines|drops|gates|fork|delivery|finale|islands|chutes|lanes|weeds|shields|shortcut|detour|bridge|sluice|switchlane|nursery|lock|dispenser|crossgate|medley|pollinate|valves|packing|tide|lantern|storm|relay|carry|ripe|lift|draftsun|draftcanopy|draftrain|trek|teamharvest|pressure|graft|weighted|shelter|compost|reservoir|scion|pulley|monsoon|mulch|flutter|glow|minerals|goldgate|honey|roots|cache|monkey|fork|delivery|finale):[1-9]\d{0,4}:(standard|sprint|relaxed)$/.test(id) &&
+    /^(campaign|waterway|vines|drops|gates|fork|delivery|finale|islands|chutes|lanes|weeds|shields|shortcut|detour|bridge|sluice|switchlane|nursery|lock|dispenser|crossgate|medley|pollinate|valves|packing|tide|lantern|storm|relay|carry|ripe|lift|draftsun|draftcanopy|draftrain|trek|teamharvest|pressure|graft|weighted|shelter|compost|reservoir|scion|pulley|monsoon|mulch|flutter|glow|minerals|goldgate|honey|roots|cache|monkey|crystal|blanket|baskets|crown|fork|delivery|finale):[1-9]\d{0,4}:(standard|sprint|relaxed)$/.test(id) &&
     Number.isInteger(entry) && entry > 0 && entry <= 1800));
   if (saved.race && saved.race.day === null && saved.race.week === null && Array.isArray(saved.race.actions) &&
     saved.race.actions.length <= 64) supplies.race = saved.race;
@@ -134,7 +134,7 @@ function readExpedition(raw = {}) {
         .map((score, index) => ({ ...score, player: score.player === 1 || score.player === 2 ? score.player : index % 2 + 1 }))
     } : null,
     routes: [...new Set((Array.isArray(raw.routes) ? raw.routes : []).filter(id =>
-      typeof id === 'string' && /^(waterway|vines|drops|gates|fork|delivery|finale|islands|chutes|lanes|weeds|shields|shortcut|detour|bridge|sluice|switchlane|nursery|lock|dispenser|crossgate|medley|pollinate|valves|packing|tide|lantern|storm|relay|carry|ripe|lift|draftsun|draftcanopy|draftrain|trek|teamharvest|pressure|graft|weighted|shelter|compost|reservoir|scion|pulley|monsoon|mulch|flutter|glow|minerals|goldgate|honey|roots|cache|monkey):[1-9]\d{0,4}$/.test(id)))],
+      typeof id === 'string' && /^(waterway|vines|drops|gates|fork|delivery|finale|islands|chutes|lanes|weeds|shields|shortcut|detour|bridge|sluice|switchlane|nursery|lock|dispenser|crossgate|medley|pollinate|valves|packing|tide|lantern|storm|relay|carry|ripe|lift|draftsun|draftcanopy|draftrain|trek|teamharvest|pressure|graft|weighted|shelter|compost|reservoir|scion|pulley|monsoon|mulch|flutter|glow|minerals|goldgate|honey|roots|cache|monkey|crystal|blanket|baskets|crown):[1-9]\d{0,4}$/.test(id)))],
     medalOrchards: Object.fromEntries(Object.entries(raw.medalOrchards ?? {}).filter(([key, medals]) =>
       /^\d+$/.test(key) && Number(key) >= 1 && Number(key) <= 100 && Array.isArray(medals))
       .map(([key, medals]) => [key, ids(medals).filter(id => id < nutrition.fruits.length * 2)])),
@@ -237,7 +237,8 @@ function renderBoard(values = state.board, crates = state.crates, hits = [], mov
     cell.classList.toggle('alt', (row + col) % 2 === 1);
     const layers = routeBlocks.get(index);
     const milestone = route?.objective;
-    const trailMark = route?.kind === 'monkey' && route.track.includes(index) ? 'monkey' :
+    const trailMark = layers && engine.festival.includes(route.kind) ? (route.track.includes(index)?'crystal':'blanket') :
+      route?.kind === 'monkey' && route.track.includes(index) ? 'monkey' :
       route?.kind === 'roots' && route.track.includes(index) ? (route.track[0] === index ? 'root-tip' : 'root') :
       layers && ['honey','cache'].includes(route.kind) ? route.kind :
       route?.kind === 'flutter' && route.track.includes(index) ? 'butterfly' :
@@ -251,7 +252,7 @@ function renderBoard(values = state.board, crates = state.crates, hits = [], mov
       route?.pending.includes(index) ? (route.kind === 'pressure' ? 'pressure' : 'gate') :
       route?.kind === 'shelter' && route.track.includes(index) ? 'shelter' :
       route?.transport?.includes(index) ? (['monsoon', 'shelter', 'lanes', 'switchlane', 'medley', 'storm'].includes(route.kind) ? 'lane' : route.kind === 'sluice' ? 'sluice' : 'chute') : route?.pods.includes(index) ? (['pulley', 'weighted', 'lift'].includes(route.kind) ? 'lift-basket' : 'pod') :
-      layers ? (['vines', 'weeds'].includes(route.kind) ? 'vine' : route.kind === 'shields' ? 'shield' : ['graft', 'compost', 'scion', 'mulch'].includes(route.kind) ? route.kind : 'dam') : route?.track.includes(index) ? 'water' :
+      layers ? (['vines', 'weeds'].includes(route.kind) ? 'vine' : route.kind === 'shields' ? 'shield' : ['graft', 'compost', 'scion', 'mulch'].includes(route.kind) ? route.kind : 'dam') : route?.track.includes(index) && !engine.festival.includes(route.kind) ? 'water' :
       ['drops', 'delivery'].includes(route?.kind) && (route.kind !== 'delivery' || route.podTags?.[col]) &&
       (row === engine.WIDTH - 1 || route.exits.includes(index)) ? 'exit' : '');
     cell.dataset.routeTile = routeTile;
@@ -265,6 +266,8 @@ function renderBoard(values = state.board, crates = state.crates, hits = [], mov
     }
     if (routeTile === 'scion' || routeTile === 'mulch') cell.children[3].textContent = routeTile === 'scion' ? '✧' : '♻';
     if (route?.kind === 'reservoir' && route.track.includes(index)) cell.children[3].textContent = route.track[0] === index ? 'W' : 'E';
+    if(routeTile==='crystal')cell.children[3].textContent='◆';
+    if(routeTile==='blanket')cell.children[3].textContent=layers===2?'Ⅱ':'◉';
     if (routeTile === 'butterfly') cell.children[3].textContent = '🦋';
     if (routeTile === 'firefly') cell.children[3].textContent = '✦' + layers;
     if (routeTile === 'gold-key') cell.children[3].textContent = '⚿';
@@ -467,6 +470,7 @@ function start(id, isPractice = false, day = null, withSeed = false, giant = nul
   window.gardenRound?.();
   window.lostRound?.();
   window.marketRound?.();
+  window.pearlRound?.();
   window.jubileeRound?.();
   window.forgeWeeklyStart?.();
   if (!restored || mode.run) persistSupplies();
@@ -571,6 +575,7 @@ async function slide(a, b, failed = false) {
   const x = to.x - from.x;
   const y = to.y - from.y;
   const duration = (failed ? 205 : 150) * pace();
+  if(await window.pearlSwap?.(a,b,x,y,failed,duration))return;
   await Promise.all([a, b].map((index, order) => {
     const direction = order === 0 ? 1 : -1;
     const travel = 'translate(' + x * direction + 'px,' + y * direction + 'px)';
@@ -598,6 +603,7 @@ async function trySwap(a, b) {
     review.moves++;
     logMove(choice == null ? ['swap', a, b] : ['swap', a, b, choice]);
     persistSupplies();
+    window.pearlProgress?.();
   }
   await slide(a, b, !result);
   if (!result) {
@@ -635,7 +641,7 @@ async function showMove(result) {
       hadFinale = true;
       showBoardEffect('combo-toast', 'Finale board open!');
     }
-    if(frame.moved.length) window.marketDrop?.(frame);
+    if(frame.moved.length) {window.marketDrop?.(frame);window.pearlImpact?.(frame);}
     const gained = frame.score - priorScore;
     if (gained > 0 && supplies.options.scoreFx !== 'off') {
       showBoardEffect('score-pop', '+' + number(gained));
@@ -1269,7 +1275,9 @@ function finish(won) {
     dailyDay !== null ? 'daily:' + dailyDay : 'campaign:' + level.number;
   const freshGold = won && !practice && !activeRun.duel && !journal.coinClaims.includes(goldKey);
   const moveGold = freshGold ? Math.min(9, state.moves) : 0;
-  const gold = freshGold ? 10 + stars * 5 + moveGold : 0;
+  const treasure=freshGold?(level.route?.prize||0):0;
+  if(treasure)expeditionNotes.push('Hidden treasure · +'+treasure+' gold');
+  const gold = freshGold ? 10 + treasure + stars * 5 + moveGold : 0;
   const firstWin = won && !practice && !level.route && weeklyWeek === null && dailyDay === null &&
     !progress[level.number] && activeRun.firstAttempt;
   if (firstWin && !journal.firstWins.includes(level.number)) journal.firstWins.push(level.number);
@@ -1282,7 +1290,7 @@ function finish(won) {
   if (gold) {
     journal.coins += gold;
     journal.coinClaims.push(goldKey);
-    recordGold((level.route ? engine.routeModes[level.route.kind].title : 'Level') + ' ' + level.number, gold, { base: 10, stars, starGold: stars * 5, moveGold, balanceBefore: previousGold });
+    recordGold((level.route ? engine.routeModes[level.route.kind].title : 'Level') + ' ' + level.number, gold, { base: 10+treasure, stars, starGold: stars * 5, moveGold, balanceBefore: previousGold });
   }
   const records = supplies.expedition.best;
   const personal = weeklyWeek === null && dailyDay === null ? records[level.number] : null;
@@ -1303,7 +1311,7 @@ function finish(won) {
     }
   } else if (level.route) {
     const key = level.route.kind + ':' + level.number;
-    if(won && !practice && engine.markets.includes(level.route.kind)){
+    if(won && !practice && (engine.markets.includes(level.route.kind)||engine.festival.includes(level.route.kind))){
       if (!supplies.expedition.routes.includes(key)) FruitJournal.recordFruit(journal,state.counts);
       expeditionNotes.push(...recordFruitBadges());
       talentRewards = FruitJournal.awardTalents(supplies, review.talents);
@@ -1436,6 +1444,8 @@ function finish(won) {
   window.gardenReview?.(won);
   window.lostReview?.(won, stars);
   window.marketReview?.(won);
+  window.pearlReview?.(won,stars);
+  window.studioReview?.(won,stars);
   if (activeRun.deadline) $('review-time').textContent = activeRun.expired ? 'Countdown ended. This attempt is closed.' :
     Math.max(0, Math.ceil((activeRun.deadline - Date.now()) / 1000)) + ' seconds remaining';
   window.orchardLocalizeRound?.();
@@ -1900,6 +1910,7 @@ function openHome() {
   window.valleyHome?.();
   window.lostHome?.();
   window.marketHome?.();
+  window.pearlHome?.();
 }
 
 $('step-home').addEventListener('click', openHome);

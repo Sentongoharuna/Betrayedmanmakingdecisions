@@ -476,7 +476,32 @@ const FruitArt = (() => {
       }
       ctx.restore();
     }
-    return sprite ? canvas : canvas.toDataURL('image/webp', .92);
+    // Wet skin catchlights, fine lenticels and colour reflected from the board.
+    if(resolution>=176){
+      ctx.save();ctx.globalCompositeOperation='source-atop';
+      const reflected=ctx.createLinearGradient(12,18,37,90);
+      reflected.addColorStop(0,'#fff7c22b');reflected.addColorStop(.3,'#ffffff00');
+      reflected.addColorStop(.7,'#7621380f');reflected.addColorStop(.87,'#310e390f');reflected.addColorStop(1,'#7ffff354');
+      ctx.fillStyle=reflected;ctx.fillRect(0,0,100,100);
+      const grain=[0,1,2,3,5,6,9,10,11,12,13,14].includes(id);
+      if(grain&&resolution>=260){
+        let seed=(id+1)*731;
+        const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+        for(let i=0;i<(id===14||id===13?930:390);i++){
+          const x=11+rand()*78,y=20+rand()*69,r=.07+.28*rand();
+          oval(ctx,x,y,r,r*.86,-.4,'#52152c27');
+          oval(ctx,x-.04,y+.17,r*.68,r*.45,-.34,'#ffffdc57');
+        }
+      }
+      for(const [x,y,r] of dewPoints[id]){
+        const lens=ctx.createRadialGradient(x-r*.45,y-r*.5,0,x,y,2*r);
+        lens.addColorStop(0,'#ffffff73');lens.addColorStop(.62,'#e3fffe10');lens.addColorStop(1,'#bffaff00');
+        oval(ctx,x,y,r*2,r*2,0,lens);
+        oval(ctx,x+r*.32,y+r*.52,r*.35,r*.085,-.52,'#fffbd9c7');
+      }
+      ctx.restore();
+    }
+    return sprite ? canvas : canvas.toDataURL('image/webp', .95);
   }
 
   let installed;
@@ -509,5 +534,5 @@ const FruitArt = (() => {
     idle(upgrade);
   }
 
-  return { install, interior: id=>render(id,224,true,true), sprite: id => render(id, 96, false, true), section: id => render(id, 640, true) };
+  return { install, interior: id=>render(id,224,true,true), sprite: (id,size=96) => render(id, size, false, true), section: id => render(id, 640, true) };
 })();

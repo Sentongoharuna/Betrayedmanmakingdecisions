@@ -337,6 +337,50 @@ async function run() {
         await page.locator('#m-add').click();
         assert.match(await page.locator('#m-wstatus').textContent(),/added/);
         await page.screenshot({path:path.join(target,'market-friends.png')});
+        if(process.env.ORCHARD_DECODE_QR){
+          const code=await page.evaluate(()=>{
+            pearlInvite('192.168.254.183:52001#123456');
+            const c=document.getElementById('pearl-qr');
+            return window.jsQR(c.getContext('2d').getImageData(0,0,c.width,c.height).data,c.width,c.height)?.data;
+          });
+          assert.equal(code,'FR23:192.168.254.183:52001#123456');
+        }
+        await page.locator('#market-home').click();
+        await page.locator('#pearl-open').click();
+        await page.locator('#p-id').fill('1');
+        await page.locator('#p-id').press('Tab');
+        await page.locator('#p-path button').last().click();
+        assert.equal(await page.locator('#p-play').isDisabled(),false);
+        await page.screenshot({path:path.join(target,'pearl-cup.png')});
+        for(const kind of ['crown','crystal','blanket','baskets']){
+          if(kind!=='crown')await page.locator('#p-modes button').nth(game.festival.indexOf(kind)).click();
+          await page.locator('#p-play').click();
+          assert.equal(await page.evaluate(()=>activeRun.variant),kind);
+          await page.screenshot({path:path.join(target,'pearl-'+kind+'.png')});
+          await page.evaluate(async()=>{for(const move of level.solution){if(finished)break;await trySwap(...move);}});
+          await page.locator('#result[open]').waitFor({timeout:5000});
+          assert.match(await page.locator('#result-title').textContent(),/cleared/i);
+          if(kind==='crown')assert.match(await page.locator('#pearl-earned').textContent(),/champion/i);
+          await page.locator('#p-studio summary').click();
+          await page.locator('#p-add').click();
+          await page.locator('#p-quality').selectOption('hd');
+          assert.ok(await page.evaluate(()=>pearlCut().frames.some(s=>s.podium)&&pearlCut().hd));
+          await page.locator('#pearl-next').click();
+        }
+        await page.locator('#p-tabs [data-tab="album"]').click();
+        assert.equal(await page.locator('#p-grid button').count(),15);
+        assert.ok(await page.locator('#p-grid button[data-empty=false]').count()>0);
+        await page.screenshot({path:path.join(target,'pearl-season.png')});
+        await page.locator('#p-tabs [data-tab="motion"]').click();
+        await page.locator('#p-fruit').selectOption('11');
+        await page.locator('#p-spin').selectOption('bold');
+        await page.screenshot({path:path.join(target,'pearl-motion.png')});
+        await page.reload();
+        await page.locator('#pearl-open').click();
+        await page.locator('#p-tabs [data-tab="motion"]').click();
+        assert.equal(await page.locator('#p-spin').inputValue(),'bold');
+        assert.equal(await page.evaluate(()=>saveEnvelope(true).extras.festival.cups.includes(1)),true);
+        console.log('Verified room QR, Pearl Cup championship and three challenges, seasonal deck, saved controls and highlight reel.');
         console.log('Verified four Uganda market victories, card album, per-profile effects and friend list.');
         console.log('Verified trail seals, treasure, village restoration, weekly chest, saved claim and companion launch.');
       }

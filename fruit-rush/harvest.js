@@ -57,6 +57,10 @@
       honey:route.blockers.length+' honey traps · clear beside each one',
       roots:route.track.length?'Next root at '+expedition.coordinate(route.track[0])+' · follow the line':'Roots clear · finish your score',
       cache:route.opened+'/'+route.total+' crates'+(route.output?' · '+route.output+' revealed':' · uncover powers'),
+      crystal:route.opened+'/'+route.total+' crystals · use fruit powers',
+      blanket:route.opened+'/'+route.total+' treasures · match beside the covers',
+      baskets:'Fill each fruit basket shown in Goals',
+      crown:'Pearl Cup · '+route.opened+'/'+route.total+' tiles · fill the final basket',
       monkey:route.opened+'/'+route.total+' in basket · '+route.stolen+' stolen · '+(route.guard?'Shield '+route.guard:'Hit the monkey'),
       minerals: route.total + ' mg ' + route.mineral + ' · 10 g per fruit',
       goldgate: route.stage < 2 ? 'Key ' + (route.stage + 1) + ' of 2 · ' + (route.pending.length ? expedition.coordinate(route.pending[0]) : '') :

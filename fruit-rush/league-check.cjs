@@ -39,6 +39,10 @@ for(const {ctx} of [a,b]){
  const l=engine.routeLevel(engine.generate(ctx.activeRun.id),ctx.activeRun.variant);
  ctx.state=engine.createState(l);
  for(const pair of l.solution){if(engine.complete(ctx.state))break;engine.play(ctx.state,...pair);ctx.activeRun.actions.push(['swap',...pair]);}
+ ctx.pearlProgress();
+ const target=ctx===a.ctx?b:a;
+ target.ctx.marketPacket('packet:'+(ctx===a.ctx?a:b).pending.shift());
+ assert.match(target.$('market-live').textContent,/Rival .*100%/);
  ctx.leagueFinish(true);
 }
 a.ctx.marketPacket('packet:'+b.pending.shift());b.ctx.marketPacket('packet:'+a.pending.shift());

@@ -72,6 +72,7 @@ public final class FruitRushActivity extends Activity {
     private String selectingCloudProfile;
     private String comparedCloudKey;
     private byte[] comparedCloudDigest;
+    private static final int MAX_VIDEO_BYTES = 32000000;
     private static final int MAX_BACKUP_BYTES = 4500000;
     private WebView game;
     private boolean pageReady;
@@ -154,6 +155,17 @@ public final class FruitRushActivity extends Activity {
                 return true;
             }
         });
+        pearl=new PearlDevice(this,(name,value)->{if(pageReady)notifyGame(name,value);});
+        game.setWebChromeClient(new android.webkit.WebChromeClient(){
+            @Override public boolean onShowFileChooser(WebView view,android.webkit.ValueCallback<Uri[]> callback,FileChooserParams params){
+                if(!pageReady||view.getUrl()==null||!isGamePage(Uri.parse(view.getUrl()))||qrPick!=null)return false;
+                qrPick=callback;
+                try{
+                    startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"),416);
+                }catch(ActivityNotFoundException e){qrPick=null;callback.onReceiveValue(null);}
+                return true;
+            }
+        });
         game.addJavascriptInterface(new OrchardDevice(), "OrchardDevice");
         setContentView(game);
         game.loadUrl("https://" + HOST + GAME_PATH);
@@ -164,6 +176,7 @@ public final class FruitRushActivity extends Activity {
     protected void onResume() {
         super.onResume();
         foreground = true;
+        pearl.foreground(true);
         if (wantsAudio) requestGameAudio();
         if (pageReady) notifyGame("orchardPerformanceChanged", "");
     }
@@ -171,6 +184,7 @@ public final class FruitRushActivity extends Activity {
     @Override
     protected void onPause() {
         foreground = false;
+        pearl.foreground(false);
         releaseGameAudio();
         if (speech != null) speech.stop();
         super.onPause();
@@ -365,21 +379,30 @@ public final class FruitRushActivity extends Activity {
         }
     }
 
+    private PearlDevice pearl;
+    private android.webkit.ValueCallback<Uri[]> qrPick;
     private OrchardRace room;
     private volatile OrchardMontage montage;
     private File mp4(){ return new File(getCacheDir(),"pending-market-montage.mp4"); }
     private final class OrchardDevice {
+        @JavascriptInterface public void rooms(boolean on){runOnUiThread(()->pearl.discover(on));}
+        @JavascriptInterface public void display(boolean tilt,int cap){runOnUiThread(()->pearl.set(tilt,cap));}
         @JavascriptInterface
         public synchronized void raceOpen(String address){
             if(address==null || address.length()>40)return;
             raceClose();
-            room=new OrchardRace(message->notifyGame("marketPacket",message));
+            room=new OrchardRace(message->{
+                if(message.startsWith("room:")){
+                    int port=Integer.parseInt(message.split("[:#]")[2]);runOnUiThread(()->pearl.announce(port));
+                }else if(message.equals("paired")||message.equals("closed"))runOnUiThread(()->pearl.announce(0));
+                notifyGame("marketPacket",message);
+            });
             room.open(address);
         }
         @JavascriptInterface
         public synchronized void raceSend(String message){ if(room!=null)room.send(message); }
         @JavascriptInterface
-        public synchronized void raceClose(){if(room!=null)room.close();room=null;}
+        public synchronized void raceClose(){if(room!=null)room.close();room=null;runOnUiThread(()->pearl.announce(0));}
         @JavascriptInterface
         public synchronized boolean beginMontage(int w,int h,int frames,String song){
             abortMontage();
@@ -403,7 +426,7 @@ public final class FruitRushActivity extends Activity {
             if(montage==null)return false;
             try{
                 montage.finish();montage.close();montage=null;
-                if(mp4().length()<256||mp4().length()>MAX_BACKUP_BYTES)throw new IOException();
+                if(mp4().length()<256||mp4().length()>MAX_VIDEO_BYTES)throw new IOException();
                 runOnUiThread(()->openPicker(new Intent(Intent.ACTION_CREATE_DOCUMENT)
                     .addCategory(Intent.CATEGORY_OPENABLE).setType("video/mp4")
                     .putExtra(Intent.EXTRA_TITLE,"Fruit-Rush-Montage.mp4"),SAVE_MP4));
@@ -780,6 +803,14 @@ public final class FruitRushActivity extends Activity {
     @Override
     protected void onActivityResult(int request, int result, Intent returned) {
         super.onActivityResult(request, result, returned);
+        if(request==416){
+            if(qrPick!=null){
+                Uri uri=result==RESULT_OK&&returned!=null?returned.getData():null;
+                boolean allowed=uri!=null&&"content".equals(uri.getScheme());
+                qrPick.onReceiveValue(allowed?new Uri[]{uri}:null);qrPick=null;
+            }
+            return;
+        }
         if (request == LINK_CLOUD) {
             String profile = selectingCloudProfile;
             selectingCloudProfile = null;
@@ -812,7 +843,7 @@ public final class FruitRushActivity extends Activity {
                     try (InputStream in = new FileInputStream(staged);
                          OutputStream out = getContentResolver().openOutputStream(location, "wt")) {
                         if (out == null) throw new IOException("Backup file unavailable");
-                        copyBackup(in, out);
+                        copyFile(in,out,request==SAVE_MP4?MAX_VIDEO_BYTES:MAX_BACKUP_BYTES);
                     }
                     if (request == SAVE_VIDEO || request == SAVE_MP4) notifyGame("fruitHighlightStatus", "Replay video saved.");
                     else if (request == SAVE_HIGHLIGHT) notifyGame("fruitHighlightStatus", "Replay GIF saved.");
@@ -838,11 +869,14 @@ public final class FruitRushActivity extends Activity {
     }
 
     private static void copyBackup(InputStream in, OutputStream out) throws IOException {
+        copyFile(in,out,MAX_BACKUP_BYTES);
+    }
+    private static void copyFile(InputStream in, OutputStream out,int limit) throws IOException {
         byte[] buffer = new byte[8192];
         int total = 0;
         for (int count; (count = in.read(buffer)) != -1; ) {
             total += count;
-            if (total > MAX_BACKUP_BYTES) throw new IOException("Backup file too large");
+            if (total > limit) throw new IOException("Backup file too large");
             out.write(buffer, 0, count);
         }
     }
@@ -863,6 +897,8 @@ public final class FruitRushActivity extends Activity {
             try { removeFoldingListener.invoke(foldingComponent, foldingListener); }
             catch (ReflectiveOperationException | RuntimeException ignored) {}
         }
+        pearl.release();
+        if(qrPick!=null)qrPick.onReceiveValue(null);
         if(room!=null)room.close();
         if(montage!=null)montage.close();
         cloudIo.shutdown();

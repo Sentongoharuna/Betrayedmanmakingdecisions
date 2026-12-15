@@ -51,7 +51,9 @@ function describeRoute() {
   const kind = routeKind.value;
   const reward = routeRecord.routes.includes(kind + ':' + id) ? 'Reward collected.' : 'First clear earns one Harvest.';
   $('route-help').textContent = engine.routeModes[kind].help + ' ' + reward;
-  $('route-play').disabled = !Number.isInteger(id) || id < 1 || id > unlocked;
+  const locked=kind==='crown'&&!engine.markets.every(k=>routeRecord.routes.includes(k+':'+id));
+  if(locked)$('route-help').textContent+=' Earn the four city seals in Pearl Cup to play for rewards.';
+  $('route-play').disabled = locked || !Number.isInteger(id) || id < 1 || id > unlocked;
   $('route-practice').disabled = !Number.isInteger(id) || id < 1 || id > engine.TOTAL;
 }
 

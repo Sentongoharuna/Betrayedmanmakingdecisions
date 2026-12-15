@@ -281,17 +281,20 @@
 
 // Sample the selected range, including every selected move and the final board.
 $('m-mp4').onclick=async()=>{
-  const device=window.OrchardDevice, edit=clipData(activeRun);
+  const device=window.OrchardDevice, edit=window.pearlCut?.()??clipData(activeRun);
   if(!device?.beginMontage||!edit)return;
   const canvas=document.createElement('canvas'), notify=window.fruitHighlightStatus;
+  const rate=edit.hd?24:12;
   canvas.width=edit.frame==='landscape'?768:512;canvas.height=edit.frame==='portrait'?768:512;
+  if(edit.hd){canvas.width=edit.frame==='landscape'?1920:1080;canvas.height=edit.frame==='portrait'?1920:1080;}
   const ink=canvas.getContext('2d');
   const sequence=[];
   for(const step of edit.frames){
-    const ticks=Math.max(2,Math.round((step.hits.length?4:6)/edit.speed));
+    const ticks=step.podium?rate:Math.max(2,Math.round(rate/12*(step.hits.length?4:6)/edit.speed));
     for(let n=0;n<ticks;n++)sequence.push([step,n/ticks]);
   }
-  if(sequence.length>240){notify('This cut exceeds 20 seconds. Shorten the range or increase playback speed.');return;}
+  if(sequence.length>rate*20){notify('This cut exceeds 20 seconds. Shorten the range or increase playback speed.');return;}
+  $('keep-review').click();
   $('m-mp4').disabled=true;
   try{
     notify('Preparing montage…');
@@ -303,12 +306,12 @@ $('m-mp4').onclick=async()=>{
       const zoom=1+.035*Math.sin(Math.PI*t)*(step.hits.length?1:.25);
       ink.translate(canvas.width*(1-zoom)/2,canvas.height*(1-zoom)/2);
       ink.scale(zoom,zoom);
-      paintReplay(ink,step,true,t);ink.restore();
+      if(step.podium)window.pearlTitle(ink,step,t);else paintReplay(ink,step,true,t);ink.restore();
       if(!device.montageFrame(canvas.toDataURL('image/jpeg',.91).split(',')[1]))throw Error();
       if(i%3===0){notify('Rendering MP4 · '+Math.round(100*(i+1)/sequence.length)+'%');await new Promise(r=>setTimeout(r,1));}
     }
     if(!device.endMontage())throw Error();
     notify('Choose a folder for your MP4.');
-  }catch{device.abortMontage();notify('MP4 could not be encoded. Try a shorter range, silent audio or GIF.');}
+  }catch{device.abortMontage();notify('MP4 could not be encoded. Try Compact quality, a shorter range, silent audio or GIF.');}
   finally{$('m-mp4').disabled=false;}
 };

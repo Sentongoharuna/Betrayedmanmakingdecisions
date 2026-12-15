@@ -13,7 +13,8 @@ import java.util.ArrayDeque;
 
 /** Encodes an edited sequence from local board frames, with an optional generated score. */
 final class OrchardMontage implements Closeable {
-    private static final int RATE=12, SAMPLE=24000;
+    private static final int SAMPLE=24000;
+    private final int rate;
     private final int width,height,maximum;
     private final int[] pixels;
     private final ArrayDeque<Sample> music=new ArrayDeque<>();
@@ -32,15 +33,17 @@ final class OrchardMontage implements Closeable {
         }
     }
     OrchardMontage(File output,int width,int height,int count,String song) throws IOException {
-        if((width!=512&&width!=768)||(height!=512&&height!=768)||count<2||count>240)throw new IOException();
+        boolean full=(width==1920&&height==1080)||(width==1080&&(height==1920||height==1080));
+        rate=full?24:12;
+        if((!full&&((width!=512&&width!=768)||(height!=512&&height!=768)))||count<2||count>20*rate)throw new IOException();
         this.width=width;this.height=height;maximum=count;pixels=new int[width*height];
         try{
             mux=new MediaMuxer(output.getAbsolutePath(),MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
             if("lake".equals(song)||"sun".equals(song))sound("lake".equals(song));
             MediaFormat format=MediaFormat.createVideoFormat("video/avc",width,height);
             format.setInteger(MediaFormat.KEY_COLOR_FORMAT,MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible);
-            format.setInteger(MediaFormat.KEY_BIT_RATE,1100000);
-            format.setInteger(MediaFormat.KEY_FRAME_RATE,RATE);
+            format.setInteger(MediaFormat.KEY_BIT_RATE,full?6600000:1100000);
+            format.setInteger(MediaFormat.KEY_FRAME_RATE,rate);
             format.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL,1);
             video=MediaCodec.createEncoderByType("video/avc");
             video.configure(format,null,null,MediaCodec.CONFIGURE_FLAG_ENCODE);
@@ -54,7 +57,7 @@ final class OrchardMontage implements Closeable {
             format.setInteger(MediaFormat.KEY_AAC_PROFILE,MediaCodecInfo.CodecProfileLevel.AACObjectLC);
             format.setInteger(MediaFormat.KEY_BIT_RATE,64000);
             codec.configure(format,null,null,MediaCodec.CONFIGURE_FLAG_ENCODE);codec.start();
-            int end=maximum*SAMPLE/RATE,at=0, step=lake?7800:5800;
+            int end=maximum*SAMPLE/rate,at=0, step=lake?7800:5800;
             double[] notes=lake?new double[]{294,440,494,587,659,587,440,370}:new double[]{392,494,587,784,659,523,587,494};
             boolean eof=false;
             MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
@@ -120,7 +123,7 @@ final class OrchardMontage implements Closeable {
     }
     private static byte clamp(int n){return (byte)Math.max(0,Math.min(255,n));}
     void append(String jpeg) throws IOException{
-        if(frames>=maximum||jpeg==null||jpeg.length()>900000)throw new IOException();
+        if(frames>=maximum||jpeg==null||jpeg.length()>2600000)throw new IOException();
         byte[] bytes=Base64.decode(jpeg,Base64.NO_WRAP);
         Bitmap bmp=BitmapFactory.decodeByteArray(bytes,0,bytes.length);
         if(bmp==null||bmp.getWidth()!=width||bmp.getHeight()!=height)throw new IOException();
@@ -141,11 +144,11 @@ final class OrchardMontage implements Closeable {
                 }
             }
         }
-        video.queueInputBuffer(slot,0,width*height*3/2,frames*1000000L/RATE,0);frames++;
+        video.queueInputBuffer(slot,0,width*height*3/2,frames*1000000L/rate,0);frames++;
     }
     void finish() throws IOException{
         if(frames!=maximum)throw new IOException();
-        int slot=input();video.queueInputBuffer(slot,0,0,frames*1000000L/RATE,MediaCodec.BUFFER_FLAG_END_OF_STREAM);
+        int slot=input();video.queueInputBuffer(slot,0,0,frames*1000000L/rate,MediaCodec.BUFFER_FLAG_END_OF_STREAM);
         drain(true);audioUntil(Long.MAX_VALUE);
         mux.stop();started=false;
     }

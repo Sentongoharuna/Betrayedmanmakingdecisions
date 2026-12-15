@@ -28,8 +28,9 @@ public final class UpgradeSmoke extends Instrumentation {
         Bundle result = new Bundle();
         try {
             testUpgrade();
-            verifyMontage();
-            result.putString("stream", "Fruit Rush smoke passed: v1.14 save restore, profile isolation, timed clear and H.264 + AAC montage.\n");
+            verifyMontage(512,512,12);
+            verifyMontage(1920,1080,6);
+            result.putString("stream", "Fruit Rush smoke passed: v1.14 save restore, profile isolation, timed clear, compact and 1920x1080 H.264 + AAC montage.\n");
             finish(Activity.RESULT_OK, result);
         } catch (Exception | AssertionError error) {
             result.putString("stream", "Fruit Rush smoke failed: " + error + "\n");
@@ -74,16 +75,16 @@ public final class UpgradeSmoke extends Instrumentation {
         await("timed Review", "document.getElementById('result').open && progress[2] > 0 && !document.getElementById('review-time').hidden");
     }
 
-    private void verifyMontage() throws Exception {
+    private void verifyMontage(int width,int height,int count) throws Exception {
         java.io.File file=new java.io.File(getTargetContext().getCacheDir(),"test-export.mp4");
         Class<?> type=getTargetContext().getClassLoader().loadClass("com.haruna.fruitrush.OrchardMontage");
         java.lang.reflect.Constructor<?> factory=type.getDeclaredConstructor(java.io.File.class,int.class,int.class,int.class,String.class);
         factory.setAccessible(true);
         java.lang.reflect.Method append=type.getDeclaredMethod("append",String.class), finish=type.getDeclaredMethod("finish");
         append.setAccessible(true);finish.setAccessible(true);
-        try(java.io.Closeable movie=(java.io.Closeable)factory.newInstance(file,512,512,12,"sun")){
-            for(int index=0;index<12;index++){
-                String jpeg=evaluate("(()=>{const c=document.createElement('canvas'); c.width=c.height=512; const ctx=c.getContext('2d');ctx.drawImage(FruitArt.sprite("+(index%4+11)+"),0,0,512,512); return c.toDataURL('image/jpeg').split(',')[1];})()");
+        try(java.io.Closeable movie=(java.io.Closeable)factory.newInstance(file,width,height,count,"sun")){
+            for(int index=0;index<count;index++){
+                String jpeg=evaluate("(()=>{const c=document.createElement('canvas'); c.width="+width+";c.height="+height+"; const ctx=c.getContext('2d');ctx.drawImage(FruitArt.sprite("+(index%4+11)+"),0,0,c.width,c.height); return c.toDataURL('image/jpeg').split(',')[1];})()");
                 append.invoke(movie,new JSONArray("["+jpeg+"]").getString(0));
             }
             finish.invoke(movie);
@@ -94,7 +95,11 @@ public final class UpgradeSmoke extends Instrumentation {
             boolean video=false,audio=false;
             for(int t=0;t<tracks.getTrackCount();t++){
                 String mime=tracks.getTrackFormat(t).getString(android.media.MediaFormat.KEY_MIME);
-                video|="video/avc".equals(mime);audio|="audio/mp4a-latm".equals(mime);
+                if("video/avc".equals(mime)){
+                    android.media.MediaFormat fmt=tracks.getTrackFormat(t);
+                    if(fmt.getInteger("width")!=width||fmt.getInteger("height")!=height)throw new AssertionError("Unexpected movie dimensions");
+                    video=true;
+                }audio|="audio/mp4a-latm".equals(mime);
             }
             if(!video||!audio)throw new AssertionError("Missing video or music");
         }finally{tracks.release();file.delete();}

@@ -30,13 +30,14 @@ jobs:
           node fruit-rush/verify-levels.cjs
           mkdir -p build/visuals
           node fruit-rush/difficulty-report.cjs build/difficulty.json
+          npm install --prefix "$RUNNER_TEMP/orchard-ui" --no-audit --no-fund --ignore-scripts playwright-core@1.51.1 jsqr@1.4.0
+          export FRUIT_QR_PATH="$RUNNER_TEMP/orchard-ui/node_modules/jsqr/dist/jsQR.js"
           node fruit-rush/package-game.cjs build/assets/index.html build/difficulty.json
       - name: Run visual checks and review difficulty
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p build/visuals
-          npm install --prefix "$RUNNER_TEMP/orchard-ui" --no-audit --no-fund playwright-core@1.51.1 jsqr@1.4.0
           export NODE_PATH="$RUNNER_TEMP/orchard-ui/node_modules"
           export CHROME_BIN="$(command -v google-chrome || command -v chromium)"
           export ORCHARD_GOLDENS_FILE="$PWD/build/visuals/goldens.json"
@@ -63,7 +64,7 @@ jobs:
           log-accepted-android-sdk-licenses: 'false'
       - name: Build and verify the APK
         env:
-          FRUIT_RUSH_VERSION_NAME: '1.22'
+          FRUIT_RUSH_VERSION_NAME: '1.23'
           FRUIT_RUSH_REQUIRE_STABLE_SIGNING: ${{ vars.FRUIT_RUSH_REQUIRE_STABLE_SIGNING }}
           FRUIT_RUSH_KEYSTORE_B64: ${{ secrets.FRUIT_RUSH_KEYSTORE_B64 }}
           FRUIT_RUSH_KEYSTORE_PASSWORD: ${{ secrets.FRUIT_RUSH_KEYSTORE_PASSWORD }}

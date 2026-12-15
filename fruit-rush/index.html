@@ -28,12 +28,16 @@
   <script defer src="lost.js"></script>
   <script defer src="market.js"></script>
   <script defer src="league.js"></script>
+  <script defer src="festival.js"></script>
+  <script defer src="nearby.js"></script>
+  <script defer src="motion.js"></script>
+  <script defer src="studio.js"></script>
 </head>
 <body>
   <canvas id="landscape" aria-hidden="true"></canvas>
   <main class="shell">
     <header class="top">
-      <div class="brand"><span class="brand-mark" aria-hidden="true"><span class="fruit" data-color="0"></span></span><div><h1>Fruit Rush</h1><p>The Lost Orchard</p></div></div>
+      <div class="brand"><span class="brand-mark" aria-hidden="true"><span class="fruit" data-color="0"></span></span><div><h1>Fruit Rush</h1><p>Pearl Cup</p></div></div>
       <div class="navigation"><button class="coin-total" id="coin-total" aria-label="Gold shop">◉ <b id="gold-total">0</b></button><button id="sound" aria-pressed="false">Sound off</button><button class="map-button" id="map-open">▦ <span>Adventure map</span></button></div>
     </header>
     <nav class="journey" aria-label="Play sequence">
@@ -67,7 +71,7 @@
         <p id="journey-cue" class="journey-cue" hidden role="status"></p>
         <div class="mobile-status"><div class="mobile-goals" id="mobile-goals"></div><div class="live-score">Score <strong id="live-score">0</strong></div></div>
         <p id="board-access-help" class="sr-status">Use arrow keys to move focus. Select a fruit, then select a neighbouring fruit to swap. Select the same fruit again to cancel.</p>
-        <div hidden id="market-live" role="status"></div>
+        <div hidden id="pearl-track" role="status"></div><div hidden id="market-live" role="status"></div>
         <section id="lost-board" hidden></section>
         <section id="garden-controls" class="garden-controls" hidden aria-label="Route choices"></section>
         <div class="board-frame">
@@ -124,6 +128,7 @@
   <dialog id="home" aria-labelledby="home-title">
     <div class="dialog-head"><h2 id="home-title">Fruit Rush</h2><button id="home-close" aria-label="Close Home">×</button></div>
     <p id="home-next"></p>
+    <button id="pearl-open"><span id="pearl-icon"></span><span>Pearl Cup<small id="pearl-home">Four cities · Seasonal cards</small></span><b>›</b></button>
     <button id="market-open"><span id="market-cover"></span><span>Uganda Market Trail<small id="market-next">Four cities · collector cards · friends</small></span><span>›</span></button>
     <button id="lost-open"><span>✦</span><span>Explore the Lost Orchard<small id="lost-home-note">Treasure map · companions · team chests</small></span><span>›</span></button>
     <p class="valley-cloud-note" id="valley-cloud-note" hidden><button id="valley-cloud-compare" type="button">Linked save changed · compare</button></p>
@@ -188,17 +193,30 @@
       <button class="m-wide" id="m-fruit">Fruit talents</button>
     </section>
     <section id="m-cards" hidden>
-      <h3 id="m-count"></h3><p>Collect a fruit in a winning round to keep its card. Earn the specialist badge for a rare edition. Finish a row of five for a Harvest, or five rare cards for a Giant.</p>
+      <button id="pearl-season" class="m-wide">Seasonal album and trades</button><h3 id="m-count"></h3><p>Collect a fruit in a winning round to keep its card. Earn the specialist badge for a rare edition. Finish a row of five for a Harvest, or five rare cards for a Giant.</p>
       <div id="m-album"></div><div id="m-detail"></div><button class="m-wide" id="m-drill">See talents and practise</button>
     </section>
     <section id="m-play" hidden>
-      <h3>Nearby race</h3><p>Connect both phones to the same Wi-Fi or hotspot. Host chooses the level. Compare scores on identical boards with no boosters or rewards.</p>
+      <h3>Nearby race and card exchange</h3>
+      <button class="m-wide" id="pearl-find">Find nearby hosts</button>
+      <div id="pearl-hosts"></div>
+      <canvas id="pearl-qr" width="264" height="264" hidden aria-label="Nearby room invitation"></canvas>
+      <button id="pearl-scan" class="m-wide">Scan a room QR from a photo</button>
+      <input id="pearl-image" type="file" accept="image/*" hidden>
+      <div hidden id="pearl-trades">
+        <p>Trade spare seasonal cards with your connected player before starting a race.</p>
+        <label>Offer <select id="pearl-offer"></select></label>
+        <label>Request <select id="pearl-want"></select></label>
+        <button id="pearl-send">Propose exchange</button>
+        <p id="pearl-request" role="status"></p>
+        <div id="pearl-decision" hidden><button id="pearl-yes">Accept trade</button><button id="pearl-no">Decline</button></div>
+      </div><p>Connect both phones to the same Wi-Fi or hotspot. Host chooses the level. Compare scores on identical boards with no boosters or rewards.</p>
       <div class="m-inline"><button id="m-host">Host level</button><button id="m-end">Disconnect</button></div>
       <p id="m-address"></p>
       <div class="m-inline"><input id="m-room" aria-label="Room address and code" placeholder="Host address and code" maxlength="40" autocomplete="off"><button id="m-join">Join</button></div>
       <p role="status" id="m-lan-msg"></p><button id="m-go" class="m-wide m-cta" hidden>Start together</button>
-      <h3>World league · live beta</h3>
-      <p>Play the weekly board, then join to share your random player code, division and winning moves on a public relay. Anyone can read them. The league keeps recent scores on this phone. No names or save files are shared.</p>
+      <h3>World league · live beta</h3><button id="pearl-history" class="m-wide">Daily, weekly and all-time records</button>
+      <p>Play the weekly board, then join to share your random player code, play date, division and winning moves on a public relay. Anyone can read them. This phone archives the best dated scores. No names or save files are shared.</p>
       <div class="m-inline"><button id="m-week">Play weekly</button><button id="m-connect">Join live</button></div>
       <p id="m-tag"></p>
       <div class="m-inline"><input id="m-peer" aria-label="Friend code" placeholder="8-character friend code" maxlength="8"><button id="m-add">Add friend</button></div>
@@ -207,7 +225,7 @@
       <button class="m-wide" id="m-sync">Cloud sync and recovery</button>
     </section>
     <section id="m-studio" hidden>
-      <h3>Fruit motion and light</h3>
+      <h3>Fruit motion and light</h3><button id="pearl-effects" class="m-wide">3D rotation, tilt and refresh rate</button>
       <label>Reflections <select id="m-lighting"><option value="off">Still</option><option value="gloss">Gliding</option><option value="sun">Bright sunlight</option></select></label>
       <label>Landing <select id="m-motion"><option value="classic">Classic</option><option value="natural">By fruit weight</option><option value="spring">Extra bounce</option></select></label>
       <label>Cut fruit <select id="m-slice"><option value="off">Off</option><option value="power">Power moves</option><option value="all">Every match</option></select></label>
@@ -418,6 +436,7 @@
     <h2 id="result-title"></h2>
     <p id="result-detail"></p>
     <div id="lost-parade" hidden aria-hidden="true"></div>
+    <section hidden id="pearl-review"><p id="pearl-earned"></p><button id="pearl-next">Pearl Cup</button><button id="pearl-deck">My cards</button></section>
     <section hidden id="m-recap"><p id="m-earned"></p><button id="m-return">Market Trail</button></section>
     <section id="lost-review" hidden><p id="lost-earned"></p><button id="lost-return">Return to the trail</button></section>
     <section id="garden-review" hidden><p id="garden-outcome"></p><button id="garden-next" hidden></button><details id="garden-splits" hidden><summary>Checkpoint times</summary><ol></ol></details></section>
