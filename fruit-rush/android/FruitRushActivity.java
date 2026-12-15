@@ -63,6 +63,7 @@ public final class FruitRushActivity extends Activity {
     private static final int SAVE_HIGHLIGHT = 412;
     private static final int LINK_CLOUD = 413;
     private static final int SAVE_VIDEO = 414;
+    private static final int SAVE_MP4 = 415;
     private Object foldingComponent;
     private Object foldingListener;
     private Method removeFoldingListener;
@@ -364,7 +365,52 @@ public final class FruitRushActivity extends Activity {
         }
     }
 
+    private OrchardRace room;
+    private volatile OrchardMontage montage;
+    private File mp4(){ return new File(getCacheDir(),"pending-market-montage.mp4"); }
     private final class OrchardDevice {
+        @JavascriptInterface
+        public synchronized void raceOpen(String address){
+            if(address==null || address.length()>40)return;
+            raceClose();
+            room=new OrchardRace(message->notifyGame("marketPacket",message));
+            room.open(address);
+        }
+        @JavascriptInterface
+        public synchronized void raceSend(String message){ if(room!=null)room.send(message); }
+        @JavascriptInterface
+        public synchronized void raceClose(){if(room!=null)room.close();room=null;}
+        @JavascriptInterface
+        public synchronized boolean beginMontage(int w,int h,int frames,String song){
+            abortMontage();
+            try{montage=new OrchardMontage(mp4(),w,h,frames,song);return true;}
+            catch(IOException|RuntimeException e){abortMontage();return false;}
+        }
+        @JavascriptInterface
+        public synchronized boolean montageFrame(String jpeg){
+            if(montage==null)return false;
+            try{montage.append(jpeg);return true;}
+            catch(IOException|RuntimeException e){abortMontage();return false;}
+        }
+        @JavascriptInterface
+        public synchronized void abortMontage(){
+            if(montage!=null)montage.close();
+            montage=null;
+            mp4().delete();
+        }
+        @JavascriptInterface
+        public synchronized boolean endMontage(){
+            if(montage==null)return false;
+            try{
+                montage.finish();montage.close();montage=null;
+                if(mp4().length()<256||mp4().length()>MAX_BACKUP_BYTES)throw new IOException();
+                runOnUiThread(()->openPicker(new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE).setType("video/mp4")
+                    .putExtra(Intent.EXTRA_TITLE,"Fruit-Rush-Montage.mp4"),SAVE_MP4));
+                return true;
+            }catch(IOException|RuntimeException e){abortMontage();return false;}
+        }
+
         @JavascriptInterface
         public void audioFocus(boolean enabled, boolean pause) {
             runOnUiThread(() -> {
@@ -749,25 +795,26 @@ public final class FruitRushActivity extends Activity {
             }
             return;
         }
-        if (request != SAVE_BACKUP && request != OPEN_BACKUP && request != SAVE_HIGHLIGHT && request != SAVE_VIDEO) return;
+        if (request != SAVE_BACKUP && request != OPEN_BACKUP && request != SAVE_HIGHLIGHT && request != SAVE_VIDEO && request != SAVE_MP4) return;
         Uri location = returned == null ? null : returned.getData();
         if (result != RESULT_OK || location == null) {
             if (request == SAVE_BACKUP) stagedBackup().delete();
             if (request == SAVE_HIGHLIGHT) stagedHighlight().delete();
             if (request == SAVE_VIDEO) stagedVideo().delete();
+            if (request == SAVE_MP4) mp4().delete();
             return;
         }
 
         new Thread(() -> {
             try {
-                if (request == SAVE_BACKUP || request == SAVE_HIGHLIGHT || request == SAVE_VIDEO) {
-                    File staged = request == SAVE_BACKUP ? stagedBackup() : request == SAVE_VIDEO ? stagedVideo() : stagedHighlight();
+                if (request == SAVE_BACKUP || request == SAVE_HIGHLIGHT || request == SAVE_VIDEO || request == SAVE_MP4) {
+                    File staged = request == SAVE_MP4 ? mp4() : request == SAVE_BACKUP ? stagedBackup() : request == SAVE_VIDEO ? stagedVideo() : stagedHighlight();
                     try (InputStream in = new FileInputStream(staged);
                          OutputStream out = getContentResolver().openOutputStream(location, "wt")) {
                         if (out == null) throw new IOException("Backup file unavailable");
                         copyBackup(in, out);
                     }
-                    if (request == SAVE_VIDEO) notifyGame("fruitHighlightStatus", "Replay video saved.");
+                    if (request == SAVE_VIDEO || request == SAVE_MP4) notifyGame("fruitHighlightStatus", "Replay video saved.");
                     else if (request == SAVE_HIGHLIGHT) notifyGame("fruitHighlightStatus", "Replay GIF saved.");
                     else notifyGame("fruitBackupStatus", "Backup saved.");
                 } else {
@@ -779,12 +826,13 @@ public final class FruitRushActivity extends Activity {
                     }
                 }
             } catch (IOException | SecurityException ignored) {
-                notifyGame(request == SAVE_HIGHLIGHT || request == SAVE_VIDEO ? "fruitHighlightStatus" : "fruitBackupStatus",
+                notifyGame(request == SAVE_HIGHLIGHT || request == SAVE_VIDEO || request == SAVE_MP4 ? "fruitHighlightStatus" : "fruitBackupStatus",
                     "The document provider could not complete this transfer.");
             } finally {
                 if (request == SAVE_BACKUP) stagedBackup().delete();
                 if (request == SAVE_HIGHLIGHT) stagedHighlight().delete();
                 if (request == SAVE_VIDEO) stagedVideo().delete();
+            if (request == SAVE_MP4) mp4().delete();
             }
         }, "fruit-rush-backup").start();
     }
@@ -815,6 +863,8 @@ public final class FruitRushActivity extends Activity {
             try { removeFoldingListener.invoke(foldingComponent, foldingListener); }
             catch (ReflectiveOperationException | RuntimeException ignored) {}
         }
+        if(room!=null)room.close();
+        if(montage!=null)montage.close();
         cloudIo.shutdown();
         if (speech != null) speech.shutdown();
         game.destroy();

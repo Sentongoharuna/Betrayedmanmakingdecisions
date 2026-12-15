@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#102728">
-  <title>Fruit Rush — The Lost Orchard</title>
+  <title>Fruit Rush — Uganda Market Trail</title>
   <link rel="stylesheet" href="style.css">
   <script defer src="fruit-guide.js"></script>
   <script defer src="engine.js"></script>
@@ -26,6 +26,8 @@
   <script defer src="designs.js"></script>
   <script defer src="garden.js"></script>
   <script defer src="lost.js"></script>
+  <script defer src="market.js"></script>
+  <script defer src="league.js"></script>
 </head>
 <body>
   <canvas id="landscape" aria-hidden="true"></canvas>
@@ -65,6 +67,7 @@
         <p id="journey-cue" class="journey-cue" hidden role="status"></p>
         <div class="mobile-status"><div class="mobile-goals" id="mobile-goals"></div><div class="live-score">Score <strong id="live-score">0</strong></div></div>
         <p id="board-access-help" class="sr-status">Use arrow keys to move focus. Select a fruit, then select a neighbouring fruit to swap. Select the same fruit again to cancel.</p>
+        <div hidden id="market-live" role="status"></div>
         <section id="lost-board" hidden></section>
         <section id="garden-controls" class="garden-controls" hidden aria-label="Route choices"></section>
         <div class="board-frame">
@@ -119,8 +122,9 @@
   </main>
 
   <dialog id="home" aria-labelledby="home-title">
-    <div class="dialog-head"><h2 id="home-title">The Lost Orchard</h2><button id="home-close" aria-label="Close Home">×</button></div>
+    <div class="dialog-head"><h2 id="home-title">Fruit Rush</h2><button id="home-close" aria-label="Close Home">×</button></div>
     <p id="home-next"></p>
+    <button id="market-open"><span id="market-cover"></span><span>Uganda Market Trail<small id="market-next">Four cities · collector cards · friends</small></span><span>›</span></button>
     <button id="lost-open"><span>✦</span><span>Explore the Lost Orchard<small id="lost-home-note">Treasure map · companions · team chests</small></span><span>›</span></button>
     <p class="valley-cloud-note" id="valley-cloud-note" hidden><button id="valley-cloud-compare" type="button">Linked save changed · compare</button></p>
     <div class="home-expedition"><button id="home-expedition">Expedition board</button><button id="home-backup">Save and transfer</button><button id="home-routes">Orchard routes</button><button id="home-fusion">Fruit fusion lab</button><button id="home-jubilee">Gold and celebrations</button><button id="home-shareboard">Challenge codes</button><button id="home-recipes">Recipe book</button></div>
@@ -166,6 +170,56 @@
       <label>Music volume <input data-option="musicVolume" type="range" min="0" max="100" step="5"></label>
     </details>
     <div class="result-actions home-links"><button id="valley-open">Highlands trail · Rain Gardens</button><button id="home-harvest">Harvest tools</button><button id="home-guide">Fruit talents</button><button id="home-daily">Daily Orchard</button><button id="home-basket">Booster basket</button><button id="home-brief">Plan current level</button><button id="home-workshop">Fusion Workshop</button><button id="home-map">Adventure map</button><button id="home-play">Continue</button></div>
+  </dialog>
+
+  <dialog id="market" aria-labelledby="market-title">
+    <div class="dialog-head"><h2 id="market-title">Uganda Market Trail</h2><button id="market-close" aria-label="Back to Home">×</button></div>
+    <nav class="m-tabs" id="m-tabs" aria-label="Market trail">
+      <button data-market="cities">Cities</button><button data-market="cards">Cards</button>
+      <button data-market="play">Friends</button><button data-market="studio">Effects</button>
+    </nav>
+    <section id="m-cities">
+      <div id="m-banner"><canvas width="1100" height="336" aria-hidden="true"></canvas><div><small id="m-region"></small><b id="m-title"></b></div><span id="m-hero"></span></div>
+      <div class="m-tabs" id="m-places"></div>
+      <p id="m-help"></p>
+      <div class="m-inline"><label>Level <input id="m-id" type="number" value="1" min="1" max="10000"></label><button id="m-current">Current</button></div>
+      <p id="m-objective"></p>
+      <div class="m-inline"><button class="m-cta" id="m-start">Play</button><button id="m-practice">Practice</button></div>
+      <button class="m-wide" id="m-fruit">Fruit talents</button>
+    </section>
+    <section id="m-cards" hidden>
+      <h3 id="m-count"></h3><p>Collect a fruit in a winning round to keep its card. Earn the specialist badge for a rare edition. Finish a row of five for a Harvest, or five rare cards for a Giant.</p>
+      <div id="m-album"></div><div id="m-detail"></div><button class="m-wide" id="m-drill">See talents and practise</button>
+    </section>
+    <section id="m-play" hidden>
+      <h3>Nearby race</h3><p>Connect both phones to the same Wi-Fi or hotspot. Host chooses the level. Compare scores on identical boards with no boosters or rewards.</p>
+      <div class="m-inline"><button id="m-host">Host level</button><button id="m-end">Disconnect</button></div>
+      <p id="m-address"></p>
+      <div class="m-inline"><input id="m-room" aria-label="Room address and code" placeholder="Host address and code" maxlength="40" autocomplete="off"><button id="m-join">Join</button></div>
+      <p role="status" id="m-lan-msg"></p><button id="m-go" class="m-wide m-cta" hidden>Start together</button>
+      <h3>World league · live beta</h3>
+      <p>Play the weekly board, then join to share your random player code, division and winning moves on a public relay. Anyone can read them. The league keeps recent scores on this phone. No names or save files are shared.</p>
+      <div class="m-inline"><button id="m-week">Play weekly</button><button id="m-connect">Join live</button></div>
+      <p id="m-tag"></p>
+      <div class="m-inline"><input id="m-peer" aria-label="Friend code" placeholder="8-character friend code" maxlength="8"><button id="m-add">Add friend</button></div>
+      <div class="m-inline"><select id="m-division" aria-label="League division"><option value="rookie">Rookie</option><option value="advanced">Advanced</option></select><button id="m-filter">Friends only · Off</button></div>
+      <p role="status" id="m-wstatus"></p><ol id="m-world"></ol>
+      <button class="m-wide" id="m-sync">Cloud sync and recovery</button>
+    </section>
+    <section id="m-studio" hidden>
+      <h3>Fruit motion and light</h3>
+      <label>Reflections <select id="m-lighting"><option value="off">Still</option><option value="gloss">Gliding</option><option value="sun">Bright sunlight</option></select></label>
+      <label>Landing <select id="m-motion"><option value="classic">Classic</option><option value="natural">By fruit weight</option><option value="spring">Extra bounce</option></select></label>
+      <label>Cut fruit <select id="m-slice"><option value="off">Off</option><option value="power">Power moves</option><option value="all">Every match</option></select></label>
+      <label>Juice flow <select id="m-pool"><option value="off">Off</option><option value="thin">Light</option><option value="full">Full</option></select></label>
+      <p>Reduced motion, power saving and the main effects switch take priority.</p>
+      <h3>Music and vibration</h3>
+      <label>Music response <select id="m-musicDrive"><option value="off">Steady</option><option value="soft">Gentle</option><option value="full">Full rhythm</option></select></label>
+      <p id="m-master"></p>
+      <label>Fruit <select id="m-touch"></select></label><label>Vibration strength <input id="m-power" type="range" min="0" max="100" step="5"></label>
+      <button id="m-test" class="m-wide"></button>
+    </section>
+    <button id="market-home" class="m-wide">Back to Home</button>
   </dialog>
 
   <dialog id="lost" aria-labelledby="lost-title">
@@ -364,6 +418,7 @@
     <h2 id="result-title"></h2>
     <p id="result-detail"></p>
     <div id="lost-parade" hidden aria-hidden="true"></div>
+    <section hidden id="m-recap"><p id="m-earned"></p><button id="m-return">Market Trail</button></section>
     <section id="lost-review" hidden><p id="lost-earned"></p><button id="lost-return">Return to the trail</button></section>
     <section id="garden-review" hidden><p id="garden-outcome"></p><button id="garden-next" hidden></button><details id="garden-splits" hidden><summary>Checkpoint times</summary><ol></ol></details></section>
     <p id="review-time" hidden></p><p id="review-best-time" hidden></p>
@@ -385,6 +440,7 @@
       <label>Clip <select id="harvest-highlight-trim"><option value="all">All cascades</option><option value="first">First cascade</option><option value="last">Last cascade</option></select></label>
       <label><input type="checkbox" id="harvest-highlight-caption"> Level caption</label>
     </div>
+    <button hidden id="m-mp4">Export MP4 montage</button>
     <button id="review-highlight" type="button" hidden>Export winning replay GIF</button><button id="designs-video" type="button" hidden>Export captioned video</button><p id="review-highlight-status" role="status"></p>
     <button id="review-save-race" type="button" hidden>Save replay race</button>
     <section id="timeout-recap" class="trial-card" aria-label="Remaining targets" hidden></section>
@@ -450,6 +506,8 @@
         <button id="journey-cloud-link" type="button">Link existing save</button>
         <button id="journey-cloud-read" type="button">Compare linked save</button>
       </div>
+      <label><input id="m-auto" type="checkbox"> Sync after wins and check on return</label>
+      <p id="m-cloud-note">Choose the same Drive document on both devices. Compare or merge before the first sync. Changes on both devices pause sync for review.</p>
       <p id="journey-cloud-status" role="status"></p>
       <button id="journey-cloud-write" type="button" hidden>Keep device save in linked file</button>
     </details>
@@ -670,7 +728,7 @@
     </div>
     <div id="designs-nutrition-result" class="journey-comparison"></div>
     <label>Rank by recorded nutrient <select id="garden-sort"><option value="vitamin">Vitamin C</option><option value="fiber">Fibre</option><option value="water">Water</option><option value="potassium">Potassium</option><option value="magnesium">Magnesium</option></select></label>
-    <p>Highest first for the selected weight. Mineral rankings include all 11 fruits. Grades are game scores.</p>
+    <p>Highest first for the selected weight. Mineral rankings include all 15 fruits. Grades are game scores.</p>
     <ol id="garden-ranked"></ol>
   </dialog>
 </body>

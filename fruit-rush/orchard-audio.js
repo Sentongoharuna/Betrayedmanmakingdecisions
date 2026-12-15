@@ -81,6 +81,13 @@ const OrchardAudio = (() => {
     source.start(start);
   }
 
+  let momentum=0;
+  let lastAccent=0;
+  function drive(intensity){
+    momentum=Math.max(0,Math.min(1,intensity));
+    lastAccent=performance.now();
+  }
+
   function trackMusic() {
     if (!ctx || ctx.state !== 'running' || (!musicOn && !ambienceVolume) || !focusGain || document.hidden || timer) return;
     musicBus = ctx.createGain();
@@ -105,8 +112,15 @@ const OrchardAudio = (() => {
           tone(musicBus, root, nextBeat, .36, .09);
           tone(musicBus, root * 1.5, nextBeat + .07, .22, .035);
         }
+        const energy=momentum*Math.max(0,1-(performance.now()-lastAccent)/8500);
+        if(musicOn && energy>.16){
+          const key=[261.63,293.66,329.63,349.23][Math.floor(step/8)];
+          tone(musicBus,key*[1,1.5,2,1.5][beat%4],nextBeat,.14,.063*energy,'sine');
+          if(energy>.57 && step%2===0)tone(musicBus,key/2,nextBeat,.17,.11*energy,'sine',61);
+          if(energy>.72)tone(musicBus,key*3,nextBeat+.085,.072,.026*energy,'triangle');
+        }
         beat++;
-        nextBeat += beatLength;
+        nextBeat += beatLength*(1-.13*energy);
       }
     }
     schedule();
@@ -165,7 +179,7 @@ const OrchardAudio = (() => {
       burst(at, .23, 3050, output);
       sequence([330, 495, 660, 990, 1320], .055, .24);
     } else if (kind === 'talent') {
-      const root = [415, 523, 349, 392, 466, 587, 330, 440, 494, 554, 370][options.color] || 440;
+      const root = [415, 523, 349, 392, 466, 587, 330, 440, 494, 554, 370, 622, 392, 311, 659][options.color] || 440;
       sequence(options.mode === 1 ? [root * 1.5, root, root * 2] : [root, root * 1.25, root * 1.5], .043, .18);
     } else if (kind === 'power') {
       burst(at, .20, 1450, output);
@@ -194,5 +208,5 @@ const OrchardAudio = (() => {
     applyGains();
     trackMusic();
   };
-  return { configure, unlock, play, setLandscape: value => { landscape = value; } };
+  return { drive, configure, unlock, play, setLandscape: value => { landscape = value; } };
 })();

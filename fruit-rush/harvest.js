@@ -52,6 +52,10 @@
       relay: window.journeyPlayer?.(route.turns % 2) + '’s turn · bonus for ' + nutrition.fruits[route.players?.[route.turns % 2]]?.name,
       flutter: route.track.length + ' butterflies left · ↑ one row per swap · ' + route.escaped + ' circled back',
       glow: route.opened + '/' + route.total + ' fireflies released · clear beside the lanterns',
+      honey:route.blockers.length+' honey traps · clear beside each one',
+      roots:route.track.length?'Next root at '+expedition.coordinate(route.track[0])+' · follow the line':'Roots clear · finish your score',
+      cache:route.opened+'/'+route.total+' crates'+(route.output?' · '+route.output+' revealed':' · uncover powers'),
+      monkey:route.opened+'/'+route.total+' in basket · '+route.stolen+' stolen · '+(route.guard?'Shield '+route.guard:'Hit the monkey'),
       minerals: route.total + ' mg ' + route.mineral + ' · 10 g per fruit',
       goldgate: route.stage < 2 ? 'Key ' + (route.stage + 1) + ' of 2 · ' + (route.pending.length ? expedition.coordinate(route.pending[0]) : '') :
         route.stage === 2 ? 'Both keys found · clear the lock' : 'Pass unlocked',

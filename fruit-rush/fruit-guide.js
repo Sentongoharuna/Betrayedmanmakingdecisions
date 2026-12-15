@@ -19,7 +19,11 @@ const FruitGuide = (() => {
     { name: 'Grapes', group: 'water', amount: 80.54 },
     { name: 'Pineapple', group: 'vitamin', amount: 47.8 },
     { name: 'Passion fruit', group: 'fiber', amount: 10.4 },
-    { name: 'Jackfruit', group: 'vitamin', amount: 13.7 }
+    { name: 'Jackfruit', group: 'vitamin', amount: 13.7 },
+    { name: 'Banana', group: 'fiber', amount: 2.6 },
+    { name: 'Pawpaw', group: 'vitamin', amount: 60.9 },
+    { name: 'Avocado', group: 'fiber', amount: 6.7 },
+    { name: 'Orange', group: 'vitamin', amount: 53.2 }
   ].map(fruit => {
     const thresholds = groups[fruit.group];
     const grade = fruit.amount >= thresholds.A ? 'A' : fruit.amount >= thresholds.B ? 'B' : 'C';
@@ -29,8 +33,8 @@ const FruitGuide = (() => {
   // USDA FoodData Central SR Legacy. Values are in mg per 100 g of edible raw fruit.
   // Order matches the individual source records linked in Compare fruit.
   const minerals = {
-    potassium: [153,168,417,157,77,190,112,191,109,348,448],
-    magnesium: [13,10,22,7,6,9,10,7,12,29,29]
+    potassium: [153,168,417,157,77,190,112,191,109,348,448,358,182,485,181],
+    magnesium: [13,10,22,7,6,9,10,7,12,29,29,27,21,29,10]
   };
   function mineralTotal(counts, mineral) {
     // Each tile in the mineral challenge represents a 10 g portion.
@@ -59,7 +63,15 @@ const FruitGuide = (() => {
     ['⊙', ['Passion Seeds', 'Clear the centre and curved bands around it', (x, y) => x + y === 0 || x * x + y * y >= 5 && x * x + y * y <= 10],
       ['Vine Ladder', 'Clear three short upright strips', (x, y) => x % 2 === 0 && y <= 2]],
     ['⬢', ['Jackfruit Pods', 'Clear alternating patches next to the landing tile', (x, y) => x + y <= 3 && (x + y) % 2 === 0],
-      ['Jackfruit Rind', 'Clear a wide hollow rectangle', (x, y) => x <= 3 && y <= 2 && (x === 3 || y === 2)]]
+      ['Jackfruit Rind', 'Clear a wide hollow rectangle', (x, y) => x <= 3 && y <= 2 && (x === 3 || y === 2)]],
+    ['☽', ['Banana Bends', 'Sweep twin curves across the board', (x,y) => y === Math.round(x*x/7)],
+      ['Golden Arch', 'Sweep a tall arch above and below the fruit', (x,y) => x === Math.round(y*y/6)]],
+    ['⁙', ['Seed Shower', 'Scatter seeds on alternating diagonals and fire any powers there', (x,y) => x+y<=4 && (x+y)%2===0],
+      ['Seed Relay', 'Hit every pawpaw and its neighbours to chain bursts', (x,y,same,near) => same || near]],
+    ['◈', ['Pit Guard', 'Clear a protective ring and shield a market basket', (x,y) => x+y===2],
+      ['Deep Shield', 'Clear a double rim and shield a market basket', (x,y) => Math.max(x,y)<=3 && (x===3 || y===3)]],
+    ['☀', ['Orange Ripple', 'Expand in a round wave across nearby tiles', (x,y) => x*x+y*y<=10],
+      ['Citrus Echo', 'Clear two expanding circles', (x,y) => x*x+y*y<=2 || (x*x+y*y>=13 && x*x+y*y<=18)]]
   ].map(([symbol, first, second], index) => ({
     symbol, haptic: [[12 + index * 2, 25, 17 + index], [22 + index, 15 + index, 12 + index * 2, 12, 14]],
     modes: [first, second].map(([name, help, hit]) => ({ name, help, hit })) }));

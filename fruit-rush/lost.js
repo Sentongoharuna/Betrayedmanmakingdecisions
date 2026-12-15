@@ -474,7 +474,7 @@
   const ink=paint.getContext('2d');
   const drops=[];
   let liquidFrame=0;
-  const dyes=['#ff415c','#ffaf23','#bbde4c','#b05bea','#6899ff','#ff9278','#ff586e','#aadc42','#ffcc35','#bb60d1','#e0ca45'];
+  const dyes=['#ff415c','#ffaf23','#bbde4c','#b05bea','#6899ff','#ff9278','#ff586e','#aadc42','#ffcc35','#bb60d1','#e0ca45','#ffdf41','#fe854a','#c2db6e','#ff9212'];
   function drawLiquid(now) {
     liquidFrame=0;
     const width=paint.width, height=paint.height;

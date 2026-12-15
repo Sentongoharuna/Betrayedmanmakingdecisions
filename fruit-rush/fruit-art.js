@@ -12,7 +12,9 @@ const FruitArt = (() => {
     ['#ddf7a5', '#8cb949', '#385e27'],
     ['#fff1a1', '#e4aa35', '#8c4717'],
     ['#d6a8f1', '#853f9d', '#381d55'],
-    ['#e4ea94', '#a6a840', '#565721']
+    ['#e4ea94', '#a6a840', '#565721'],
+    ['#fffac0','#ffce22','#b85904'], ['#fff488','#f59123','#408345'],
+    ['#c7ef6c','#458340','#122c20'], ['#fff087','#ff8912','#c24005']
   ];
   const fruitPaths = [
     'M23 43C23 28 37 25 50 30C64 24 79 28 79 43C79 59 65 79 56 85C52 88 48 88 44 85C34 76 23 62 23 43Z',
@@ -74,7 +76,9 @@ const FruitArt = (() => {
     [[36,52,1.95],[62,39,2.4],[58,73,1.4]], [[35,48,2.3],[70,49,1.7],[37,66,1.1]],
     [[27,61,1.9],[61,52,2.1],[61,72,1.5]], [[31,54,2.05],[67,38,1.75],[65,62,1.3]],
     [[36,59,1.7],[55,37,1.65],[59,58,2.1]], [[31,46,1.4],[61,33,1.7],[54,69,1.4]],
-    [[36,58,1.7],[56,49,1.25],[63,71,2.2]], [[26,39,1.4],[45,32,1.7],[67,70,1.5]], [[29,37,1.5],[47,62,1.8],[66,69,1.4]]
+    [[36,58,1.7],[56,49,1.25],[63,71,2.2]], [[26,39,1.4],[45,32,1.7],[67,70,1.5]], [[29,37,1.5],[47,62,1.8],[66,69,1.4]],
+    [[33,58,1.4],[61,72,1.8],[77,63,1.3]], [[39,35,2],[62,65,1.2],[39,63,1.5]],
+    [[42,41,1.5],[62,71,1.6],[30,62,2]], [[37,41,2.5],[66,63,1.7],[35,66,1.4]]
   ];
 
   function peelDetail(ctx, id) {
@@ -205,6 +209,82 @@ const FruitArt = (() => {
     }
   }
 
+  function citrus(ctx,x,y,r){
+    oval(ctx,x,y,r,r,0,'#f98c08');
+    oval(ctx,x,y,r*.94,r*.94,0,'#fff1c3');
+    for(let j=0;j<10;j++){
+      ctx.save();ctx.translate(x,y);ctx.rotate(j*Math.PI/5);
+      ctx.fillStyle=j%2?'#ff9d19':'#ffbb21';
+      ctx.beginPath();ctx.moveTo(2,1);ctx.arc(0,0,r*.83,.04,.58);ctx.closePath();ctx.fill();
+      for(let i=0;i<6;i++)oval(ctx,r*(.36+i*.067),r*(.06+(i%3)*.095),r*.073,r*.027,.3,'#fffaca9c');
+      ctx.restore();
+    }
+  }
+  function african(ctx,id,inner=false){
+    const skin=shade(ctx,colors[id],33,34,63);
+    if(id===11){
+      if(inner){
+        oval(ctx,50,51,38,35,0,'#f3b519');oval(ctx,50,51,34,31,0,'#fff1b7');
+        for(let j=0;j<3;j++){
+          ctx.save();ctx.translate(50,51);ctx.rotate(j*2*Math.PI/3);
+          shape(ctx,'M0 0 Q-18 -21 0 -30 Q18 -21 0 0','#f5cf80aa');
+          for(let k=-1;k<=1;k++)oval(ctx,k*4,-10+Math.abs(k)*3,1.4,2.5,k*.58,'#a35834');
+          ctx.restore();
+        }
+        return;
+      }
+      for(let j=0;j<2;j++){
+        ctx.save();ctx.translate(4-j*5,j*8-4);ctx.rotate(j*-.075);
+        const d='M20 19L29 18C32 45 50 62 82 53Q93 52 88 61C64 93 19 78 17 38Z';
+        shape(ctx,d,skin);
+        line(ctx,'M19 33C19 76 62 91 88 57','#ae5c0b',2);
+        line(ctx,'M25 33C34 67 61 72 84 58','#fff698',3);
+        line(ctx,'M24 24L22 16L28 12','#647028',6);
+        line(ctx,'M25 14L30 10','#734122',4);line(ctx,'M87 54l3 1','#633526',4);
+        for(let i=0;i<7;i++)oval(ctx,34+i*5,62+6*Math.sin(i*.48),.62,.9,0,'#a26813');
+        ctx.restore();
+      }
+      return;
+    }
+    if(id===14){
+      if(inner){ citrus(ctx,50,50,41);return; }
+      oval(ctx,44,53,35,34,.2,skin);
+      for(let i=0;i<140;i++){
+        const radius=Math.sqrt(i/140)*31;
+        oval(ctx,44+radius*Math.cos(i*2.4),53+radius*Math.sin(i*2.4),.45,.55,0,i%2?'#ae481756':'#ffe48783');
+      }
+      line(ctx,'M46 21Q48 14 40 10','#685530',4);
+      leaf(ctx,45,20,.35,1.1);citrus(ctx,71,69,21);
+      return;
+    }
+    const avocado=id===13;
+    ctx.save();ctx.translate(inner?50:54,51);ctx.rotate(.48);
+    if(!inner){
+      ctx.save();ctx.translate(-13,-1);
+      const body='M-17 -22C-10 -49 12 -47 18 -20C21 -9 31 3 29 17C25 47 -21 52 -28 21C-32 4 -20 -7 -17 -22Z';
+      shape(ctx,body,skin);ctx.clip(new Path2D(body));
+      for(let i=0;i<140;i++)oval(ctx,(i*13%53)-27,(i*29%79)-38,.83,1.32,.3,i%2?'#fcffae45':'#162e243d');
+      ctx.restore();
+    }
+    if(!inner){ctx.translate(12,4);ctx.scale(.85,.9);}
+    const half='M-16 -23C-9 -47 12 -47 17 -23C19 -11 31 3 30 18C24 50 -23 50 -29 19C-31 1 -20 -7 -16 -23Z';
+    shape(ctx,half,avocado?'#244824':'#eb930f');ctx.scale(.93,.93);
+    shape(ctx,half,avocado?'#96c12f':'#ffe35c');ctx.scale(.88,.91);
+    shape(ctx,half,avocado?'#f4f8a6':'#ff7841');
+    if(avocado){
+      oval(ctx,0,12,18,20,0,'#7f9a33');
+      oval(ctx,0,11,16,18,-.18,shade(ctx,['#ffde8a','#b65a25','#542414'],-6,2,26));
+      oval(ctx,-6,3,4,2,-.8,'#ffe2a4b0');
+    }else{
+      oval(ctx,1,4,15,29,0,'#ffb348');
+      for(let i=0;i<30;i++){
+        const rad=Math.sqrt((i+.2)/30),x=12*rad*Math.cos(2.4*i),y=4+rad*25*Math.sin(i*2.4);
+        oval(ctx,x,y,2.65,3.4,.4,'#341d23');oval(ctx,x-1,y-1,.8,.95,0,'#fff1c3c7');
+      }
+    }
+    ctx.restore();
+  }
+
   function cut(ctx, id, x = 55, y = 64, rx = 27, ry = 19) {
     const flesh = ['#f9788d','#ffc74f','#f79386','#e5aa6d','#b3c879','#ffd287','#f95264','#bdca8f','#ffcd43','#f9a829','#ffd85b'][id];
     const rim = colors[id][1];
@@ -256,8 +336,8 @@ const FruitArt = (() => {
     ctx.shadowBlur = 3;
     ctx.shadowOffsetY = 2;
     if (section) {
-      cut(ctx, id, 50, 52, 40, 33);
-      return canvas.toDataURL('image/webp', .94);
+      if(id>=11) african(ctx,id,true); else cut(ctx, id, 50, 52, 40, 33);
+      return sprite ? canvas : canvas.toDataURL('image/webp', .94);
     }
     // A soft contact shadow anchors the fruit without blurring the leaf or skin.
     ctx.shadowBlur = resolution * .025;
@@ -266,7 +346,7 @@ const FruitArt = (() => {
     else if (id === 6) watermelon(ctx);
     else if (id === 7) grapeCluster(ctx);
     else if (id === 8) pineapple(ctx);
-    else tropical(ctx, id);
+    else if(id<11) tropical(ctx, id); else african(ctx,id);
     ctx.shadowBlur = 0;
     ctx.shadowOffsetY = 0;
     // Highlights are drawn after the silhouette so they stay crisp at board size.
@@ -385,6 +465,17 @@ const FruitArt = (() => {
       oval(ctx, x-size*.48, y-size*.36, size*.35, size*.16, -.62, '#ffffffed');
       oval(ctx, x+size*1.4, y-size*.9, size*.25, size*.25, 0, '#fcffffbf');
     }
+    if(resolution>=260){
+      ctx.save();ctx.globalCompositeOperation='source-atop';
+      const light=ctx.createRadialGradient(29,31,1,30,32,42);
+      light.addColorStop(0,'#fffcdf41');light.addColorStop(.63,'#fff6cf00');light.addColorStop(1,'#2013310a');
+      ctx.fillStyle=light;ctx.fillRect(0,0,100,100);
+      for(const [x,y,size] of dewPoints[id]){
+        dew(ctx,x+size*1.9,y+size*.8,size*.42);
+        oval(ctx,x-.28*size,y-.6*size,.38*size,.19*size,-.5,'#fff');
+      }
+      ctx.restore();
+    }
     return sprite ? canvas : canvas.toDataURL('image/webp', .92);
   }
 
@@ -418,5 +509,5 @@ const FruitArt = (() => {
     idle(upgrade);
   }
 
-  return { install, sprite: id => render(id, 96, false, true), section: id => render(id, 640, true) };
+  return { install, interior: id=>render(id,224,true,true), sprite: id => render(id, 96, false, true), section: id => render(id, 640, true) };
 })();

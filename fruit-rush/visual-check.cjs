@@ -282,6 +282,40 @@ async function run() {
         assert.equal(await page.evaluate(() => activeRun.companion.animal),'gecko');
         assert.match(await page.locator('#lost-board').textContent(), /mg per tile/);
         await page.screenshot({ path: path.join(target, 'mineral-market.png') });
+        await page.locator('#step-home').click();
+        await page.locator('#market-open').click();
+        await page.locator('#m-id').fill('1');
+        await page.locator('#m-id').press('Tab');
+        await page.screenshot({path:path.join(target,'kampala-market.png')});
+        for(const [i,kind] of game.markets.entries()){
+          await page.locator('#m-places button').nth(i).click();
+          await page.locator('#m-start').click();
+          assert.equal(await page.evaluate(()=>activeRun.variant),kind);
+          await page.screenshot({path:path.join(target,'uganda-'+kind+'.png')});
+          await page.evaluate(async()=>{
+            for(const pair of level.solution){if(finished)break;await trySwap(...pair);}
+          });
+          await page.locator('#result[open]').waitFor();
+          assert.match(await page.locator('#result-title').textContent(),/cleared/i);
+          await page.locator('#m-return').click();
+        }
+        await page.locator('[data-market="cards"]').click();
+        assert.equal(await page.locator('#m-album button').count(),15);
+        assert.ok(await page.locator('#m-album .found,#m-album .rare').count()>=4);
+        await page.screenshot({path:path.join(target,'album.png')});
+        await page.locator('[data-market="studio"]').click();
+        await page.locator('#m-touch').selectOption('14');
+        await page.locator('#m-motion').selectOption('spring');
+        await page.reload();
+        await page.locator('#market-open').click();
+        await page.locator('[data-market="studio"]').click();
+        assert.equal(await page.locator('#m-motion').inputValue(),'spring');
+        await page.locator('[data-market="play"]').click();
+        await page.locator('#m-peer').fill('ABCD0123');
+        await page.locator('#m-add').click();
+        assert.match(await page.locator('#m-wstatus').textContent(),/added/);
+        await page.screenshot({path:path.join(target,'market-friends.png')});
+        console.log('Verified four Uganda market victories, card album, per-profile effects and friend list.');
         console.log('Verified trail seals, treasure, village restoration, weekly chest, saved claim and companion launch.');
       }
       const bench = await browser.newPage({ viewport: { width, height }, reducedMotion: 'no-preference' });

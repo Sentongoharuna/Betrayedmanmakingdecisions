@@ -116,8 +116,8 @@ const OrchardExpedition = (() => {
 
   function drillLevel(id, terrain) {
     const base = engine.generate([1, 1, 1, 1, 1, 13, 16, 18, 22][id] ?? 22);
-    const drafted = id >= 9 ? engine.routeLevel(base, id === 9 ? 'draftcanopy' : 'draftsun') : null;
-    const original = drafted ? { ...base, board: drafted.board, palette: drafted.palette, goals: [] } : base;
+    const drafted = id >= 11 ? engine.routeLevel(base,engine.markets[id-11]) : id >= 9 ? engine.routeLevel(base, id === 9 ? 'draftcanopy' : 'draftsun') : null;
+    const original = drafted ? { ...base, board: id >= 11 ? drafted.board.map(engine.color) : drafted.board, palette: drafted.palette, goals: [] } : base;
     if (terrain === 'orchard') return original;
     const pieces = [11, 18, 26, 27, 28, 35, 44];
     const crates = terrain === 'crate' ? pieces : [];
@@ -219,10 +219,11 @@ const OrchardExpedition = (() => {
     harvest: 'fruit-rush-harvest-v1',
     garden: 'fruit-rush-garden-v1',
     lost: 'fruit-rush-lost-v1',
+    market: 'fruit-rush-market-v1',
     designs: 'fruit-rush-designs-v1'
   };
 
-  const displayFields = ['animal','affinity','petStyle','dock','hintSlot','boosterOrder','slowFinish','finishMotion',
+  const displayFields = ['lighting','motion','slice','pool','musicDrive',...Array.from({length:15},(_,i)=>'touch'+i),'animal','affinity','petStyle','dock','hintSlot','boosterOrder','slowFinish','finishMotion',
     'syncPulses','juice','performance','parade','conflict','layout', 'captions', 'adaptive', 'flash', 'magnifier', 'ambience', 'serving',
     'interval', 'cue', 'contrast', 'stereo', 'trip', 'ornament0', 'ornament1', 'ornament2', 'ornament3', 'battery', 'narration', 'scan', 'fold', 'matchPulse', 'powerPulse', 'rewardPulse', 'scene'];
   const record = value => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -285,14 +286,14 @@ const OrchardExpedition = (() => {
   const newRoutes = ['pressure', 'graft', 'weighted', 'shelter', 'compost'];
 
   const gardenRoutes = ['reservoir', 'scion', 'pulley', 'monsoon', 'mulch'];
-  function packChallenge(id, variant, clock, rules = engine.lostKinds.includes(variant) ? 21 : gardenRoutes.includes(variant) ? 19 : 18) {
+  function packChallenge(id, variant, clock, rules = engine.markets.includes(variant) ? 22 : engine.lostKinds.includes(variant) ? 21 : gardenRoutes.includes(variant) ? 19 : 18) {
     return validInt(id, 1, engine.TOTAL) && (variant === 'campaign' || Object.hasOwn(engine.routeModes, variant)) &&
-      [13, 18, 19, 21].includes(rules) && (rules >= 21 || !engine.lostKinds.includes(variant)) && (rules >= 18 || !newRoutes.includes(variant)) && (rules >= 19 || !gardenRoutes.includes(variant)) &&
+      [13, 18, 19, 21, 22].includes(rules) && (rules>=22 || !engine.markets.includes(variant)) && (rules >= 21 || !engine.lostKinds.includes(variant)) && (rules >= 18 || !newRoutes.includes(variant)) && (rules >= 19 || !gardenRoutes.includes(variant)) &&
       ['standard', 'relaxed', 'sprint'].includes(clock) ? 'FR' + rules + '.' + id + '.' + variant + '.' + clock : null;
   }
 
   function openChallenge(text) {
-    const [, rule, raw, variant, clock] = /^FR(13|18|19|21)\.([1-9]\d{0,4})\.([a-z]+)\.(standard|relaxed|sprint)$/.exec(String(text).trim()) ?? [];
+    const [, rule, raw, variant, clock] = /^FR(13|18|19|21|22)\.([1-9]\d{0,4})\.([a-z]+)\.(standard|relaxed|sprint)$/.exec(String(text).trim()) ?? [];
     return packChallenge(Number(raw), variant, clock, Number(rule)) ? { id: Number(raw), variant, clock, rules: Number(rule) } : null;
   }
 

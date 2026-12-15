@@ -348,7 +348,7 @@
   document.body.dataset.gardenContrast = prefs.contrast;
 
   // Source records follow FruitGuide order and the raw edible-portion basis.
-  const records = [167762,169910,173044,169949,171711,169928,167765,174683,169124,169108,174687];
+  const records = [167762,169910,173044,169949,171711,169928,167765,174683,169124,169108,174687,173944,169926,171705,169097];
   window.gardenSource = index => {
     const link = node('a', 'USDA ' + records[index]);
     link.href = 'https://fdc.nal.usda.gov/food-details/' + records[index] + '/nutrients';

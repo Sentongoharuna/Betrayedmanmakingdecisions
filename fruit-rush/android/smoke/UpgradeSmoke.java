@@ -28,7 +28,8 @@ public final class UpgradeSmoke extends Instrumentation {
         Bundle result = new Bundle();
         try {
             testUpgrade();
-            result.putString("stream", "Fruit Rush smoke passed: v1.14 save restore, profile isolation and timed clear.\n");
+            verifyMontage();
+            result.putString("stream", "Fruit Rush smoke passed: v1.14 save restore, profile isolation, timed clear and H.264 + AAC montage.\n");
             finish(Activity.RESULT_OK, result);
         } catch (Exception | AssertionError error) {
             result.putString("stream", "Fruit Rush smoke failed: " + error + "\n");
@@ -71,6 +72,32 @@ public final class UpgradeSmoke extends Instrumentation {
             await("animated move settled", "!busy");
         }
         await("timed Review", "document.getElementById('result').open && progress[2] > 0 && !document.getElementById('review-time').hidden");
+    }
+
+    private void verifyMontage() throws Exception {
+        java.io.File file=new java.io.File(getTargetContext().getCacheDir(),"test-export.mp4");
+        Class<?> type=getTargetContext().getClassLoader().loadClass("com.haruna.fruitrush.OrchardMontage");
+        java.lang.reflect.Constructor<?> factory=type.getDeclaredConstructor(java.io.File.class,int.class,int.class,int.class,String.class);
+        factory.setAccessible(true);
+        java.lang.reflect.Method append=type.getDeclaredMethod("append",String.class), finish=type.getDeclaredMethod("finish");
+        append.setAccessible(true);finish.setAccessible(true);
+        try(java.io.Closeable movie=(java.io.Closeable)factory.newInstance(file,512,512,12,"sun")){
+            for(int index=0;index<12;index++){
+                String jpeg=evaluate("(()=>{const c=document.createElement('canvas'); c.width=c.height=512; const ctx=c.getContext('2d');ctx.drawImage(FruitArt.sprite("+(index%4+11)+"),0,0,512,512); return c.toDataURL('image/jpeg').split(',')[1];})()");
+                append.invoke(movie,new JSONArray("["+jpeg+"]").getString(0));
+            }
+            finish.invoke(movie);
+        }catch(java.lang.reflect.InvocationTargetException failure){throw new AssertionError(failure.getCause());}
+        android.media.MediaExtractor tracks=new android.media.MediaExtractor();
+        try{
+            tracks.setDataSource(file.getPath());
+            boolean video=false,audio=false;
+            for(int t=0;t<tracks.getTrackCount();t++){
+                String mime=tracks.getTrackFormat(t).getString(android.media.MediaFormat.KEY_MIME);
+                video|="video/avc".equals(mime);audio|="audio/mp4a-latm".equals(mime);
+            }
+            if(!video||!audio)throw new AssertionError("Missing video or music");
+        }finally{tracks.release();file.delete();}
     }
 
     private static WebView locateWebView(View view) {
