@@ -1900,3 +1900,20 @@ body:not(.effects-off,[data-graphics=economy],[data-landing=classic]) #board .ce
 }
 @media(max-width:401px){#p-art{width:32%;height:auto;top:12%}#pearl #p-tabs button{padding:.45rem .1rem}#pearl .m-inline{gap:.28rem}#pearl #p-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 
+
+/* Let longer labels take their share of the navigation row. */
+@media (max-width: 620px) { .journey button { flex:1 1 auto; overflow-wrap:anywhere; } }
+.events button :is(strong, small) { min-width:0; white-space:normal; overflow-wrap:anywhere; }
+@media (max-width: 900px) {
+  .events button { grid-template-columns:auto minmax(0,1fr); }
+  .events button small { grid-column:2; }
+}
+@media (max-width: 500px) {
+  .events button { align-content:center; min-height:43px; }
+  .events button small { grid-column:1/-1; text-align:center; }
+  .events button strong { text-align:center; text-wrap:balance; }
+}
+@media (max-width: 360px) {
+  .journey { padding-inline:2px; gap:2px; }
+  .journey button { padding-inline:1px; }
+}

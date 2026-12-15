@@ -69,6 +69,15 @@ async function run() {
       const bounds = await page.locator('#board').boundingBox();
       assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width + 1, name + ' board fits viewport');
       await capture(page, name + '-board');
+      if(name==='phone'){
+        for(const w of [320,344,360,390]){
+          await page.setViewportSize({width:w,height});
+          const clipped=await page.evaluate(()=>Array.from(document.querySelectorAll('.journey button,.events button,.events strong,.events small'))
+            .filter(el=>el.scrollWidth>el.clientWidth+1).map(el=>el.textContent));
+          assert.deepEqual(clipped,[],w+'px phone menus fit');
+          if(w===344)await page.screenshot({path:path.join(target,'narrow-board.png')});
+        }
+      }
 
       await page.locator('#step-home').click();
       await page.locator('#home-jubilee').click();
@@ -356,6 +365,7 @@ async function run() {
           if(kind!=='crown')await page.locator('#p-modes button').nth(game.festival.indexOf(kind)).click();
           await page.locator('#p-play').click();
           assert.equal(await page.evaluate(()=>activeRun.variant),kind);
+          await page.locator('#board').evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
           await page.screenshot({path:path.join(target,'pearl-'+kind+'.png')});
           await page.evaluate(async()=>{for(const move of level.solution){if(finished)break;await trySwap(...move);}});
           await page.locator('#result[open]').waitFor({timeout:5000});
