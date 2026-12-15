@@ -27,8 +27,11 @@ public final class UpgradeSmoke extends Instrumentation {
     public void onStart() {
         Bundle result = new Bundle();
         try {
+            android.util.Log.i("FruitRushTest","Testing save import, profiles and timed game");
             testUpgrade();
+            android.util.Log.i("FruitRushTest","Testing Compact video");
             verifyMontage(512,512,12);
+            android.util.Log.i("FruitRushTest","Testing Full HD video");
             verifyMontage(1920,1080,6);
             result.putString("stream", "Fruit Rush smoke passed: v1.14 save restore, profile isolation, timed clear, compact and 1920x1080 H.264 + AAC montage.\n");
             finish(Activity.RESULT_OK, result);
@@ -135,7 +138,10 @@ public final class UpgradeSmoke extends Instrumentation {
     private void await(String description, String condition) throws InterruptedException {
         long deadline = SystemClock.uptimeMillis() + 20000;
         while (SystemClock.uptimeMillis() < deadline) {
-            if ("true".equals(evaluate(condition))) return;
+            if ("true".equals(evaluate(condition))) {
+                android.util.Log.i("FruitRushTest", description);
+                return;
+            }
             SystemClock.sleep(200);
         }
         String diagnostics = evaluate("JSON.stringify({ready:document.readyState, home:document.getElementById('home')?.open, " +
