@@ -106,6 +106,10 @@ public final class UpgradeSmoke extends Instrumentation {
             if ("true".equals(evaluate(condition))) return;
             SystemClock.sleep(200);
         }
-        throw new AssertionError(description);
+        String diagnostics = evaluate("JSON.stringify({ready:document.readyState, home:document.getElementById('home')?.open, " +
+                "timerReady:typeof window.orchardClock, hidden:document.getElementById('level-clock')?.hidden, " +
+                "deadline:typeof activeRun === 'undefined' ? null : activeRun?.deadline, now:Date.now(), " +
+                "timed:typeof supplies === 'undefined' ? null : supplies.settings.timed})");
+        throw new AssertionError(description + " " + diagnostics);
     }
 }

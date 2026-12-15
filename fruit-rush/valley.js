@@ -197,6 +197,7 @@
       location.reload();
       return;
     }
+    window.orchardRouteLaunched = true;
     for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
     start(Number(id), true, null, false, null, null, null, null, { variant });
   }

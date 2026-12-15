@@ -2025,4 +2025,6 @@ if (restored) {
 } else start(unlocked);
 if (FruitJournal.awardSkill(supplies, progress).length) persistSupplies();
 refreshSettings();
-if (!$('result').open) openHome();
+document.addEventListener('DOMContentLoaded', () => {
+  if (!$('result').open && !window.orchardRouteLaunched) openHome();
+}, { once: true });
