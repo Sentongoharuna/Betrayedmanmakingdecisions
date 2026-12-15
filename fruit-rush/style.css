@@ -817,3 +817,130 @@ h1, h2 { letter-spacing: -.035em; }
 @media (min-width: 721px) {
   .mobile-status #mobile-goals { display: none; }
 }
+
+/* Whole fruit artwork */
+.fruit[data-color="0"] {
+  --shape: 46% 46% 50% 50% / 32% 32% 77% 77%;
+  --rotation: -11deg;
+  background:
+    radial-gradient(ellipse 3% 5% at 26% 39%, #fff1ba 75%, transparent 100%),
+    radial-gradient(ellipse 3% 5% at 47% 40%, #ffeab1 75%, transparent 100%),
+    radial-gradient(ellipse 3% 5% at 68% 39%, #ffeab1 75%, transparent 100%),
+    radial-gradient(ellipse 3% 5% at 35% 62%, #ffdd9c 75%, transparent 100%),
+    radial-gradient(ellipse 3% 5% at 57% 61%, #ffdf9a 75%, transparent 100%),
+    radial-gradient(ellipse 3% 5% at 47% 79%, #ffdf9a 75%, transparent 100%),
+    radial-gradient(ellipse at 32% 30%, #ffaa9e, #f34757 35%, #a6173a 94%);
+}
+.fruit[data-color="0"]::before {
+  top: -7%; right: 23%; width: 58%; height: 32%;
+  transform: none; border-radius: 0;
+  clip-path: polygon(50% 0, 59% 30%, 83% 15%, 76% 44%, 100% 66%, 65% 67%, 53% 100%, 40% 66%, 5% 79%, 26% 45%, 15% 22%, 40% 31%);
+}
+.fruit[data-color="1"] {
+  --shape: 65% 45% 62% 40% / 67% 40% 61% 39%;
+  --rotation: 19deg;
+  background: radial-gradient(ellipse at 28% 22%, #fff5a6 4%, #ffc840 35%, #ed8c23 58%, #ba4424 92%);
+}
+.fruit[data-color="2"] {
+  --shape: 51% 47% 40% 42% / 62% 62% 39% 39%;
+  background:
+    radial-gradient(ellipse 6% 5% at 50% 87%, #52732a 55%, transparent 90%),
+    radial-gradient(ellipse at 28% 24%, #f0ffa7, #a6cf52 48%, #598339 89%);
+}
+.fruit[data-color="3"] {
+  --shape: 52% 48% 46% 52% / 43% 45% 56% 62%;
+  background:
+    radial-gradient(ellipse at 29% 31%, #f3acfd, transparent 46%),
+    linear-gradient(97deg, transparent 52%, #45206c 56%, transparent 63%),
+    radial-gradient(ellipse at 32% 40%, #a35ee0 26%, #562476 90%);
+}
+.fruit[data-color="4"]::before { right: 32%; top: -3%; width: 38%; height: 29%; }
+.fruit[data-color="4"] {
+  background: radial-gradient(ellipse at 27% 25%, #c1f8ff 4%, #518ed1 34%, #314d9a 82%);
+}
+.fruit[data-color="5"] {
+  --shape: 47% 50% 46% 48% / 41% 41% 62% 64%;
+  background:
+    radial-gradient(ellipse at 72% 54%, #f57574aa 20%, transparent 56%),
+    linear-gradient(99deg, transparent 47%, #aa524d 52%, transparent 57%),
+    radial-gradient(ellipse at 29% 26%, #ffe1aa 9%, #ffc478 50%, #e27965 88%);
+}
+.fruit[data-color="7"] {
+  filter: drop-shadow(0 2px 1px #14201a) saturate(1.12);
+  background:
+    radial-gradient(circle at 28% 24%, #dcffa8 0%, #8fcb60 13%, #487b3f 20%, transparent 22%),
+    radial-gradient(circle at 70% 24%, #e9ffc2 0%, #a3c96d 13%, #547c43 20%, transparent 22%),
+    radial-gradient(circle at 49% 41%, #e9ffb3 0%, #8db750 16%, #486c34 22%, transparent 24%),
+    radial-gradient(circle at 27% 54%, #dbef9c 0%, #85ab55 13%, #4d7035 19%, transparent 21%),
+    radial-gradient(circle at 70% 54%, #e3fca8 0%, #8eb456 13%, #557c40 19%, transparent 21%),
+    radial-gradient(circle at 50% 70%, #e6fca7 0%, #86b24a 13%, #4d7d31 20%, transparent 22%),
+    radial-gradient(circle at 49% 84%, #d7f694 0%, #7faa49 10%, #4d7731 16%, transparent 18%);
+}
+.fruit[data-color="8"] {
+  --rotation: -7deg;
+  width: 52%;
+  height: 54%;
+  margin-top: 15%;
+  border-radius: 44% 44% 41% 41% / 29% 29% 37% 37%;
+  background:
+    repeating-linear-gradient(49deg, transparent 0 22%, #67482599 23% 27%, transparent 28% 44%),
+    repeating-linear-gradient(-49deg, transparent 0 22%, #67482599 23% 27%, transparent 28% 44%),
+    radial-gradient(ellipse at 24% 24%, #fff299 0%, #eab241 38%, #b87423 84%);
+}
+.cell .fruit[data-color="8"] { width: 55%; height: 56%; }
+.fruit[data-color="8"]::before {
+  top: -63%; right: -9%; width: 118%; height: 71%;
+  transform: none; border-radius: 0;
+  clip-path: polygon(50% 0, 64% 36%, 99% 11%, 82% 59%, 100% 55%, 71% 100%, 29% 100%, 0 55%, 18% 59%, 1% 11%, 37% 37%);
+  background: linear-gradient(115deg, #c0e977, #63a950 50%, #2a713f);
+}
+.cell.prism .fruit[data-color="8"] { margin-top: 0; }
+.cell[data-color="8"] { --juice: #ffcf75; }
+
+/* Connected orchard trail */
+.levels {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 12px 10px;
+  background: linear-gradient(160deg, #193e35, #102d29);
+}
+.trail-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 58px;
+  isolation: isolate;
+}
+.trail-row.reverse { flex-direction: row-reverse; }
+.trail-row::before, .trail-row:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+}
+.trail-row::before { inset-inline: 10%; top: 50%; border-top: 2px dashed #7c9d68; }
+.trail-row:not(:last-child)::after { right: 10%; top: 50%; height: 100%; border-right: 2px dashed #7c9d68; }
+.trail-row.reverse::after { right: auto; left: 10%; }
+.trail-row button {
+  display: inline-grid;
+  place-items: center;
+  width: clamp(2.35rem, 10vw, 3rem);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border-width: 2px;
+  background: #214b3c;
+}
+.trail-row .cleared { background: #cde68d; color: #112b24; }
+.trail-row .mystery-node { border-color: #e9bd86; color: #fff0bb; background: #634f39; }
+.trail-row .mystery-node.cleared { background: #ebca87; color: #332812; }
+#map-mystery { color: #fde2a4; font-size: .83rem; margin: 4px 0 0; }
+.guide-achievement { grid-column: 2 / -1; color: var(--muted); margin-bottom: 5px; }
+.fall .fruit { animation-timing-function: cubic-bezier(.43,.06,.72,1.01); }
+@keyframes board-drop {
+  0% { translate: 0 calc(-1 * var(--drop-rows) * var(--cell-step)); }
+  85% { translate: 0 0; scale: 1 .95; }
+  100% { translate: 0 0; scale: 1; }
+}
+.cell.hit .fruit { animation: pop 150ms cubic-bezier(.22,.8,.35,1) both; }

@@ -16,7 +16,8 @@ const FruitGuide = (() => {
     { name: 'Blueberry', group: 'fiber', amount: 2.4 },
     { name: 'Peach', group: 'fiber', amount: 1.5 },
     { name: 'Watermelon', group: 'water', amount: 91.45 },
-    { name: 'Grapes', group: 'water', amount: 80.54 }
+    { name: 'Grapes', group: 'water', amount: 80.54 },
+    { name: 'Pineapple', group: 'vitamin', amount: 47.8 }
   ].map(fruit => {
     const thresholds = groups[fruit.group];
     const grade = fruit.amount >= thresholds.A ? 'A' : fruit.amount >= thresholds.B ? 'B' : 'C';

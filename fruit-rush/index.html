@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#102728">
-  <title>Fruit Rush — Nectar Season</title>
+  <title>Fruit Rush — Orchard Expedition</title>
   <link rel="stylesheet" href="style.css">
   <script defer src="fruit-guide.js"></script>
   <script defer src="engine.js"></script>
@@ -16,8 +16,8 @@
   <canvas id="landscape" aria-hidden="true"></canvas>
   <main class="shell">
     <header class="top">
-      <div class="brand"><span class="brand-mark" aria-hidden="true"><span class="fruit" data-color="0"></span></span><div><h1>Fruit Rush</h1><p>Nectar Season</p></div></div>
-      <div class="navigation"><button id="sound" aria-pressed="false">Sound off</button><button class="map-button" id="map-open">▦ <span>Level map</span></button></div>
+      <div class="brand"><span class="brand-mark" aria-hidden="true"><span class="fruit" data-color="0"></span></span><div><h1>Fruit Rush</h1><p>Orchard Expedition</p></div></div>
+      <div class="navigation"><button id="sound" aria-pressed="false">Sound off</button><button class="map-button" id="map-open">▦ <span>Adventure map</span></button></div>
     </header>
     <section class="campaign" aria-label="Campaign progress">
       <div><strong id="world">Orchard 1</strong> <span> / 100</span></div>
@@ -72,14 +72,14 @@
   </main>
 
   <dialog id="map" aria-labelledby="map-title">
-    <div class="dialog-head"><h2 id="map-title">Level map</h2><button id="map-close" aria-label="Close level map">×</button></div>
+    <div class="dialog-head"><h2 id="map-title">Adventure map</h2><button id="map-close" aria-label="Close level map">×</button></div>
     <div class="map-tools">
       <button id="prev-orchard" aria-label="Previous orchard">‹</button>
       <label for="orchard">Orchard</label>
       <select id="orchard"></select>
       <button id="next-orchard" aria-label="Next orchard">›</button>
     </div>
-    <div class="map-landmark"><b id="map-region"></b><p id="map-status"></p></div>
+    <div class="map-landmark"><b id="map-region"></b><p id="map-status"></p><p id="map-mystery"></p></div>
     <div id="levels" class="levels"></div>
     <form id="practice-form">
       <label for="practice-level">Practice any level</label>

@@ -8,6 +8,7 @@ const initialBoards = new Set();
 for (let id = 1; id <= engine.TOTAL; id++) {
   const level = engine.generate(id);
   const state = engine.createState(level);
+  if (level.mystery) assert.ok(level.goals.some(goal => goal.type === 'nectar'));
   if (id >= 24 && id % 6 === 0) assert.ok(level.goals.some(goal => goal.type === 'nutrition'));
   const boardKey = state.board.join('');
   assert.equal(initialBoards.has(boardKey), false, 'Repeated board at level ' + id);
@@ -139,8 +140,8 @@ assert.ok(engine.goalValue(grapeState, grapeGoal) >= grapeGoal.amount);
 console.log('Verified powered grapes and the Level 18 collection goal.');
 
 const guide = require('./fruit-guide.js');
-assert.equal(guide.fruits.length, 8);
-assert.deepEqual(guide.fruits.map(item => item.grade), ['A', 'A', 'A', 'B', 'B', 'C', 'A', 'C']);
+assert.equal(guide.fruits.length, 9);
+assert.deepEqual(guide.fruits.map(item => item.grade), ['A', 'A', 'A', 'B', 'B', 'C', 'A', 'C', 'A']);
 assert.equal(guide.points([0, 0, 0, 1, 0, 0, 1, 1], 'water'), 6);
 for (const [id, group] of [[24, 'vitamin'], [30, 'fiber'], [36, 'water']]) {
   const level = engine.generate(id);
@@ -155,3 +156,18 @@ for (const [id, group] of [[24, 'vitamin'], [30, 'fiber'], [36, 'water']]) {
   assert.ok(engine.goalValue(trial, goal) >= goal.amount);
 }
 console.log('Verified grades and all three nutrition objective types.');
+
+const pineapple = engine.generate(engine.PINEAPPLE_LEVEL);
+assert.ok(pineapple.board.includes(engine.PINEAPPLE));
+assert.ok(pineapple.goals.some(goal => goal.type === 'fruit' && goal.color === engine.PINEAPPLE));
+assert.equal(engine.generate(12).mystery, true);
+assert.ok(engine.generate(12).goals.some(goal => goal.type === 'nectar'));
+assert.equal(engine.generateDaily(20000).mystery, false);
+const fruitRecord = journalEngine.read();
+const pineappleClears = Array(9).fill(0);
+pineappleClears[engine.PINEAPPLE] = 15;
+journalEngine.recordFruit(fruitRecord, pineappleClears);
+const restored = journalEngine.read(JSON.parse(JSON.stringify(fruitRecord)));
+assert.equal(journalEngine.claim(restored, {}, 'fruit-' + engine.PINEAPPLE), 'harvest');
+assert.equal(journalEngine.claim(restored, {}, 'fruit-' + engine.PINEAPPLE), null);
+console.log('Verified pineapple objectives, mystery groves, and persistent fruit achievements.');

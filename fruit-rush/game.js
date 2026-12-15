@@ -197,10 +197,10 @@ function renderStats() {
   $('region').textContent = regions[region].toUpperCase();
   $('chapter').textContent = 'Chapter ' + (region + 1);
   $('chapter-title').textContent = regions[region];
-  $('chapter-note').textContent = stories[region];
+  $('chapter-note').textContent = level.mystery ? 'Follow the hidden nectar trail. Clear the grove to earn a Harvest booster.' : stories[region];
   const challenge = dailyDay !== null || level.number % 10 === 0;
-  $('difficulty').textContent = challenge ? 'Challenge' : '';
-  $('difficulty').hidden = !challenge;
+  $('difficulty').textContent = level.mystery ? 'Mystery Grove' : challenge ? 'Challenge' : '';
+  $('difficulty').hidden = !challenge && !level.mystery;
   $('difficulty').classList.toggle('challenge', challenge);
   const rating = progress[level.number] || 0;
   const points = dailyDay === null ? journal.scores[level.number] : journal.lastDay === dailyDay ? journal.dailyScore : 0;
@@ -240,6 +240,10 @@ function start(id, isPractice = false, day = null) {
   tool = '';
   renderTools();
   renderEvents();
+  if (level.mystery) {
+    setMessage('Mystery Grove revealed. Follow the goals to uncover its reward.');
+    return;
+  }
   const nutrient = state.goals.find(goal => goal.type === 'nutrition');
   if (nutrient) {
     setMessage('Clear graded fruit to earn ' + nutrition.groups[nutrient.group].name.toLowerCase() + ' points.');
@@ -252,7 +256,8 @@ function start(id, isPractice = false, day = null) {
     7: 'Clear fruit over frost to thaw it.',
     14: 'Clear fruit on or beside golden Nectar tiles.',
     [engine.MELON_LEVEL]: 'Match watermelon slices to fill the goal.',
-    [engine.GRAPE_LEVEL]: 'Match grape clusters to fill the goal.'
+    [engine.GRAPE_LEVEL]: 'Match grape clusters to fill the goal.',
+    [engine.PINEAPPLE_LEVEL]: 'Match pineapples with golden skins and spiky green crowns.'
   }[id] || 'Complete the goals within your moves.');
 }
 
@@ -304,15 +309,18 @@ async function slide(a, b, failed = false) {
   const to = cells[b].getBoundingClientRect();
   const x = to.x - from.x;
   const y = to.y - from.y;
-  const duration = failed ? 225 : 125;
+  const duration = failed ? 205 : 150;
   await Promise.all([a, b].map((index, order) => {
     const direction = order === 0 ? 1 : -1;
     const travel = 'translate(' + x * direction + 'px,' + y * direction + 'px)';
     cells[index].style.zIndex = 2;
-    return cells[index].firstChild.animate(
-      failed ? [{ transform: 'none' }, { transform: travel }, { transform: 'none' }] :
-        [{ transform: 'none' }, { transform: travel }],
-      { duration, easing: 'ease-in-out' }
+    const piece = cells[index].firstChild;
+    const pose = getComputedStyle(piece).transform;
+    const rotation = pose === 'none' ? '' : ' ' + pose;
+    return piece.animate(
+      failed ? [{ transform: pose }, { transform: travel + rotation, offset: .44 }, { transform: pose }] :
+        [{ transform: pose }, { transform: travel + rotation }],
+      { duration, easing: failed ? 'ease-in-out' : 'cubic-bezier(.25,.78,.35,1)' }
     ).finished.catch(() => {}).finally(() => { cells[index].style.zIndex = ''; });
   }));
 }
@@ -611,13 +619,26 @@ const guideSections = Object.entries(nutrition.groups).map(([id, group]) => {
     badge.className = 'guide-badge';
     badge.textContent = item.grade;
     badge.setAttribute('aria-label', 'Grade ' + item.grade);
-    row.append(tile, name, amount, badge);
+    const achievement = document.createElement('small');
+    achievement.className = 'guide-achievement';
+    achievement.dataset.fruit = index;
+    row.append(tile, name, amount, badge, achievement);
     section.append(row);
   });
   return section;
 });
 $('fruit-guide-list').append(...guideSections);
-$('guide-open').addEventListener('click', () => $('guide').showModal());
+$('guide-open').addEventListener('click', () => {
+  for (const badge of document.querySelectorAll('.guide-achievement')) {
+    const index = Number(badge.dataset.fruit);
+    const count = journal.fruitCleared[index];
+    const claimed = journal.claimed.includes('fruit-' + index);
+    badge.textContent = claimed ? 'Collector achievement claimed' :
+      count >= FruitJournal.fruitTarget ? 'Collector reward ready in Journal' :
+        'Collector achievement · ' + count + ' / ' + FruitJournal.fruitTarget;
+  }
+  $('guide').showModal();
+});
 $('guide-close').addEventListener('click', () => $('guide').close());
 
 function finish(won) {
@@ -627,11 +648,19 @@ function finish(won) {
   note(won ? [392, 523, 659, 784] : [392, 294]);
   const stars = state.moves >= 6 ? 3 : state.moves >= 3 ? 2 : 1;
   let dailyReward = false;
+  let mysteryReward = false;
   if (won && dailyDay !== null) {
     dailyReward = FruitJournal.recordDaily(journal, dailyDay, state.score);
     if (dailyReward) supplies.water++;
     persistSupplies();
   } else if (won && !practice) {
+    if (!progress[level.number]) {
+      FruitJournal.recordFruit(journal, state.counts);
+      if (level.mystery) {
+        supplies.harvest++;
+        mysteryReward = true;
+      }
+    }
     journal.scores[level.number] = Math.max(journal.scores[level.number] || 0, state.score);
     persistSupplies();
     progress[level.number] = Math.max(progress[level.number] || 0, stars);
@@ -650,7 +679,7 @@ function finish(won) {
   $('result-title').textContent = won ?
     (dailyDay !== null ? 'Daily puzzle cleared!' : last && !practice ? 'Campaign complete!' : 'Level cleared!') : 'Out of moves';
   const summary = number(state.score) + ' points' + (won ? ' · ' + '★'.repeat(stars) : '');
-  $('result-detail').textContent = summary + (won && practice ? ' · Practice' : '') + (dailyReward ? ' · +3 moves earned' : '');
+  $('result-detail').textContent = summary + (won && practice ? ' · Practice' : '') + (dailyReward ? ' · +3 moves earned' : '') + (mysteryReward ? ' · Harvest booster found' : '');
   if (won && dailyDay !== null) {
     $('result-play').textContent = 'Back to campaign';
     resultAction = () => start(unlocked);
@@ -741,29 +770,46 @@ function showOrchard(id) {
   $('map-status').textContent = 'Orchard ' + id + ' · ' + clearedIn(id) + ' of 100 cleared';
   const first = (id - 1) * 100 + 1;
   const grid = document.createDocumentFragment();
+  let path;
+  const nextMystery = Array.from({ length: 100 }, (_, index) => first + index)
+    .find(id => engine.isMystery(id) && !progress[id]);
+  $('map-mystery').textContent = nextMystery
+    ? (nextMystery > unlocked ? 'Next hidden grove at Level ' : 'Mystery Grove ready at Level ') + number(nextMystery)
+    : 'All Mystery Groves explored';
   for (let current = first; current < first + 100; current++) {
+    const offset = current - first;
+    if (offset % 5 === 0) {
+      path = document.createElement('div');
+      path.className = 'trail-row' + (Math.floor(offset / 5) % 2 ? ' reverse' : '');
+      grid.append(path);
+    }
     const button = document.createElement('button');
-    button.textContent = current;
+    const hiddenGrove = engine.isMystery(current);
+    button.textContent = hiddenGrove && !progress[current] ? '◆ ' + (current > unlocked ? '?' : current) : current;
+    if (hiddenGrove) button.classList.add('mystery-node');
     button.disabled = current > unlocked;
     if (progress[current]) button.classList.add('cleared');
     if (current % 10 === 0) button.classList.add('milestone');
     if (current === level.number && !practice && dailyDay === null) button.setAttribute('aria-current', 'true');
     const label = progress[current] ? ', ' + progress[current] + ' stars' : current > unlocked ? ', locked' : '';
-    button.setAttribute('aria-label', 'Level ' + number(current) + label);
+    button.setAttribute('aria-label', 'Level ' + number(current) + (hiddenGrove ? ', Mystery Grove' : '') + label);
     button.addEventListener('click', () => {
       $('map').close();
       start(current);
     });
-    grid.append(button);
+    path.append(button);
   }
   levelButtons.replaceChildren(grid);
-  levelButtons.scrollTop = 0;
+  const focus = Math.max(first, Math.min(first + 99, unlocked));
+  const row = levelButtons.children[Math.floor((focus - first) / 5)];
+  levelButtons.scrollTop = id === Math.ceil(unlocked / 100)
+    ? Math.max(0, row.offsetTop - 45) : 0;
 }
 
 function openMap() {
+  $('map').showModal();
   showOrchard(level.orchard);
   $('practice-level').value = level.number;
-  $('map').showModal();
 }
 
 $('map-open').addEventListener('click', openMap);

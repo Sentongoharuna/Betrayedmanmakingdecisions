@@ -13,6 +13,9 @@ const FruitEngine = (() => {
   const MELON_LEVEL = 16;
   const GRAPE = 7;
   const GRAPE_LEVEL = 18;
+  const PINEAPPLE = 8;
+  const PINEAPPLE_LEVEL = 22;
+  const isMystery = id => id % 12 === 0;
   const power = tile => tile & PRISM;
   const color = tile => tile & 15;
   const neighbors = Array.from({ length: CELLS }, (_, cell) =>
@@ -300,7 +303,9 @@ const FruitEngine = (() => {
     const daily = day !== undefined;
     const hasMelons = !daily && levelNumber >= MELON_LEVEL && levelNumber % 4 === 0;
     const hasGrapes = !daily && levelNumber >= GRAPE_LEVEL && levelNumber % 4 === 2;
-    const colors = hasGrapes ? GRAPE + 1 : hasMelons ? MELON + 1 : levelNumber <= 12 ? 5 : MELON;
+    const hasPineapple = !daily && levelNumber >= PINEAPPLE_LEVEL && levelNumber % 20 === 2;
+    const mystery = !daily && isMystery(levelNumber);
+    const colors = hasPineapple ? PINEAPPLE + 1 : hasGrapes ? GRAPE + 1 : hasMelons ? MELON + 1 : levelNumber <= 12 ? 5 : MELON;
     const kind = levelNumber <= 3 ? levelNumber - 1 : (levelNumber - 1) % (levelNumber < 7 ? 4 : 6);
     const seed = daily ? Math.imul(day, 0x27d4eb2d) ^ 0x85ebca6b : Math.imul(levelNumber, 0x9e3779b1);
     const pick = random(seed);
@@ -320,7 +325,7 @@ const FruitEngine = (() => {
     }
 
     const nectar = new Set();
-    if (daily || (levelNumber >= 14 && levelNumber % 7 === 0)) {
+    if (daily || mystery || (levelNumber >= 14 && levelNumber % 7 === 0)) {
       while (nectar.size < 7 + rank) {
         const cell = pick(CELLS);
         if (!crates.has(cell) && !frost.has(cell)) nectar.add(cell);
@@ -331,7 +336,7 @@ const FruitEngine = (() => {
     const challenge = levelNumber % 10 === 0;
     const spareMoves = levelNumber <= 12 ? 10 : 8 - rank;
     const level = {
-      number: levelNumber, orchard, board, crates: [...crates], frost: [...frost], nectar: [...nectar], colors, goals: [],
+      number: levelNumber, orchard, mystery, board, crates: [...crates], frost: [...frost], nectar: [...nectar], colors, goals: [],
       moves: steps + spareMoves - (daily || challenge ? 2 : 0), refill: pick(4294967296)
     };
     // Derive objectives from one reproducible winning route through the actual engine.
@@ -365,9 +370,9 @@ const FruitEngine = (() => {
       const nectarGoal = { type: 'nectar', amount: Math.max(1, Math.ceil(trial.collected * factor)) };
       level.goals = [nectarGoal, daily ? scoreGoal : level.goals[0]];
     }
-    const featured = hasGrapes ? GRAPE : hasMelons ? MELON : undefined;
+    const featured = hasPineapple ? PINEAPPLE : hasGrapes ? GRAPE : hasMelons ? MELON : undefined;
     if (trial.counts[featured]) {
-      if (levelNumber === GRAPE_LEVEL || levelNumber === MELON_LEVEL) {
+      if (levelNumber === GRAPE_LEVEL || levelNumber === MELON_LEVEL || levelNumber === PINEAPPLE_LEVEL) {
         const goal = fruitGoal(featured);
         goal.amount = Math.min(trial.counts[featured], Math.max(3, goal.amount));
         level.goals = [goal];
@@ -383,12 +388,15 @@ const FruitEngine = (() => {
       const goal = { type: 'nutrition', group, amount: Math.max(1, Math.floor(points * ratio)) };
       level.goals = levelNumber <= 36 ? [goal] : [goal, level.goals[0]];
     }
+    if (mystery && trial.collected > 0 && !level.goals.some(goal => goal.type === 'nectar')) {
+      level.goals = [level.goals[0], { type: 'nectar', amount: Math.max(1, Math.floor(trial.collected * ratio)) }];
+    }
     if (levelNumber === 1) level.goals[0].amount = Math.min(level.goals[0].amount, 230);
     level.solution = solution;
     return level;
   }
 
-  return { WIDTH, CELLS, TOTAL, LINE, BURST, PRISM, MELON, MELON_LEVEL, GRAPE, GRAPE_LEVEL, power, color, adjacent, runs, legalMoves, createState, generate, generateDaily, play, tap, replant, extend, complete, goalValue };
+  return { WIDTH, CELLS, TOTAL, LINE, BURST, PRISM, MELON, MELON_LEVEL, GRAPE, GRAPE_LEVEL, PINEAPPLE, PINEAPPLE_LEVEL, isMystery, power, color, adjacent, runs, legalMoves, createState, generate, generateDaily, play, tap, replant, extend, complete, goalValue };
 })();
 
 if (typeof module !== 'undefined') module.exports = FruitEngine;

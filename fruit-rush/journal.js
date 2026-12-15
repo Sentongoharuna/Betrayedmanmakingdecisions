@@ -1,6 +1,8 @@
 'use strict';
 
 const FruitJournal = (() => {
+  const guide = typeof module === 'undefined' ? FruitGuide : require('./fruit-guide.js');
+  const fruitTarget = 15;
   const milestones = [
     { id: 'first', name: 'First Harvest', label: 'Campaign levels', stat: 'cleared', target: 1, reward: 'water' },
     { id: 'five', name: 'Full Basket', label: 'Campaign levels', stat: 'cleared', target: 5, reward: 'harvest' },
@@ -8,7 +10,11 @@ const FruitJournal = (() => {
     { id: 'ten', name: 'Orchard Regular', label: 'Campaign levels', stat: 'cleared', target: 10, reward: 'water' },
     { id: 'daily', name: 'Early Riser', label: 'Daily puzzles won', stat: 'dailyWins', target: 1, reward: 'harvest' },
     { id: 'streak', name: 'Three Sunrises', label: 'Best daily streak', stat: 'bestStreak', target: 3, reward: 'water' },
-    { id: 'hundred', name: 'Master Grower', label: 'Campaign levels', stat: 'cleared', target: 100, reward: 'water' }
+    { id: 'hundred', name: 'Master Grower', label: 'Campaign levels', stat: 'cleared', target: 100, reward: 'water' },
+    ...guide.fruits.map((fruit, index) => ({
+      id: 'fruit-' + index, name: fruit.name + ' Collector', label: fruit.name + ' cleared',
+      stat: 'fruit-' + index, target: fruitTarget, reward: 'harvest'
+    }))
   ];
 
   const valid = value => Number.isSafeInteger(value) && value >= 0;
@@ -21,6 +27,7 @@ const FruitJournal = (() => {
     }
     return {
       scores: wins,
+      fruitCleared: guide.fruits.map((_, index) => valid(raw.fruitCleared?.[index]) ? raw.fruitCleared[index] : 0),
       lastDay: valid(raw.lastDay) ? raw.lastDay : null,
       dailyScore: valid(raw.dailyScore) ? raw.dailyScore : 0,
       dailyWins: valid(raw.dailyWins) ? raw.dailyWins : 0,
@@ -52,7 +59,8 @@ const FruitJournal = (() => {
     const ratings = Object.values(progress);
     return {
       cleared: ratings.length, stars: ratings.reduce((sum, rating) => sum + rating, 0),
-      dailyWins: journal.dailyWins, bestStreak: journal.bestStreak
+      dailyWins: journal.dailyWins, bestStreak: journal.bestStreak,
+      ...Object.fromEntries(journal.fruitCleared.map((count, index) => ['fruit-' + index, count]))
     };
   }
 
@@ -63,7 +71,13 @@ const FruitJournal = (() => {
     return item.reward;
   }
 
-  return { milestones, read, dayNumber, recordDaily, stats, claim };
+  function recordFruit(journal, counts) {
+    journal.fruitCleared.forEach((total, index) => {
+      journal.fruitCleared[index] = total + (counts[index] || 0);
+    });
+  }
+
+  return { milestones, fruitTarget, read, dayNumber, recordDaily, recordFruit, stats, claim };
 })();
 
 if (typeof module !== 'undefined') module.exports = FruitJournal;
