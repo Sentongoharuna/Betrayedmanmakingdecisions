@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#102728">
-  <title>Fruit Rush — Uganda Market Trail</title>
+  <title>Fruit Rush — Cloud Forest</title>
   <link rel="stylesheet" href="style.css">
   <script defer src="fruit-guide.js"></script>
   <script defer src="engine.js"></script>
@@ -438,10 +438,18 @@
   </dialog>
 
   <dialog id="result" aria-labelledby="result-title">
+    <button id="keep-review" type="button" hidden>Stay on Review</button>
+    <div class="review-gold" id="review-gold" hidden>◉ <strong id="review-gold-value"></strong><span id="review-gold-added"></span></div>
     <div id="result-sparks" aria-hidden="true"></div>
     <div class="result-mark" id="result-mark" aria-hidden="true"></div>
     <h2 id="result-title"></h2>
     <p id="result-detail"></p>
+    <button id="result-rescue" hidden>Use +3 moves</button>
+    <div class="result-actions">
+      <button id="result-home">Home</button>
+      <button id="result-map">Level map</button>
+      <button id="result-play"></button>
+    </div>
     <div id="lost-parade" hidden aria-hidden="true"></div>
     <section hidden id="pearl-review"><p id="pearl-earned"></p><button id="pearl-next">Pearl Cup</button><button id="pearl-deck">My cards</button></section>
     <section hidden id="m-recap"><p id="m-earned"></p><button id="m-return">Market Trail</button></section>
@@ -470,8 +478,6 @@
     <button id="review-highlight" type="button" hidden>Export winning replay GIF</button><button id="designs-video" type="button" hidden>Export captioned video</button><p id="review-highlight-status" role="status"></p>
     <button id="review-save-race" type="button" hidden>Save replay race</button>
     <section id="timeout-recap" class="trial-card" aria-label="Remaining targets" hidden></section>
-    <button id="keep-review" type="button" hidden>Stay on Review</button>
-    <div class="review-gold" id="review-gold" hidden>◉ <strong id="review-gold-value"></strong><span id="review-gold-added"></span></div>
     <section class="review-awards" id="review-awards" hidden aria-label="Campaign rewards">
       <strong id="review-grade"></strong>
       <ul id="review-earned"></ul>
@@ -484,17 +490,11 @@
     <div id="review-goals" class="brief-goals"></div>
     <p id="review-comparison" hidden></p>
     <p id="review-expedition" role="status" hidden></p>
+      <button id="journey-review" type="button" hidden>Replay comparison and coach</button>
     <button id="review-replay" type="button">Replay moves</button>
     <button id="review-pins" type="button" hidden>Continue pinned route</button>
     <button id="review-undo" type="button" hidden>Undo last practice move</button>
     <section class="trial-card" id="review-trial" aria-label="Level trials" hidden></section>
-    <button id="result-rescue" hidden>Use +3 moves</button>
-    <div class="result-actions">
-      <button id="journey-review" type="button" hidden>Replay comparison and coach</button>
-      <button id="result-home">Home</button>
-      <button id="result-map">Level map</button>
-      <button id="result-play"></button>
-    </div>
   </dialog>
   <dialog id="expedition" aria-labelledby="expedition-title">
     <div class="dialog-head"><h2 id="expedition-title">Expedition board</h2><button id="expedition-close" aria-label="Close Expedition board">×</button></div>

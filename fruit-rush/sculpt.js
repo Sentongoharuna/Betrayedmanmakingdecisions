@@ -23,8 +23,8 @@
     points=[];faces=[];
     const skin=(cx,cy,cz,w,h,id,col,m=64,n=46)=>mesh((a,b)=>{
       const u=cos(b),v=sin(b);
-      const taper=[1+.42*u,1+.18*u,1-.13*u,1-.08*u,1,1,1,1,1-.08*u,1,1+.07*u,1,1-.25*u,1-.42*u,1][id]||1;
-      const ridge=id===10?.018*Math.cos(a*32)*Math.sin(b*26):id===11?.03*cos(a*5):0;
+      const taper=[1+.42*u,1+.18*u,1-.13*u,1-.08*u,1,1,1,1,1-.06*u+.055*v,1,1+.07*u,1,1-.25*u,1-.42*u,1][id]||1;
+      const ridge=id===8?.028*(cos(a*11+b*12)+cos(a*11-b*12)):id===10?.018*Math.cos(a*32)*Math.sin(b*26):id===11?.03*cos(a*5):0;
       const r=w*v*taper*(1+ridge);
       const bend=id===11?.75*u*u-.36:id===1?.12*u-.08*v*v:0;
       return [cx+cos(a)*r+bend,cy+u*h-([0,3,5,14].includes(id)?.108*pow(max(u,0),18):0),cz+sin(a)*r*(id===1?.74:id===5?1-.082*pow(max(sin(a),0),38):1)];
@@ -46,13 +46,13 @@
       skin(.45,.68,0,.071,.106,21,'926029',12,9);
       skin(.45,-.78,0,.039,.047,21,'694728',12,9);
     }else{
-      const centre=i===8?-.245:0;tip+=centre;
+      const centre=i===8?-.245:0;tip+=centre-(i===8?.16:0);
       skin(0,centre,0,width[i],height[i],i,palette[i]);
     }
     if(i===8||i===0||i===4){
       for(let j=0;j<(i===8?16:7);j++){
         const pineapple=i===8;
-        leaf(2.4*j,tip,pineapple?.37+.019*j:i===4?.06:-.06,pineapple?.105:i===4?.04:.102,pineapple?.47-.025*j:i===4?.16:.45,j%2?'5ca844':'27734d');
+        leaf(2.4*j,tip+(pineapple?j*.007:0),pineapple?.17+.032*j:i===4?.06:-.06,pineapple?.16:i===4?.04:.102,pineapple?.64-.033*j:i===4?.16:.45,j%2?'82be28':'398137');
       }
     }else if(i!==11){
       skin(0,tip+.017,0,.039,.095,21,'765032',10,8);
@@ -80,9 +80,13 @@
       if(id==6.)c*=.63+.53*smoothstep(-.4,.52,sin(75.4*q.x+.54*sin(22.*q.y)+grain*.6));
       if(id==5.||id==1.||id==12.)c=mix(c,vec3(.98,.24,.12),.67*max(0.,sin(6.283*q.x+1.3*q.y)));
       if(id==8.||id==10.){
-        vec2 p=q*vec2(17.,10.)*(id==10.?2.:1.);
-        float r=abs(fract(p.x+p.y)-.5)+abs(fract(p.x-p.y)-.5);
-        c*=.67+.5*smoothstep(.04,.3,r);if(r>.74)c*=vec3(.69,.72,.34);
+        vec2 p=q*vec2(11.,6.)*(id==10.?2.8:1.);
+        vec2 f=fract(vec2(p.x+p.y,p.x-p.y))-.5;
+        float r=max(abs(f.x),abs(f.y));
+        c*=.58+.47*(1.-smoothstep(.35,.5,r));
+        c=mix(c,c*vec3(.71,.44,.23),1.-smoothstep(.07,.18,length(f)));
+        c+=vec3(.18,.09,.02)*smoothstep(.02,.28,f.y);
+        if(id==8.)c=mix(c,vec3(.46,.54,.04),.68*(1.-smoothstep(.09,.3,q.y)));
       }
       if(id==13.||id==9.)c*=.71+.32*grain;
       if(id==14.||id==2.||id==11.)c*=.87+.14*grain;

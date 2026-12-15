@@ -430,6 +430,18 @@ async function run() {
         await page.locator('#v-choice').selectOption('off');
         assert.equal(await page.locator('#v-line option').count(),10);
         await page.screenshot({path:path.join(target,'praise-voices.png')});
+        const tone=Buffer.alloc(16044);
+        tone.write('RIFF');tone.writeUInt32LE(tone.length-8,4);tone.write('WAVEfmt ',8);
+        tone.writeUInt32LE(16,16);tone.writeUInt16LE(1,20);tone.writeUInt16LE(1,22);
+        tone.writeUInt32LE(8000,24);tone.writeUInt32LE(16000,28);
+        tone.writeUInt16LE(2,32);tone.writeUInt16LE(16,34);tone.write('data',36);
+        tone.writeUInt32LE(tone.length-44,40);
+        for(let i=0;i<8000;i++)tone.writeInt16LE(Math.round(5000*Math.sin(i*.3456)),44+2*i);
+        await page.locator('#v-upload').setInputFiles({name:'test.wav',mimeType:'audio/wav',buffer:tone});
+        await page.waitForFunction(()=>!document.getElementById('v-listen').disabled&&document.getElementById('v-choice').value==='mine',null,{timeout:6000});
+        await page.locator('#v-listen').click();
+        await page.locator('#v-delete').click();
+        await page.waitForFunction(()=>document.getElementById('v-listen').disabled,null,{timeout:4000});
         await page.locator('#v-none').click();
         assert.equal(await page.evaluate(()=>supplies.settings.praise),false);
         console.log('Verified guardian, 15 fruit meshes, cutaway, four team jobs and 10 voice choices with mute.');

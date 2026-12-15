@@ -1374,7 +1374,18 @@ function finish(won) {
   renderStats();
   renderEvents();
   $('result-rescue').hidden = won || !canExtend();
-  $('result-mark').textContent = won ? '✦' : '↻';
+  $('result').dataset.victory=String(won);
+  $('result-mark').textContent = won ? '' : '↻';
+  if(won){
+    const bestFruit=state.counts.map((count,id)=>({count,id})).filter(v=>v.count)
+      .sort((a,b)=>b.count-a.count).slice(0,3);
+    if(!bestFruit.length)bestFruit.push({id:engine.color(level.board.find(t=>t!==engine.VOID))});
+    const mark=$('result-mark');
+    mark.replaceChildren(...bestFruit.map(v=>fruit(v.id)));
+    if(!motionOff()&&supplies.options.ceremony!=='instant'){
+      mark.animate?.([{transform:'scale(.5) translateY(20px)'},{transform:'scale(1.1) translateY(-3px)',offset:.64},{transform:'none'}],{duration:480,easing:'ease-out'});
+    }
+  }
   const last = level.number === engine.TOTAL;
   $('result-title').textContent = won && weeklyWeek !== null ? 'Weekly board cleared!' : won ?
     (dailyDay !== null ? 'Daily puzzle cleared!' : last && !practice ? 'Campaign complete!' : 'Level '+number(level.number)+' cleared!') : activeRun.expired ? 'Time is up' : 'Out of moves';
@@ -1446,6 +1457,7 @@ function finish(won) {
   $('step-review').disabled = false;
   $('result-sparks').replaceChildren();
   $('result').showModal();
+  $('result').scrollTop=0;
   $('review-gold').hidden = !won;
   lastJubilee = [won, gold, moveGold, stars, firstWin];
   window.jubileeReview?.(...lastJubilee);
@@ -1461,7 +1473,7 @@ function finish(won) {
   window.pearlReview?.(won,stars);
   window.studioReview?.(won,stars);
   window.summitReview?.(won,stars,campaignWin);
-  if(activeRun.deadline) {
+  if(activeRun.deadline && typeof timeText==='function') {
     const elapsed=Math.max(0,Math.ceil((Math.min(Date.now(),activeRun.deadline)-activeRun.startedAt)/1000));
     $('review-time').textContent=(activeRun.expired?'Time up':'Level closed')+' · '+timeText(elapsed)+' played · '+timeText(Math.max(0,Math.ceil((activeRun.deadline-Date.now())/1000)))+' left';
   }
@@ -1708,6 +1720,7 @@ function previewMission(id, isPractice = false, day = null, force = false) {
   updateLoadout();
   suggestAdvantage(mission);
   $('briefing').showModal();
+  $('briefing').scrollTop=0;
   window.refreshOrchardPin?.(mission.number, isPractice || day !== null);
   window.refreshExactPlanting?.();
   window.jubileeBrief?.(mission);

@@ -24,7 +24,7 @@ async function bake(file) {
           const c=document.createElement('canvas');c.width=c.height=size;
           const ctx=c.getContext('2d');
           const col=id%5,row=Math.floor(id/5);
-          const x=[0,306,615,922,1226,1536],y=[0,324,669,1024];
+          const x=row===2?[0,312,612,920,1215,1536]:[0,306,615,922,1226,1536],y=[0,324,669,1024];
           const w=x[col+1]-x[col],h=y[row+1]-y[row];
           const scale=size/Math.max(w,h);
           ctx.imageSmoothingQuality='high';

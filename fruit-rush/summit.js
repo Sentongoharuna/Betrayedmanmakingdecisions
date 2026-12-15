@@ -45,7 +45,7 @@
   const tabs=Array.from(dialog.querySelectorAll('nav button'));
   const meter=document.createElement('div');meter.id='s-meter';meter.hidden=true;
   $('pearl-track').after(meter);
-  const post=document.createElement('div');post.className='s-duo';post.id='s-post';$('result-detail').after(post);
+  const post=document.createElement('div');post.className='s-duo';post.id='s-post';$('review-skip-finale').after(post);
   let lv=unlocked,kind='orchid',idx=0,currentTab=0;
   const button=(name,fn)=>{const b=document.createElement('button');b.textContent=name;b.onclick=fn;return b;};
   const awake=()=>!motionOff()&&document.body.dataset.graphics!=='economy'&&!document.body.classList.contains('valley-lowflash');

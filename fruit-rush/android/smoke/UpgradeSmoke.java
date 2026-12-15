@@ -33,7 +33,7 @@ public final class UpgradeSmoke extends Instrumentation {
             verifyMontage(512,512,12);
             android.util.Log.i("FruitRushTest","Testing Full HD video");
             verifyMontage(1920,1080,6);
-            result.putString("stream", "Fruit Rush smoke passed: v1.14 save restore, profile isolation, timed clear, compact and 1920x1080 H.264 + AAC montage.\n");
+            result.putString("stream", "Fruit Rush smoke passed: v1.14 save restore, profile isolation, timed clear, next briefing, timeout closure, voice track, compact and 1920x1080 H.264 + AAC montage.\n");
             finish(Activity.RESULT_OK, result);
         } catch (Exception | AssertionError error) {
             result.putString("stream", "Fruit Rush smoke failed: " + error + "\n");
@@ -78,16 +78,28 @@ public final class UpgradeSmoke extends Instrumentation {
             await("animated move settled", "!busy");
         }
         await("timed Review", "document.getElementById('result').open && progress[2] > 0 && !document.getElementById('review-time').hidden");
+        await("full campaign move floor", "level.full && state.swaps >= 10 && finished");
+        click("result-play");
+        await("next level waits at preview", "finished && level.number===2 && pendingMission.id===3 && document.getElementById('briefing').open");
+        click("brief-play");
+        await("fresh timed board", "level.number===3 && state.swaps===0 && activeRun.deadline>Date.now() && !finished");
+        evaluate("activeRun.deadline = Date.now()-1");
+        await("expired attempt closed", "finished && activeRun.expired && document.getElementById('result').open && !progress[3]");
     }
 
     private void verifyMontage(int width,int height,int count) throws Exception {
         java.io.File file=new java.io.File(getTargetContext().getCacheDir(),"test-export.mp4");
         Class<?> type=getTargetContext().getClassLoader().loadClass("com.haruna.fruitrush.OrchardMontage");
-        java.lang.reflect.Constructor<?> factory=type.getDeclaredConstructor(java.io.File.class,int.class,int.class,int.class,String.class);
+        java.lang.reflect.Constructor<?> factory=type.getDeclaredConstructor(java.io.File.class,int.class,int.class,int.class,String.class,boolean.class,String.class);
         factory.setAccessible(true);
         java.lang.reflect.Method append=type.getDeclaredMethod("append",String.class), finish=type.getDeclaredMethod("finish");
         append.setAccessible(true);finish.setAccessible(true);
-        try(java.io.Closeable movie=(java.io.Closeable)factory.newInstance(file,width,height,count,"sun")){
+        byte[] mono=new byte[12000];
+        for(int i=0;i<6000;i++){
+            short sample=(short)(6500*Math.sin(i*0.12));mono[2*i]=(byte)sample;mono[2*i+1]=(byte)(sample>>8);
+        }
+        String narration=android.util.Base64.encodeToString(mono,android.util.Base64.NO_WRAP);
+        try(java.io.Closeable movie=(java.io.Closeable)factory.newInstance(file,width,height,count,width==512?"off":"sun",false,narration)){
             for(int index=0;index<count;index++){
                 String jpeg=evaluate("(()=>{const c=document.createElement('canvas'); c.width="+width+";c.height="+height+"; const ctx=c.getContext('2d');ctx.drawImage(FruitArt.sprite("+(index%4+11)+"),0,0,c.width,c.height); return c.toDataURL('image/jpeg').split(',')[1];})()");
                 append.invoke(movie,new JSONArray("["+jpeg+"]").getString(0));

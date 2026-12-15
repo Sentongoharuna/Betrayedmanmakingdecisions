@@ -29,6 +29,7 @@ jobs:
         run: |
           node fruit-rush/verify-levels.cjs
           node fruit-rush/campaign-check.cjs
+          node fruit-rush/cup-sessions.cjs
           mkdir -p build/visuals
           node fruit-rush/difficulty-report.cjs build/difficulty.json
           npm install --prefix "$RUNNER_TEMP/orchard-ui" --no-audit --no-fund --ignore-scripts playwright-core@1.51.1 jsqr@1.4.0
@@ -41,7 +42,7 @@ jobs:
           mkdir -p build/visuals
           export NODE_PATH="$RUNNER_TEMP/orchard-ui/node_modules"
           export CHROME_BIN="$(command -v google-chrome || command -v chromium)"
-          export ORCHARD_GOLDENS_FILE="$PWD/build/visuals/goldens-24.json"
+          export ORCHARD_GOLDENS_FILE="$PWD/build/visuals/goldens-24b.json"
           export ORCHARD_DECODE_QR=1
           previous=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow fruit-rush-android.yml --branch codex/fruit-rush-10000 --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
           if [[ -n "$previous" ]]; then
