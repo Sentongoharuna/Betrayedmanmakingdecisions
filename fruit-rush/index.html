@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#102728">
-  <title>Fruit Rush — Orchard Field Trials</title>
+  <title>Fruit Rush — Orchard Mastery</title>
   <link rel="stylesheet" href="style.css">
   <script defer src="fruit-guide.js"></script>
   <script defer src="engine.js"></script>
@@ -18,7 +18,7 @@
   <canvas id="landscape" aria-hidden="true"></canvas>
   <main class="shell">
     <header class="top">
-      <div class="brand"><span class="brand-mark" aria-hidden="true"><span class="fruit" data-color="0"></span></span><div><h1>Fruit Rush</h1><p>Orchard Field Trials</p></div></div>
+      <div class="brand"><span class="brand-mark" aria-hidden="true"><span class="fruit" data-color="0"></span></span><div><h1>Fruit Rush</h1><p>Orchard Mastery</p></div></div>
       <div class="navigation"><button id="sound" aria-pressed="false">Sound off</button><button class="map-button" id="map-open">▦ <span>Adventure map</span></button></div>
     </header>
     <nav class="journey" aria-label="Play sequence">
@@ -56,7 +56,7 @@
           <p id="message" role="status"></p>
           <button id="retry">↻ Restart</button>
         </div>
-        <div class="trial-card" id="live-trial" hidden><span id="live-trial-title"></span><strong id="live-trial-value"></strong><progress id="live-trial-meter" aria-label="Field trial progress"></progress></div>
+        <div class="trial-card" id="live-trial" hidden aria-label="Level trials"></div>
         <div class="toolbelt" aria-label="Boosters">
           <button id="harvest" aria-pressed="false"><span aria-hidden="true">✹</span> Harvest <b id="harvest-count">0</b></button>
           <button id="replant"><span aria-hidden="true">⟳</span> Replant <b id="replant-count">0</b></button>
@@ -84,7 +84,7 @@
   </main>
 
   <dialog id="home" aria-labelledby="home-title">
-    <div class="dialog-head"><h2 id="home-title">Orchard Field Trials</h2><button id="home-close" aria-label="Close Home">×</button></div>
+    <div class="dialog-head"><h2 id="home-title">Orchard Mastery</h2><button id="home-close" aria-label="Close Home">×</button></div>
     <p id="home-next"></p>
     <button class="rank-entry" id="home-rank"></button>
     <div class="journey-settings" aria-label="Play settings">
@@ -95,6 +95,7 @@
       <button type="button" data-setting="sound" aria-pressed="false">Sound effects <b>Off</b></button>
       <button type="button" data-setting="music" aria-pressed="false">Orchard music <b>Off</b></button>
       <button type="button" data-setting="symbols" aria-pressed="false">Fruit symbols <b>Off</b></button>
+      <button type="button" data-setting="aim" aria-pressed="true">Talent aim preview <b>On</b></button>
       <button type="button" data-setting="trials" aria-pressed="true">Live field trial tracker <b>On</b></button>
       <button type="button" data-setting="haptics" aria-pressed="false">Vibration <b>Off</b></button>
     </div>
@@ -102,6 +103,7 @@
       <summary>More play settings</summary>
       <label>Swap controls <select data-option="input"><option value="both">Swipe and tap</option><option value="tap">Tap only</option><option value="swipe">Swipe or keyboard</option></select></label>
       <label>Animation pace <select data-option="pace"><option value="normal">Standard</option><option value="slow">Relaxed</option><option value="fast">Quick</option></select></label>
+      <label>Trial tracker <select data-option="trialView"><option value="both">Both trials</option><option value="field">Field only</option><option value="mastery">Mastery only</option></select></label>
       <label>Effects volume <input data-option="effectsVolume" type="range" min="0" max="100" step="5"></label>
       <label>Music volume <input data-option="musicVolume" type="range" min="0" max="100" step="5"></label>
     </details>
@@ -184,9 +186,14 @@
       </div>
       <div class="talent-detail">
         <div id="talent-portrait" aria-hidden="true"></div>
-        <div><strong id="talent-name"></strong><p id="talent-help"></p><p id="talent-achievement"></p></div>
+        <div><strong id="talent-name"></strong><p id="talent-help"></p><p id="talent-achievement"></p><p id="talent-medal"></p></div>
       </div>
-      <button id="talent-practice" type="button">Practise selected talent</button>
+      <div class="talent-controls">
+        <label>Preferred planting position <select id="talent-placement"></select></label>
+        <label><input id="drill-preview" type="checkbox"> Preview a landing before firing</label>
+        <button id="talent-practice" type="button">Practise selected talent</button>
+        <button id="drill-fire" type="button" hidden>Fire at previewed tile</button>
+      </div>
       <div id="talent-drill-wrap" hidden>
         <p id="talent-status" role="status"></p>
         <div id="talent-drill" role="group" aria-label="Talent practice board"></div>
@@ -201,10 +208,11 @@
     <p id="brief-info"></p>
     <div id="brief-goals" class="brief-goals"></div>
     <section class="trial-card brief-trial" id="brief-trial" aria-labelledby="brief-trial-title">
-      <strong id="brief-trial-title">Field trial</strong>
+      <strong id="brief-trial-title">Level trials</strong>
       <p id="brief-terrain"></p>
       <p id="brief-trial-task"></p>
-      <label><input id="brief-advantage" type="checkbox"><span id="brief-advantage-name"></span></label>
+      <p id="brief-mastery-task"></p>
+      <label>Starting advantage <select id="brief-advantage"></select></label>
     </section>
     <label class="brief-booster" id="brief-booster">
       <input id="brief-seed" type="checkbox">
@@ -216,6 +224,7 @@
         <label for="brief-giant"><strong>Plant Giant Fruit</strong> <small id="giant-balance"></small></label>
         <select id="brief-giant"></select>
         <label id="brief-style-label" hidden>Attack style <select id="brief-style"></select></label>
+        <label id="brief-placement-label" hidden>Planting position <select id="brief-placement"></select></label>
         <small id="giant-help"></small>
       </div>
     </div>
@@ -237,7 +246,7 @@
       <div><dt>Power fusions</dt><dd id="review-fusions"></dd></div>
     </dl>
     <div id="review-goals" class="brief-goals"></div>
-    <p class="trial-card" id="review-trial" hidden></p>
+    <section class="trial-card" id="review-trial" aria-label="Level trials" hidden></section>
     <button id="result-rescue" hidden>Use +3 moves</button>
     <div class="result-actions">
       <button id="result-home">Home</button>

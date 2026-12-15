@@ -39,9 +39,11 @@ try {
 }
 const supplies = {
   harvest: 3, replant: 2, water: 1, giants: 0, last: '', sound: false, journal: FruitJournal.read(),
-  settings: { briefings: true, hints: true, effects: true, particles: true, music: false, haptics: false, symbols: false, trials: true }, lessons: [],
-  options: { input: 'both', pace: 'normal', effectsVolume: 100, musicVolume: 100 },
-  talents: Array(nutrition.fruits.length).fill(0)
+  settings: { briefings: true, hints: true, effects: true, particles: true, music: false, haptics: false, symbols: false, trials: true, aim: true }, lessons: [],
+  options: { input: 'both', pace: 'normal', trialView: 'both', effectsVolume: 100, musicVolume: 100 },
+  talents: Array(nutrition.fruits.length).fill(0),
+  placements: Array.from({ length: nutrition.fruits.length }, () => ['center', 'center']),
+  drillPreview: true
 };
 const rewardNames = { harvest: 'Harvest', replant: 'Replant', water: '+3 moves' };
 try {
@@ -55,7 +57,7 @@ try {
   for (const key of Object.keys(supplies.settings)) {
     if (typeof saved.settings?.[key] === 'boolean') supplies.settings[key] = saved.settings[key];
   }
-  for (const [key, options] of Object.entries({ input: ['both', 'tap', 'swipe'], pace: ['normal', 'slow', 'fast'] })) {
+  for (const [key, options] of Object.entries({ input: ['both', 'tap', 'swipe'], pace: ['normal', 'slow', 'fast'], trialView: ['both', 'field', 'mastery'] })) {
     if (options.includes(saved.options?.[key])) supplies.options[key] = saved.options[key];
   }
   for (const key of ['effectsVolume', 'musicVolume']) {
@@ -63,6 +65,9 @@ try {
     if (Number.isFinite(volume) && volume >= 0 && volume <= 100) supplies.options[key] = volume;
   }
   supplies.talents = supplies.talents.map((_, index) => saved.talents?.[index] === 1 ? 1 : 0);
+  supplies.placements = supplies.placements.map((modes, index) => modes.map((_, mode) =>
+    ['edge', 'goal'].includes(saved.placements?.[index]?.[mode]) ? saved.placements[index][mode] : 'center'));
+  supplies.drillPreview = saved.drillPreview !== false;
   if (Array.isArray(saved.lessons)) {
     supplies.lessons = engine.lessons.map(lesson => lesson.id).filter(id => saved.lessons.includes(id));
   }
@@ -131,6 +136,7 @@ function renderBoard(values = state.board, crates = state.crates, hits = [], mov
   const fired = new Set(blasts);
   const golden = new Set(nectar);
   const nutritionGoal = state.goals.find(goal => goal.type === 'nutrition');
+  const aim = aimedTalent(values);
   cells.forEach((cell, index) => {
     const c = engine.color(values[index]);
     const power = engine.power(values[index]);
@@ -152,6 +158,8 @@ function renderBoard(values = state.board, crates = state.crates, hits = [], mov
     cell.classList.toggle('deep-frost', icy.get(index) === 2);
     cell.classList.toggle('blast', fired.has(index));
     cell.classList.toggle('selected', selected === index);
+    cell.classList.toggle('aim-hit', aim?.hits.includes(index) ?? false);
+    cell.classList.toggle('aim-destination', aim?.to === index);
     cell.classList.toggle('hinted', hinted.includes(index));
     cell.classList.toggle('hit', popping.has(index));
     const rows = falling.get(index);
@@ -173,8 +181,19 @@ function renderBoard(values = state.board, crates = state.crates, hits = [], mov
       powerName + info.name + (matchesGoal ? ', grade ' + info.grade + ' ' + nutrition.groups[info.group].name : '') + (boxed.has(index) ? ' on crate' : '') +
       (golden.has(index) ? ', Nectar tile' : '') +
       (icy.has(index) ? ', ' + icy.get(index) + ' frost layers' : '') +
+      (aim?.to === index ? ', suggested talent landing' : '') +
       ', row ' + (row + 1) + ', column ' + (col + 1));
   });
+}
+
+function aimedTalent(values) {
+  if (!supplies.settings.aim || selected < 0 || !engine.TALENTS.includes(engine.power(values[selected]))) return null;
+  const options = engine.legalMoves(values).flatMap(pair => {
+    if (!pair.includes(selected)) return [];
+    const to = pair.find(cell => cell !== selected);
+    return [{ to, hits: engine.talentPreview(values, selected, to) }];
+  });
+  return options.sort((a, b) => b.hits.length - a.hits.length)[0];
 }
 
 function goalPresentation(goal) {
@@ -251,20 +270,20 @@ function setMessage(message) {
   $('message').textContent = message;
 }
 
-function start(id, isPractice = false, day = null, withSeed = false, giant = null, advantage = false) {
+function start(id, isPractice = false, day = null, withSeed = false, giant = null, advantage = null) {
   dailyDay = day;
   level = day === null ? engine.generate(id) : engine.generateDaily(day);
   state = engine.createState(level);
-  review = { moves: 0, cascade: 0, fusions: 0, boosted: false, advantage: false };
+  review = { moves: 0, cascade: 0, fusions: 0, boosted: false, advantage: false, talents: new Set() };
   if (advantage && level.field) {
-    engine.applyAdvantage(state, level.field.advantage);
+    engine.applyAdvantage(state, level.field[advantage]);
     review.boosted = true;
     review.advantage = true;
   }
   $('step-review').disabled = true;
   $('step-review').removeAttribute('aria-current');
   if (giant !== null && !isPractice && day === null && supplies.giants > 0 &&
-      (giant.mode === null || talentUnlocked(giant.fruit)) && engine.seedGiant(state, giant.fruit, giant.mode)) {
+      (giant.mode === null || talentUnlocked(giant.fruit)) && engine.seedGiant(state, giant.fruit, giant.mode, giant.placement)) {
     supplies.giants--;
     review.boosted = true;
     persistSupplies();
@@ -423,7 +442,12 @@ async function showMove(result) {
       if (beat === 1 && result.fusion) showBoardEffect('combo-toast', result.fusion);
       else if (frame.blasts.some(cell => engine.power(frame.board[cell]) >= engine.GIANT)) showBoardEffect('combo-toast', 'Giant Harvest');
       else if (beat > 1) showBoardEffect('combo-toast', beat + '× cascade');
-      for (const cell of frame.blasts) showPower(cell, engine.power(frame.board[cell]));
+      for (const cell of frame.blasts) {
+        const tile = frame.board[cell];
+        const mode = engine.TALENTS.indexOf(engine.power(tile));
+        if (mode !== -1) review.talents.add(engine.color(tile) * 2 + mode);
+        showPower(cell, engine.power(tile));
+      }
     }
     await delay(index === 0 ? 42 : frame.hits.length ? 150 : frame.moved.length ? 225 : 110);
   }
@@ -558,6 +582,7 @@ function spend(name) {
   if (!practice) {
     supplies[name]--;
     review.boosted = true;
+    renderLiveTrial();
     persistSupplies();
   }
   renderTools();
@@ -806,16 +831,45 @@ function renderTalent() {
   describeTalent();
 }
 
+const placementNames = { center: 'Near centre', edge: 'Near outer edge', goal: 'Near mission targets' };
+function fillPlacements(select, index, mode) {
+  const options = [new Option(placementNames.center, 'center')];
+  if (FruitJournal.hasPlacement(journal, index, mode)) options.push(new Option(placementNames.edge, 'edge'));
+  if (FruitJournal.hasGoalPlacement(journal, index)) options.push(new Option(placementNames.goal, 'goal'));
+  select.replaceChildren(...options);
+  const saved = supplies.placements[index][mode];
+  select.value = options.some(option => option.value === saved) ? saved : 'center';
+}
+
 function describeTalent() {
   const index = Number($('talent-fruit').value);
   const mode = Number($('talent-mode').value);
   const talent = nutrition.talents[index].modes[mode];
   $('talent-name').textContent = talent.name;
   $('talent-help').textContent = talent.help + ' when swapped. Edges can shorten the attack.';
+  const drill = FruitJournal.hasPlacement(journal, index, mode);
+  const medal = journal.talentWins.includes(index * 2 + mode);
+  $('talent-medal').textContent = (medal ? 'Campaign medal earned.' : 'Fire this talent and win a campaign level to earn its medal and a charge.') +
+    (drill ? ' Edge planting unlocked.' : ' Complete this drill to unlock edge planting.') +
+    (FruitJournal.hasGoalPlacement(journal, index) ? ' Goal planting unlocked.' : ' Complete both drills to unlock goal planting.');
+  fillPlacements($('talent-placement'), index, mode);
   $('talent-drill-wrap').hidden = true;
+  $('drill-fire').hidden = true;
 }
 
 $('talent-fruit').addEventListener('change', renderTalent);
+$('talent-placement').addEventListener('change', () => {
+  const index = Number($('talent-fruit').value);
+  supplies.placements[index][Number($('talent-mode').value)] = $('talent-placement').value;
+  persistSupplies();
+});
+$('drill-preview').checked = supplies.drillPreview;
+$('drill-preview').addEventListener('change', () => {
+  supplies.drillPreview = $('drill-preview').checked;
+  persistSupplies();
+  $('talent-drill-wrap').hidden = true;
+  $('drill-fire').hidden = true;
+});
 $('talent-mode').addEventListener('change', () => {
   const index = Number($('talent-fruit').value);
   supplies.talents[index] = Number($('talent-mode').value);
@@ -846,11 +900,14 @@ $('talent-practice').addEventListener('click', () => {
   const color = Number($('talent-fruit').value);
   const mode = Number($('talent-mode').value);
   const demo = engine.createState(engine.generate([1, 1, 1, 1, 1, 13, 16, 18, 22][color]));
-  if (!engine.seedGiant(demo, color, mode)) return;
+  if (!engine.seedGiant(demo, color, mode, $('talent-placement').value)) return;
   const seed = demo.board.findIndex(tile => engine.power(tile) === engine.TALENTS[mode]);
+  const fire = $('drill-fire');
+  fire.hidden = true;
+  fire.onclick = null;
   const choices = new Map(engine.legalMoves(demo.board).filter(pair => pair.includes(seed)).map(pair => {
     const destination = pair.find(index => index !== seed);
-    return [destination, () => {
+    function activateDrill() {
       const before = demo.board.slice();
       [before[seed], before[destination]] = [before[destination], before[seed]];
       const { frames } = engine.play(demo, ...pair, true);
@@ -867,11 +924,20 @@ $('talent-practice').addEventListener('click', () => {
         number(hits.size) + ' tiles on the first burst. Drill completed.';
       $('talent-practice').focus();
       OrchardAudio.play('power');
+    }
+    return [destination, () => {
+      if (!supplies.drillPreview) return activateDrill();
+      const preview = engine.talentPreview(demo.board, seed, destination);
+      drawTalentDrill(demo.board, new Set(preview), choices);
+      $('talent-status').textContent = 'Preview · ' + number(preview.length) + ' tiles targeted. Choose a different landing or fire.';
+      fire.hidden = false;
+      fire.onclick = activateDrill;
+      fire.focus();
     }];
   }));
   $('talent-drill-wrap').hidden = false;
   drawTalentDrill(demo.board, new Set(), choices);
-  $('talent-status').textContent = 'Choose a highlighted neighbour to swap and test this talent.';
+  $('talent-status').textContent = 'Choose a highlighted neighbour to ' + (supplies.drillPreview ? 'preview the attack.' : 'test the attack.');
   $('talent-drill').querySelector('button')?.focus();
 });
 
@@ -887,7 +953,11 @@ function finish(won) {
   let earned = [];
   const trial = level.field?.trial;
   const trialMet = trial && engine.trialValue(state, trial) >= trial.target;
+  const mastery = level.field?.mastery;
+  const masteryMet = mastery && engine.trialValue(state, mastery) >= mastery.target && !review.boosted;
   let trialReward = false;
+  let masteryReward = false;
+  let talentRewards = [];
   if (won && dailyDay !== null) {
     dailyReward = FruitJournal.recordDaily(journal, dailyDay, state.score);
     if (dailyReward) supplies.water++;
@@ -905,6 +975,8 @@ function finish(won) {
     FruitJournal.recordPerformance(journal, level.number, stars, review);
     earned = FruitJournal.awardSkill(supplies, progress);
     if (trialMet) trialReward = FruitJournal.awardTrial(supplies, level.number);
+    if (masteryMet) masteryReward = FruitJournal.awardMasteryTrial(supplies, level.number);
+    talentRewards = FruitJournal.awardTalents(supplies, review.talents);
     persistSupplies();
     unlocked = firstUncleared();
     try {
@@ -926,10 +998,17 @@ function finish(won) {
   $('review-awards').hidden = !campaignWin;
   $('review-trial').hidden = !trial;
   if (trial) {
-    const detail = trialReward ? 'Giant Fruit charge earned' : won && trialMet
+    const fieldDetail = trialReward ? 'Giant Fruit charge earned' : won && trialMet
       ? (practice ? 'Completed in practice' : 'Reward already earned') : 'Complete the target and clear the level';
-    $('review-trial').textContent = trialTitle(trial) + ' · ' + number(engine.trialValue(state, trial)) + ' / ' +
-      number(trial.target) + ' · ' + detail + (review.advantage ? ' · Field advantage used' : '');
+    const masteryDetail = masteryReward ? 'Replant booster earned' : review.boosted ? 'Requires a win without assists'
+      : won && masteryMet ? (practice ? 'Completed in practice' : 'Reward already earned') : 'Complete the target and clear the level';
+    $('review-trial').replaceChildren(...[[trial, 'Field', fieldDetail], [mastery, 'Mastery', masteryDetail]]
+      .map(([task, title, detail]) => {
+        const row = document.createElement('p');
+        row.textContent = title + ' · ' + trialTitle(task) + ' · ' + number(engine.trialValue(state, task)) +
+          ' / ' + number(task.target) + ' · ' + detail;
+        return row;
+      }));
   }
   if (campaignWin) {
     const { grade } = FruitJournal.skillTrack(journal, progress);
@@ -938,8 +1017,12 @@ function finish(won) {
       const row = document.createElement('li');
       row.textContent = item.name + ' earned · ' + skillSummary(item);
       return row;
+    }), ...talentRewards.map(id => {
+      const row = document.createElement('li');
+      row.textContent = nutrition.talents[Math.floor(id / 2)].modes[id % 2].name + ' campaign medal · 1 Giant Fruit charge';
+      return row;
     }));
-    $('review-earned').hidden = earned.length === 0;
+    $('review-earned').hidden = earned.length + talentRewards.length === 0;
   }
   if (won && dailyDay !== null) {
     $('result-play').textContent = 'Back to campaign';
@@ -1054,6 +1137,9 @@ function updateGiantPreview(showStyles = true) {
   }
   $('brief-style-label').hidden = !unlocked;
   const style = $('brief-style').value;
+  const placement = $('brief-placement');
+  $('brief-placement-label').hidden = !unlocked || style === '';
+  if (!$('brief-placement-label').hidden) fillPlacements(placement, index, Number(style));
   $('giant-help').textContent = selectedFruit
     ? (style === '' ? giantBenefits[selectedFruit.group] : nutrition.talents[index].modes[Number(style)].help) +
       ' when swapped. Uses 1 charge.'
@@ -1079,6 +1165,10 @@ $('brief-style').addEventListener('change', () => {
   }
   updateGiantPreview(false);
 });
+$('brief-placement').addEventListener('change', () => {
+  supplies.placements[Number($('brief-giant').value)][Number($('brief-style').value)] = $('brief-placement').value;
+  persistSupplies();
+});
 $('brief-seed').addEventListener('change', () => {
   if (!$('brief-seed').checked) return;
   $('brief-giant').value = '';
@@ -1092,30 +1182,47 @@ function trialTitle(trial) {
 }
 
 function renderLiveTrial() {
-  const trial = level?.field?.trial;
-  $('live-trial').hidden = !trial || !supplies.settings.trials;
-  if ($('live-trial').hidden) return;
-  const value = engine.trialValue(state, trial);
-  $('live-trial-title').textContent = trialTitle(trial);
-  $('live-trial-value').textContent = number(value) + ' / ' + number(trial.target);
-  $('live-trial-meter').max = trial.target;
-  $('live-trial-meter').value = value;
+  const field = level?.field;
+  const wrapper = $('live-trial');
+  wrapper.hidden = !field || !supplies.settings.trials;
+  if (wrapper.hidden) return;
+  const tracks = [['field', field.trial], ['mastery', field.mastery]];
+  wrapper.replaceChildren(...tracks.filter(([kind]) => supplies.options.trialView === 'both' ||
+    supplies.options.trialView === kind).map(([kind, task]) => {
+    const row = document.createElement('div');
+    row.className = 'trial-meter-row';
+    const heading = document.createElement('span');
+    heading.textContent = (kind === 'mastery' ? 'Mastery' : 'Field') + ' · ' + trialTitle(task);
+    const status = document.createElement('strong');
+    const value = engine.trialValue(state, task);
+    status.textContent = kind === 'mastery' && review.boosted ? 'Assisted' : number(value) + ' / ' + number(task.target);
+    const meter = document.createElement('progress');
+    meter.max = task.target;
+    meter.value = value;
+    meter.setAttribute('aria-label', heading.textContent);
+    row.append(heading, status, meter);
+    return row;
+  }));
 }
 
 function prepareField(mission, isPractice) {
   const field = mission.field;
   $('brief-trial').hidden = !field;
-  $('brief-advantage').checked = false;
   if (!field) return;
   const terrain = [[mission.crates.length, 'crates'], [mission.frost.length, 'frost tiles'], [mission.nectar.length, 'Nectar tiles']]
     .filter(([count]) => count > 0).map(([count, label]) => number(count) + ' ' + label);
   $('brief-terrain').textContent = terrain.length ? terrain.join(' · ') : 'Open board';
   const reward = isPractice ? 'Practice' : journal.trials.includes(mission.number) ? 'Reward earned' : 'Earn 1 Giant Fruit charge';
-  $('brief-trial-task').textContent = trialTitle(field.trial) + ' · ' + reward;
-  const { advantage } = field;
-  $('brief-advantage-name').textContent = advantage.type === 'moves' ? 'Start with 1 extra move' :
-    'Start with a Crossbeam at row ' + (Math.floor(advantage.cell / engine.WIDTH) + 1) +
-      ', column ' + (advantage.cell % engine.WIDTH + 1);
+  const masteryReward = isPractice ? 'Practice' : journal.masteryTrials.includes(mission.number) ? 'Reward earned' : 'Earn 1 Replant booster';
+  $('brief-trial-task').textContent = 'Field · ' + trialTitle(field.trial) + ' · ' + reward;
+  $('brief-mastery-task').textContent = 'Mastery · ' + trialTitle(field.mastery) + ' · Win without assists · ' + masteryReward;
+  const choices = ['advantage', 'alternate'].map(key => {
+    const { type, cell } = field[key];
+    const description = type === 'moves' ? 'Start with 1 extra move' :
+      'Start with a Crossbeam at row ' + (Math.floor(cell / engine.WIDTH) + 1) + ', column ' + (cell % engine.WIDTH + 1);
+    return new Option(description, key);
+  });
+  $('brief-advantage').replaceChildren(new Option('No starting advantage', ''), ...choices);
 }
 
 function previewMission(id, isPractice = false, day = null, force = false) {
@@ -1141,9 +1248,10 @@ $('brief-play').addEventListener('click', () => {
   const { id, isPractice, day } = pendingMission;
   const seeded = !$('brief-booster').hidden && $('brief-seed').checked;
   const giant = $('giant-prep').hidden || $('brief-giant').value === '' ? null : {
-    fruit: Number($('brief-giant').value), mode: $('brief-style').value === '' ? null : Number($('brief-style').value)
+    fruit: Number($('brief-giant').value), mode: $('brief-style').value === '' ? null : Number($('brief-style').value),
+    placement: $('brief-placement-label').hidden ? 'center' : $('brief-placement').value
   };
-  const advantage = !$('brief-trial').hidden && $('brief-advantage').checked;
+  const advantage = $('brief-trial').hidden ? null : $('brief-advantage').value;
   $('briefing').close();
   start(id, isPractice, day, seeded, giant, advantage);
 });
@@ -1187,11 +1295,13 @@ function showOrchard(id) {
     button.disabled = current > unlocked;
     if (progress[current]) button.classList.add('cleared');
     const trialEarned = journal.trials.includes(current);
+    const masteryEarned = journal.masteryTrials.includes(current);
+    if (masteryEarned) button.classList.add('mastery-earned');
     if (trialEarned) button.classList.add('trial-earned');
     if (current % 10 === 0) button.classList.add('milestone');
     if (current === level.number && !practice && dailyDay === null) button.setAttribute('aria-current', 'true');
     const label = progress[current] ? ', ' + progress[current] + ' stars' : current > unlocked ? ', locked' : '';
-    button.setAttribute('aria-label', 'Level ' + number(current) + (hiddenGrove ? ', Mystery Grove' : '') + label + (trialEarned ? ', field trial earned' : ''));
+    button.setAttribute('aria-label', 'Level ' + number(current) + (hiddenGrove ? ', Mystery Grove' : '') + label + (trialEarned ? ', field trial earned' : '') + (masteryEarned ? ', mastery trial earned' : ''));
     button.addEventListener('click', () => {
       $('map').close();
       previewMission(current);
@@ -1270,7 +1380,7 @@ function toggleSetting(key) {
     renderBoard();
   }
   refreshSettings();
-  if (key === 'symbols') renderBoard();
+  if (key === 'symbols' || key === 'aim') renderBoard();
   renderTools();
   persistSupplies();
   if (key === 'sound' || key === 'music') {
@@ -1296,7 +1406,8 @@ document.addEventListener('pointerdown', OrchardAudio.unlock, { passive: true })
 document.addEventListener('keydown', OrchardAudio.unlock);
 
 function openHome() {
-  $('home-next').textContent = 'Campaign resumes at Level ' + number(unlocked) + ' · ' + number(journal.trials.length) + ' field trials earned.';
+  $('home-next').textContent = 'Campaign resumes at Level ' + number(unlocked) + ' · ' + number(journal.trials.length) +
+    ' field trials · ' + number(journal.masteryTrials.length) + ' mastery trials.';
   const { grade } = FruitJournal.skillTrack(journal, progress);
   $('home-rank').textContent = 'Grade ' + grade.label + ' · ' + grade.name + ' · ' + giantBalance();
   $('home').showModal();

@@ -1294,3 +1294,16 @@ body {
 [data-pace="slow"] .cell.fall .fruit { animation-duration: 345ms; }
 [data-pace="fast"] .cell.fall .fruit { animation-duration: 140ms; }
 #levels .trial-earned { box-shadow: inset 0 -3px #ffe192, 0 0 8px #e9c36875; }
+
+.talent-controls { display: grid; gap: .45rem; }
+.talent-controls select, .brief-trial select { padding: .3rem; max-width: 100%; }
+.talent-controls label { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+#talent-medal { color: #d9edb5; }
+.brief-trial label { flex-wrap: wrap; align-items: center; }
+#live-trial:not([hidden]) { display: grid; grid-template-columns: 1fr; }
+.trial-meter-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .35rem; }
+.trial-meter-row + .trial-meter-row { padding-top: .3rem; border-top: 1px solid #d3e1ad3d; }
+#review-trial p { margin: .25rem 0; }
+.cell.aim-hit { outline: 1px solid #c2ed97aa; outline-offset: -2px; }
+.cell.aim-destination { outline: 3px solid #fff0a9; outline-offset: -3px; }
+#levels .mastery-earned { box-shadow: inset 0 0 0 2px #b4e9a0, inset 0 -3px #ffe192; }

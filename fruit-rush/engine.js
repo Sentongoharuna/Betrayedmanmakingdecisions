@@ -189,13 +189,44 @@ const FruitEngine = (() => {
     return fruitChoices(board).filter(index => nutrition.fruits[index].grade === 'A');
   }
 
-  function seedGiant(state, fruit, mode = null) {
+  function goalTargets(state) {
+    return state.goals.flatMap(goal => {
+      if (goalValue(state, goal) >= goal.amount) return [];
+      if (goal.type === 'crate') return [...state.crates];
+      if (goal.type === 'frost') return [...state.frost.keys()];
+      if (goal.type === 'nectar') return [...state.nectar].flatMap(index => [index, ...neighbors[index]]);
+      if (goal.type === 'fruit') return state.board.flatMap((tile, index) => color(tile) === goal.color ? [index] : []);
+      if (goal.type === 'nutrition') return state.board.flatMap((tile, index) =>
+        nutrition.fruits[color(tile)].group === goal.group ? [index] : []);
+      return [];
+    });
+  }
+
+  function talentPreview(board, from, to) {
+    const mode = TALENTS.indexOf(power(board[from]));
+    if (mode === -1 || !neighbors[from]?.includes(to)) return [];
+    const preview = board.slice();
+    swap(preview, from, to);
+    return talentCells(preview, to, color(preview[to]), mode);
+  }
+
+  function seedGiant(state, fruit, mode = null, placement = 'center') {
     if (mode === null ? !giantChoices(state.board).includes(fruit)
       : !TALENTS[mode] || !fruitChoices(state.board).includes(fruit)) return false;
     const center = (WIDTH - 1) / 2;
     const distance = index => Math.abs(index % WIDTH - center) + Math.abs(Math.floor(index / WIDTH) - center);
     const eligible = state.board.flatMap((tile, index) => color(tile) === fruit && !power(tile) ? [index] : []);
-    const position = eligible.reduce((best, index) => distance(index) < distance(best) ? index : best);
+    function value(index) {
+      if (placement === 'edge') return distance(index);
+      if (placement !== 'goal' || mode === null) return -distance(index);
+      const targets = new Set(goalTargets(state));
+      const preview = state.board.slice();
+      preview[index] |= TALENTS[mode];
+      return Math.max(...neighbors[index].map(to =>
+        talentPreview(preview, index, to).filter(cell => targets.has(cell)).length)) * WIDTH * 2 - distance(index);
+    }
+    const position = eligible.map(index => ({ index, score: value(index) }))
+      .reduce((best, current) => current.score > best.score ? current : best).index;
     state.board[position] |= mode === null ? GIANT : TALENTS[mode];
     return true;
   }
@@ -535,10 +566,15 @@ const FruitEngine = (() => {
       ...(fruit === undefined ? [] : [{ type: 'fruit', fruit, target: Math.max(3, Math.floor(clear.counts[fruit] * .9)) }])
     ];
     const terrain = [...level.crates, ...level.frost.map(([index]) => index), ...level.nectar];
-    return {
-      trial: trials[pick(trials.length)],
-      advantage: terrain.length ? { type: 'crossbeam', cell: terrain[pick(terrain.length)] } : { type: 'moves' }
-    };
+    const trial = trials[pick(trials.length)];
+    const advantage = terrain.length ? { type: 'crossbeam', cell: terrain[pick(terrain.length)] } : { type: 'moves' };
+    const alternatives = trials.filter(item => item.type !== trial.type);
+    const mastery = { ...alternatives[pick(alternatives.length)] };
+    mastery.target = trialValue(clear, mastery);
+    const anchor = advantage.cell ?? terrain[0] ?? level.board.findIndex(tile => color(tile) === fruit);
+    const alternate = advantage.type === 'moves'
+      ? { type: 'crossbeam', cell: anchor < 0 ? 27 : anchor } : { type: 'moves' };
+    return { trial, mastery, advantage, alternate };
   }
 
   function trialValue(state, trial) {
@@ -552,7 +588,7 @@ const FruitEngine = (() => {
     else state.board[advantage.cell] = color(state.board[advantage.cell]) | LINE;
   }
 
-  return { WIDTH, CELLS, TOTAL, LINE, BURST, PRISM, GIANT, TALENTS, MELON, MELON_LEVEL, GRAPE, GRAPE_LEVEL, PINEAPPLE, PINEAPPLE_LEVEL, isMystery, power, color, adjacent, runs, legalMoves, createState, generate, generateDaily, play, tap, replant, extend, findHint, seedCrossbeam, seedGiant, giantChoices, fruitChoices, talentCells, trialValue, applyAdvantage, lessons, createLesson, complete, goalValue };
+  return { WIDTH, CELLS, TOTAL, LINE, BURST, PRISM, GIANT, TALENTS, MELON, MELON_LEVEL, GRAPE, GRAPE_LEVEL, PINEAPPLE, PINEAPPLE_LEVEL, isMystery, power, color, adjacent, runs, legalMoves, createState, generate, generateDaily, play, tap, replant, extend, findHint, seedCrossbeam, seedGiant, giantChoices, fruitChoices, talentCells, talentPreview, trialValue, applyAdvantage, lessons, createLesson, complete, goalValue };
 })();
 
 if (typeof module !== 'undefined') module.exports = FruitEngine;

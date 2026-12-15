@@ -24,11 +24,16 @@ for (let id = 1; id <= engine.TOTAL; id++) {
   }
   assert.ok(engine.complete(state), 'Unmet objectives at level ' + id);
   assert.ok(engine.trialValue(state, level.field.trial) >= level.field.trial.target, 'Field trial unreachable at level ' + id);
-  const assisted = engine.createState(level);
-  engine.applyAdvantage(assisted, level.field.advantage);
-  assert.deepEqual(assisted.board.map(engine.color), level.board.map(engine.color));
-  if (level.field.advantage.type === 'moves') assert.equal(assisted.moves, level.moves + 1);
-  else assert.equal(engine.power(assisted.board[level.field.advantage.cell]), engine.LINE);
+  assert.notEqual(level.field.trial.type, level.field.mastery.type);
+  assert.ok(engine.trialValue(state, level.field.mastery) >= level.field.mastery.target, 'Mastery unreachable at level ' + id);
+  assert.notEqual(level.field.advantage.type, level.field.alternate.type);
+  for (const advantage of [level.field.advantage, level.field.alternate]) {
+    const assisted = engine.createState(level);
+    engine.applyAdvantage(assisted, advantage);
+    assert.deepEqual(assisted.board.map(engine.color), level.board.map(engine.color));
+    if (advantage.type === 'moves') assert.equal(assisted.moves, level.moves + 1);
+    else assert.equal(engine.power(assisted.board[advantage.cell]), engine.LINE);
+  }
   assert.ok(state.moves >= 0, 'Move limit exceeded at level ' + id);
 }
 assert.throws(() => engine.generate(0), RangeError);
@@ -273,7 +278,15 @@ for (const [fruit, id] of demoLevels.entries()) {
     assert.ok(seed >= 0);
     const match = engine.legalMoves(state.board).find(pair => pair.includes(seed));
     const destination = match.find(cell => cell !== seed);
+    const aim = engine.talentPreview(state.board, seed, destination);
     const outcome = engine.play(state, ...match, true);
+    assert.ok(aim.every(cell => outcome.frames[1].hits.includes(cell)));
+    for (const placement of ['edge', 'goal']) {
+      const staged = engine.createState(level);
+      assert.equal(engine.seedGiant(staged, fruit, mode, placement), true);
+      assert.deepEqual(staged.board.map(engine.color), level.board);
+      assert.equal(staged.board.filter(tile => engine.power(tile) === talent).length, 1);
+    }
     assert.ok(outcome.frames[1].blasts.includes(destination));
     assert.ok(outcome.frames[1].hits.length > 1);
     patterns.push(outcome.frames[1].hits.sort((a, b) => a - b));
@@ -287,3 +300,18 @@ trialSave.journal = journalEngine.read(JSON.parse(JSON.stringify(trialSave.journ
 assert.equal(journalEngine.awardTrial(trialSave, 5000), false);
 assert.equal(trialSave.giants, 1);
 console.log('Verified all 18 talent patterns, saved trial rewards, and unchanged Daily Orchard rules.');
+
+const masterySave = { journal: journalEngine.read({ trials: [4], talentDrills: [0, 1, 2] }), giants: 0, replant: 0 };
+assert.equal(journalEngine.hasGoalPlacement(masterySave.journal, 0), true);
+assert.equal(journalEngine.hasGoalPlacement(masterySave.journal, 1), false);
+assert.equal(journalEngine.hasPlacement(masterySave.journal, 1, 0), true);
+assert.equal(journalEngine.awardMasteryTrial(masterySave, 4), true);
+assert.deepEqual(journalEngine.awardTalents(masterySave, new Set([0, 4])), [0, 4]);
+masterySave.journal = journalEngine.read(JSON.parse(JSON.stringify(masterySave.journal)));
+assert.equal(journalEngine.awardMasteryTrial(masterySave, 4), false);
+assert.deepEqual(journalEngine.awardTalents(masterySave, new Set([0, 4])), []);
+assert.deepEqual(masterySave.journal.trials, [4]);
+assert.deepEqual(masterySave.journal.masteryTrials, [4]);
+assert.equal(masterySave.giants, 2);
+assert.equal(masterySave.replant, 1);
+console.log('Verified all campaign mastery targets, planting choices, precise previews and persistent one-time medals.');

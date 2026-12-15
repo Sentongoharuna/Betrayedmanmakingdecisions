@@ -38,6 +38,10 @@ const FruitJournal = (() => {
   ];
   const rewardIds = [...grades.slice(1).map(grade => 'grade-' + grade.label), ...skillAwards.map(award => award.id)];
   const valid = value => Number.isSafeInteger(value) && value >= 0;
+  const savedIds = (values, min, max) => [...new Set((Array.isArray(values) ? values : [])
+    .filter(id => Number.isInteger(id) && id >= min && id <= max))];
+  const talentLimit = guide.fruits.length * 2 - 1;
+
   function read(raw = {}) {
     raw ||= {};
     const wins = {};
@@ -47,8 +51,10 @@ const FruitJournal = (() => {
     }
     return {
       scores: wins,
-      trials: [...new Set((Array.isArray(raw.trials) ? raw.trials : []).filter(id => Number.isInteger(id) && id >= 1 && id <= 10000))],
-      talentDrills: [...new Set((Array.isArray(raw.talentDrills) ? raw.talentDrills : []).filter(id => Number.isInteger(id) && id >= 0 && id < guide.fruits.length * 2))],
+      trials: savedIds(raw.trials, 1, 10000),
+      masteryTrials: savedIds(raw.masteryTrials, 1, 10000),
+      talentWins: savedIds(raw.talentWins, 0, talentLimit),
+      talentDrills: savedIds(raw.talentDrills, 0, talentLimit),
       cascade: valid(raw.cascade) ? raw.cascade : 0,
       fusions: valid(raw.fusions) ? raw.fusions : 0,
       cleanLevels: Array.isArray(raw.cleanLevels) ? [...new Set(raw.cleanLevels.filter(id => Number.isInteger(id) && id >= 1 && id <= 10000))] : [],
@@ -144,7 +150,32 @@ const FruitJournal = (() => {
     return true;
   }
 
-  return { awardTrial, recordPerformance, skillTrack, awardSkill, milestones, fruitTarget, read, dayNumber, recordDaily, recordFruit, stats, claim };
+  function awardMasteryTrial(supplies, level) {
+    if (supplies.journal.masteryTrials.includes(level)) return false;
+    supplies.journal.masteryTrials.push(level);
+    supplies.replant++;
+    return true;
+  }
+
+  function awardTalents(supplies, activations) {
+    const earned = [...activations].filter(id => Number.isInteger(id) && id >= 0 && id <= talentLimit &&
+      !supplies.journal.talentWins.includes(id));
+    for (const id of earned) {
+      supplies.journal.talentWins.push(id);
+      supplies.giants++;
+    }
+    return earned;
+  }
+
+  function hasPlacement(journal, color, mode) {
+    return journal.talentDrills.includes(color * 2 + mode);
+  }
+
+  function hasGoalPlacement(journal, color) {
+    return hasPlacement(journal, color, 0) && hasPlacement(journal, color, 1);
+  }
+
+  return { awardTalents, awardMasteryTrial, hasPlacement, hasGoalPlacement, awardTrial, recordPerformance, skillTrack, awardSkill, milestones, fruitTarget, read, dayNumber, recordDaily, recordFruit, stats, claim };
 })();
 
 if (typeof module !== 'undefined') module.exports = FruitJournal;
