@@ -12,7 +12,7 @@ function replace(tag, value) {
   html = html.replace(tag, () => value);
 }
 replace('<link rel="stylesheet" href="style.css">', '<style>\n' + read('style.css') + '</style>');
-const modules = ['fruit-guide.js', 'engine.js', 'grove-core.js', 'scenery.js', 'journal.js', 'expedition.js', 'fruit-atlas.js', 'fruit-art.js', 'orchard-audio.js', 'game.js', 'expedition-ui.js', 'crossroads.js', 'jubilee.js', 'forge-core.js', 'forge.js', 'harvest.js', 'journey.js', 'valley.js', 'designs.js', 'garden.js', 'lost.js', 'market.js', 'league.js', 'festival.js', 'nearby.js', 'motion.js', 'studio.js','summit.js','sculpt.js','cup-core.js','cup.js','cinema.js','voice-mix.js','voices.js','sunrise.js','nectar.js','standings.js','world.js'];
+const modules = ['fruit-guide.js', 'engine.js', 'crown-core.js','grove-core.js', 'scenery.js', 'journal.js', 'expedition.js', 'fruit-atlas.js', 'fruit-art.js', 'orchard-audio.js', 'game.js', 'expedition-ui.js', 'crossroads.js', 'jubilee.js', 'forge-core.js', 'forge.js', 'harvest.js', 'journey.js', 'valley.js', 'designs.js', 'garden.js', 'lost.js', 'market.js', 'league.js', 'festival.js', 'nearby.js', 'motion.js', 'studio.js','summit.js','sculpt.js','cup-core.js','cup.js','cinema.js','voice-mix.js','vault.js','voices.js','sunrise.js','nectar.js','standings.js','world.js','crown.js','showtime.js'];
 const decoder=process.env.FRUIT_QR_PATH;
 if(decoder){
   const root=path.resolve(path.dirname(decoder),'..');

@@ -66,7 +66,7 @@
       li.textContent=label+' · '+number(r.score)+' pts';return li;
     }));
     if(!rows.length)$('wo-board').textContent='No verified entries in this view.';
-    $('wo-more').hidden=limit>=rows.length;
+    $('wo-more').hidden=limit>=rows.length;championships();
   }
   async function drain(){
     if(processing)return;processing=true;
@@ -115,5 +115,29 @@
   team.oninput=()=>{team.value=team.value.toUpperCase().replace(/[^A-Z0-9]/g,'');persist();render();};
   nation.onchange=divider.onchange=mode.onchange=()=>{limit=20;persist();render();};
   $('wo-play').onclick=()=>{$('sun25').close();startWeekly(week(),divider.value);};
-  window.showWorld25=render;
+  const prize=document.createElement('section');
+  prize.id='sun-nation';world.insertBefore(prize,$('wo-board'));
+  function championships(){
+    if(!own){prize.textContent='Connect once to check your country awards for the last eight weeks.';return;}
+    const entries=[...pool.values()],c=supplies.grove.crown;
+    prize.replaceChildren();
+    for(let back=0;back<=8;back++){
+      const w=week()-back,match=Crown26.championship(api,entries,own,w,divider.value);
+      if(!match)continue;
+      const p=document.createElement('p');
+      p.textContent=country(match.country)+' · Week '+w+' · #'+match.rank+' · '+Math.round(100*match.share)+'% of the top four score';
+      prize.append(p);
+      if(!back){p.textContent+=' · provisional '+match.gold+' gold';continue;}
+      if(c.payouts.includes(match.key)){p.textContent+=' · collected';continue;}
+      const button=document.createElement('button');button.textContent='Claim '+match.gold+' gold';
+      button.onclick=()=>{
+        if(!prize.contains(button)||c.payouts.includes(match.key)||w>=week())return;
+        c.payouts.push(match.key);journal.coins+=match.gold;recordGold('Country championship '+w,match.gold);
+        persistSupplies();renderStats();championships();window.sunChest?.($('sun25'),match.gold+' gold',0);
+      };
+      prize.append(button);
+    }
+    if(!prize.childElementCount)prize.textContent='Share a country result to compete. Weekly prizes use the verified scores on this device. Top four shares count, with 5 gold for participating.';
+  }
+  window.showWorld25=()=>{render();account().then(championships).catch(()=>{identityPromise=null;});};
 })();

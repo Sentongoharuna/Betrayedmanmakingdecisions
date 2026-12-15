@@ -64,6 +64,7 @@ public final class FruitRushActivity extends Activity {
     private static final int LINK_CLOUD = 413;
     private static final int SAVE_VIDEO = 414;
     private static final int SAVE_MP4 = 415;
+    private static final int SAVE_VOICE = 417;
     private Object foldingComponent;
     private Object foldingListener;
     private Method removeFoldingListener;
@@ -176,7 +177,7 @@ public final class FruitRushActivity extends Activity {
                 if ("GET".equals(request.getMethod()) && "https://raw.githubusercontent.com/Sentongoharuna/Betrayedmanmakingdecisions/fruit-rush-records/standings.json".equals(url.toString())) return null;
                 String file = url.getPath();
                 if ("https".equals(url.getScheme()) && HOST.equals(url.getHost()) && file!=null &&
-                        file.matches("/assets/fruit-(260|560|864)-([0-9]|1[0-4])(-lit)?[.]webp")) {
+                        file.matches("/assets/fruit-(260|560|864)-([0-9]|1[0-4])(-lit|-ripe)?[.]webp")) {
                     try {
                         return new WebResourceResponse("image/webp", null, getAssets().open(file.substring("/assets/".length())));
                     } catch (IOException ignored) {
@@ -219,7 +220,7 @@ public final class FruitRushActivity extends Activity {
                 if(!pageReady||view.getUrl()==null||!isGamePage(Uri.parse(view.getUrl()))||qrPick!=null)return false;
                 qrPick=callback;
                 try{
-                    startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(java.util.Arrays.asList(params.getAcceptTypes()).contains("audio/*")?"audio/*":"image/*"),416);
+                    startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(java.util.Arrays.asList(params.getAcceptTypes()).contains("application/octet-stream")?"*/*":java.util.Arrays.asList(params.getAcceptTypes()).contains("audio/*")?"audio/*":"image/*"),416);
                 }catch(ActivityNotFoundException e){qrPick=null;callback.onReceiveValue(null);}
                 return true;
             }
@@ -437,6 +438,7 @@ public final class FruitRushActivity extends Activity {
         try {
             startActivityForResult(intent, request);
         } catch (ActivityNotFoundException ignored) {
+            if(request==SAVE_VOICE){clearVoice();notifyGame("voiceFile26", "No document provider is available.");return;}
             notifyGame("fruitBackupStatus", "No document provider is available.");
         }
     }
@@ -446,7 +448,33 @@ public final class FruitRushActivity extends Activity {
     private OrchardRace room;
     private volatile OrchardMontage montage;
     private File mp4(){ return new File(getCacheDir(),"pending-market-montage.mp4"); }
+    private volatile boolean voicePending;
+    private volatile int voiceBytes;
+    private File voiceFile(){return new File(getCacheDir(),"encrypted-voice-pack.frv");}
+    private void clearVoice(){voiceFile().delete();voiceBytes=0;voicePending=false;}
     private final class OrchardDevice {
+        @JavascriptInterface public synchronized boolean voiceBegin(int length){
+            if(voicePending||length<55||length>MAX_VIDEO_BYTES)return false;
+            clearVoice();voiceBytes=length;return true;
+        }
+        @JavascriptInterface public synchronized boolean voiceBlock(String chunk){
+            if(voicePending||voiceBytes<55||chunk==null||chunk.length()>32768)return false;
+            try{
+                byte[] buf=Base64.decode(chunk,Base64.NO_WRAP);
+                if(voiceFile().length()+buf.length>voiceBytes)return false;
+                try(OutputStream out=new FileOutputStream(voiceFile(),true)){out.write(buf);}
+                return true;
+            }catch(IOException|IllegalArgumentException e){return false;}
+        }
+        @JavascriptInterface public synchronized void voiceCancel(){if(!voicePending)clearVoice();}
+        @JavascriptInterface public synchronized boolean voiceFinish(){
+            if(voicePending||voiceBytes<55||voiceFile().length()!=voiceBytes)return false;
+            voicePending=true;
+            runOnUiThread(()->openPicker(new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE).setType("application/octet-stream")
+                .putExtra(Intent.EXTRA_TITLE,"Fruit-Rush-Voices.frv"),SAVE_VOICE));
+            return true;
+        }
         @JavascriptInterface public void rooms(boolean on){runOnUiThread(()->pearl.discover(on));}
         @JavascriptInterface public void display(boolean tilt,int cap){runOnUiThread(()->pearl.set(tilt,cap));}
         @JavascriptInterface
@@ -798,6 +826,10 @@ public final class FruitRushActivity extends Activity {
                 case "Brilliant harvest!": text = luganda ? "Ebibala bingi!" : phrase; break;
                 case "Orchard complete. Excellent!": text = luganda ? "Okoze bulungi nnyo!" : phrase; break;
                 case "Swap three matching fruits.": text = luganda ? "Gatta ebibala bisatu ebifaanagana." : phrase; break;
+                case "Last move victory!": text=luganda?"Owangudde ku mulundi ogusembayo!":phrase;break;
+                case "Perfect harvest!": text=luganda?"Amakungula agatuukiridde!":phrase;break;
+                case "Guardian defeated!": text=luganda?"Owangudde omukuumi!":phrase;break;
+                case "A thousand levels conquered!": text=luganda?"Owangudde emitendera lukumi!":phrase;break;
                 default: return;
             }
             runOnUiThread(() -> {
@@ -883,6 +915,23 @@ public final class FruitRushActivity extends Activity {
     @Override
     protected void onActivityResult(int request, int result, Intent returned) {
         super.onActivityResult(request, result, returned);
+        if(request==SAVE_VOICE){
+            final Uri dest=result==RESULT_OK&&returned!=null?returned.getData():null;
+            if(!voicePending||dest==null||!"content".equals(dest.getScheme())){
+                clearVoice();notifyGame("voiceFile26","Export cancelled.");return;
+            }
+            new Thread(()->{
+                try{
+                    try(InputStream in=new java.io.FileInputStream(voiceFile());OutputStream out=getContentResolver().openOutputStream(dest,"wt")){
+                        if(out==null)throw new IOException();
+                        copyFile(in,out,MAX_VIDEO_BYTES);
+                    }
+                    notifyGame("voiceFile26","Encrypted voice backup saved.");
+                }catch(IOException|SecurityException e){notifyGame("voiceFile26","Backup could not be written.");}
+                finally{clearVoice();}
+            },"fruit-voice-save").start();
+            return;
+        }
         if(request==416){
             if(qrPick!=null){
                 Uri uri=result==RESULT_OK&&returned!=null?returned.getData():null;

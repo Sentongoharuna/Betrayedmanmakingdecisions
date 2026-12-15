@@ -50,7 +50,7 @@ async function run() {
   fs.mkdirSync(target, { recursive: true });
   const html = fs.readFileSync(file);
   const server = http.createServer((req, response) => {
-    if (/^[/]fruit-(260|560|864)-([0-9]|1[0-4])(-lit)?[.]webp$/.test(req.url)) {
+    if (/^[/]fruit-(260|560|864)-([0-9]|1[0-4])(-lit|-ripe)?[.]webp$/.test(req.url)) {
       response.setHeader('content-type','image/webp');
       response.end(fs.readFileSync(path.join(path.dirname(file),req.url.slice(1))));
     } else {
@@ -320,10 +320,10 @@ async function run() {
               const id=tile.dataset.color;
               const src=root.getPropertyValue('--art-'+id).trim();
               const bg=getComputedStyle(tile).backgroundImage;
-              const urls=value=>[...value.matchAll(/fruit-(?:260|560|864)-[0-9]+(?:-lit)?[.]webp/g)].map(m=>m[0]);
+              const urls=value=>[...value.matchAll(/fruit-(?:260|560|864)-[0-9]+(?:-lit|-ripe)?[.]webp/g)].map(m=>m[0]);
               const expected=urls(src),actual=urls(bg);
               if(!expected.length||expected.join()!=actual.join()||
-                  !expected.every(url=>url.endsWith('-'+id+'.webp')||url.endsWith('-'+id+'-lit.webp'))||
+                  !expected.every(url=>url.endsWith('-'+id+'.webp')||url.endsWith('-'+id+'-lit.webp')||url.endsWith('-'+id+'-ripe.webp'))||
                   id!==tile.parentElement.dataset.color) {
                 errors.push({id,cell:tile.parentElement.dataset.index,src:src.length,actual:bg.length,image:bg.slice(0,32)});
               }
@@ -431,7 +431,7 @@ async function run() {
         await page.locator('#v-speaker').selectOption('deep');
         await page.locator('#v-all').click();
         await page.locator('#v-choice').selectOption('off');
-        assert.equal(await page.locator('#v-line option').count(),10);
+        assert.equal(await page.locator('#v-line option').count(),14);
         await page.screenshot({path:path.join(target,'praise-voices.png')});
         const tone=Buffer.alloc(16044);
         tone.write('RIFF');tone.writeUInt32LE(tone.length-8,4);tone.write('WAVEfmt ',8);
@@ -451,6 +451,29 @@ async function run() {
         await page.locator('#v-take').selectOption('0');
         await page.waitForFunction(()=>document.getElementById('v-takes').textContent.includes('Take 1 ✓'));
         await page.screenshot({path:path.join(target,'voice-takes.png')});
+        await page.locator('#va-edit summary').click();
+        await page.waitForFunction(()=>!document.getElementById('va-save').disabled,null,{timeout:5000});
+        await page.locator('#va-from').fill('100');
+        await page.locator('#va-to').fill('820');
+        await page.locator('#va-save').click();
+        await page.waitForFunction(()=>document.getElementById('v-status').textContent.includes('selection saved'),null,{timeout:6000});
+        await page.screenshot({path:path.join(target,'voice-wave.png')});
+        await page.locator('#va-vault summary').click();
+        await page.screenshot({path:path.join(target,'voice-backup.png')});
+        const testKey=require('node:crypto').randomUUID();
+        await page.locator('#va-pass').fill(testKey);
+        const downloaded=page.waitForEvent('download',{timeout:10000});
+        await page.locator('#va-export').click();
+        const encrypted=fs.readFileSync(await (await downloaded).path());
+        assert.equal(encrypted.subarray(0,4).toString(),'FRV1');
+        await page.locator('#v-delete').click();
+        await page.waitForFunction(()=>document.getElementById('v-listen').disabled,null,{timeout:4000});
+        await page.locator('#va-pass').fill(testKey);
+        await page.locator('#va-file').setInputFiles({name:'pack.frv',mimeType:'application/octet-stream',buffer:encrypted});
+        await page.waitForFunction(()=>document.getElementById('va-msg').textContent.includes('1 takes restored')&&
+          !document.getElementById('va-save').disabled&&document.getElementById('va-from').value==='100',null,{timeout:10000});
+        assert.equal(await page.locator('#va-to').inputValue(),'820');
+        console.log('Real browser encrypted two clips and restored the missing take and edited playback range.');
         await page.locator('#v-delete').click();
         await page.waitForFunction(()=>document.getElementById('v-listen').disabled,null,{timeout:4000});
         await page.locator('#v-none').click();
@@ -473,7 +496,7 @@ async function run() {
         await page.reload();
         assert.ok(await page.evaluate(()=>supplies.grove.assist==='adaptive'&&supplies.grove.sprays[8]==='slice'));
         console.log('Verified audio takes, personalised effects, team screen, recovery and coaching settings.');
-        console.log('Verified guardian, 15 fruit meshes, cutaway, four team jobs and 10 voice choices with mute.');
+        console.log('Verified guardian, 15 fruit meshes, cutaway, four team jobs and 14 voice choices with mute.');
         console.log('Verified four Uganda market victories, card album, per-profile effects and friend list.');
         console.log('Verified trail seals, treasure, village restoration, weekly chest, saved claim and companion launch.');
       }
@@ -496,6 +519,26 @@ async function run() {
         }
         assert.equal(await trial.evaluate(()=>supplies.grove.cups.length),1);
         await trial.screenshot({path:path.join(target,'unbeaten.png')});
+        assert.equal(await trial.evaluate(()=>supplies.grove.crown.chain),5);
+        await trial.locator('#result-home').click();
+        await trial.locator('#sb-open').click();
+        await trial.screenshot({path:path.join(target,'museum.png')});
+        await trial.locator('#sb-tabs button').nth(1).click();
+        await trial.locator('#sb-pick button').nth(10).click();
+        await trial.screenshot({path:path.join(target,'legends.png')});
+        await trial.locator('#sb-tabs button').nth(2).click();
+        await trial.screenshot({path:path.join(target,'showtime.png')});
+        await trial.emulateMedia({reducedMotion:'no-preference'});
+        await trial.locator('#sb-watch').click();
+        await trial.locator('#sunburst .sb-film').waitFor({timeout:4000});
+        await trial.waitForTimeout(1220);
+        await trial.screenshot({path:path.join(target,'milestone-preview.png')});
+        await trial.locator('#sb-back').click();
+        await trial.emulateMedia({reducedMotion:'reduce'});
+        await trial.evaluate(()=>{document.getElementById('home').close();start(1000);});
+        await trial.evaluate(async()=>{for(const m of level.solution){if(finished)break;await trySwap(...m);}});
+        assert.ok(await trial.evaluate(()=>supplies.grove.crown.milestones.includes(1000)));
+        console.log('Verified museum, five streak stages, milestone preview and level 1000 prize.');
         await trial.locator('#result-home').click();
         await trial.locator('#su-open').click();
         await trial.evaluate(()=>document.querySelectorAll('#su-palette button')[journal.fruitCleared.indexOf(Math.max(...journal.fruitCleared))].click());
@@ -507,6 +550,16 @@ async function run() {
         await trial.locator('#su-sample canvas').waitFor({timeout:3000});
         await trial.waitForTimeout(320);
         await trial.screenshot({path:path.join(target,'pineapple-cut.png')});
+        await trial.locator('#su-return').click();
+        await trial.evaluate(()=>{document.getElementById('home').close();start(1);});
+        await trial.emulateMedia({reducedMotion:'reduce'});
+        await trial.evaluate(async()=>{for(const m of level.solution.slice(0,-1)){if(finished)break;await trySwap(...m);}});
+        await trial.emulateMedia({reducedMotion:'no-preference'});
+        await trial.evaluate(async()=>{if(!finished)await trySwap(...level.solution.at(-1));});
+        await trial.locator('#result[open]').waitFor({timeout:4000});
+        await trial.evaluate(()=>{sunChest(document.getElementById('result'),'Treasure preview',1);});
+        await trial.waitForTimeout(805);
+        await trial.screenshot({path:path.join(target,'treasure-preview.png')});
         await trial.close();
         console.log('Five actual campaign victories, orchard growth and sliced pineapple animation verified.');
       }

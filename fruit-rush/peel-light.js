@@ -31,3 +31,25 @@ function lightPeel(context,id,scale){
   context.putImageData(frame,0,0);
 }
 if(typeof module!=='undefined')module.exports=lightPeel;
+
+// Warm transmitted light near thin edges. The alpha falloff approximates thickness.
+// Leaf and stem hues stay green while the skin and flesh ripen independently.
+function ripenPeel(ctx,id){
+  const w=ctx.canvas.width,h=ctx.canvas.height,frame=ctx.getImageData(0,0,w,h),a=frame.data;
+  const warm=[.72,1,.88,.21,.04,.94,.7,.52,.94,.49,.86,1,.88,.24,.95][id];
+  const radius=Math.max(2,Math.floor(w*.019));
+  const source=new Uint8ClampedArray(a);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const i=(y*w+x)*4;
+    if(a[i+3]<60)continue;
+    const r=a[i],g=a[i+1],b=a[i+2],L=.3*r+.55*g+.15*b;
+    const leaf=g>r*1.14&&g>b*1.12;
+    const thin=1-(source[(Math.min(h-1,y+radius)*w+Math.min(w-1,x+radius))*4+3]/255);
+    const pass=Math.min(1,thin+.65*(x/w)**3+.22*(y/h)**4);
+    const ripeness=leaf?.08:warm*Math.max(0,1-Math.abs(L-144)/126);
+    a[i]=r+(r-L)*.12+(255-r)*(.25*pass+.26*ripeness);
+    a[i+1]=g+(g-L)*.085+(255-g)*.12*pass-ripeness*(id===0||id===6?19:8);
+    a[i+2]=b+(b-L)*.12+(255-b)*pass*.11-14*ripeness;
+  }
+  ctx.putImageData(frame,0,0);
+}

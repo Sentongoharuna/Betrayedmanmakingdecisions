@@ -336,7 +336,8 @@ const FruitArt = (() => {
     ctx.shadowBlur = 3;
     ctx.shadowOffsetY = 2;
     if (section) {
-      if(id>=11) african(ctx,id,true); else cut(ctx, id, 50, 52, 40, 33);
+      if(window.sunFlesh&&supplies.grove.crown.inside[id])window.sunFlesh(ctx,id);
+      else if(id>=11) african(ctx,id,true); else cut(ctx, id, 50, 52, 40, 33);
       return sprite ? canvas : canvas.toDataURL('image/webp', .94);
     }
     // A soft contact shadow anchors the fruit without blurring the leaf or skin.
@@ -517,7 +518,7 @@ const FruitArt = (() => {
       return Boolean(src);
     }
     installed = profile;
-    if (root.dataset.fruitPack==='25' && requested) {
+    if (root.dataset.fruitPack==='26' && requested) {
       window.refreshDew=which=>{
         const g=supplies.grove;
         colors.forEach((_,id)=>{
@@ -525,9 +526,13 @@ const FruitArt = (() => {
           const prefix='fruit-'+requested+'-'+id;
           const raw=new URL(prefix+'.webp',location.href),lit=new URL(prefix+'-lit.webp',location.href);
           const t=(g.skins[id]-1)/100*({dew:1,silk:.52,original:0}[g.material]);
-          const img=new Image();img.src=t>=.34?lit.href:raw.href;artwork[id]=img;
-          const mix='-webkit-cross-fade(url("'+raw.href+'"),url("'+lit.href+'"),'+t+')';
-          root.style.setProperty('--art-'+id,t>0&&t<1&&profile!=='economy'&&CSS.supports('background-image',mix)?mix:'url("'+img.src+'")');
+          const ripe=new URL(prefix+'-ripe.webp',location.href);
+          const streak=g.crown.ripening==='on'?Math.min(5,g.crown.chain)/5:0;
+          const stage=t*(1+streak*1.65);
+          const from=stage<=1?raw:lit,to=stage<=1?lit:ripe,blend=stage<=1?t:Math.min(1,stage-1);
+          const img=new Image();img.src=blend>=.34?to.href:from.href;artwork[id]=img;
+          const mix='-webkit-cross-fade(url("'+from.href+'"),url("'+to.href+'"),'+blend+')';
+          root.style.setProperty('--art-'+id,blend>0&&blend<1&&profile!=='economy'&&CSS.supports('background-image',mix)?mix:'url("'+img.src+'")');
         });
       };
       window.refreshDew();

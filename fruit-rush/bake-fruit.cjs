@@ -21,7 +21,7 @@ async function bake(file) {
     },sheet);
     for (const size of [260,560,864]) {
       for (let id=0; id<15; id++) {
-        const [url,lit] = await page.evaluate(async ([id,size])=>{
+        const [url,lit,ripe] = await page.evaluate(async ([id,size])=>{
           const c=document.createElement('canvas');c.width=c.height=size;
           const ctx=c.getContext('2d');
           const col=id%5,row=Math.floor(id/5);
@@ -34,17 +34,22 @@ async function bake(file) {
           const src=c.toDataURL('image/webp',.95);
           lightPeel(ctx,id,1);
           const lit=c.toDataURL('image/webp',.96);
+          ripenPeel(ctx,id);
+          const ripe=c.toDataURL('image/webp',.96);
           c.width=c.height=0;
           const img=new Image();
           img.src=src;
           await img.decode();
           if(img.naturalWidth!==size || img.naturalHeight!==size)throw Error('Incorrect fruit size');
-          return [src,lit];
+          return [src,lit,ripe];
         },[id,size]);
         assert.match(url,/^data:image\/webp;base64,/);
         const bytes=Buffer.from(url.split(',')[1],'base64');
         assert.ok(bytes.length>400);
         const polished=Buffer.from(lit.split(',')[1],'base64');
+        const ripeFruit=Buffer.from(ripe.split(',')[1],'base64');
+        assert.ok(ripeFruit.length>400&&!ripeFruit.equals(polished));
+        fs.writeFileSync(path.join(path.dirname(file),'fruit-'+size+'-'+id+'-ripe.webp'),ripeFruit);
         assert.ok(polished.length>400&&!polished.equals(bytes));
         fs.writeFileSync(path.join(path.dirname(file),'fruit-'+size+'-'+id+'-lit.webp'),polished);
         fs.writeFileSync(path.join(path.dirname(file),'fruit-'+size+'-'+id+'.webp'),bytes);
@@ -52,8 +57,8 @@ async function bake(file) {
     }
     const html=fs.readFileSync(file,'utf8');
     assert.match(html,/<html lang="en">/);
-    fs.writeFileSync(file,html.replace('<html lang="en">','<html lang="en" data-fruit-pack="25">'));
-    console.log('Baked 45 original and 45 peel-lit fruit textures at 260, 560 and 864 px.');
+    fs.writeFileSync(file,html.replace('<html lang="en">','<html lang="en" data-fruit-pack="26">'));
+    console.log('Baked 45 original, 45 peel-lit and 45 sun-ripened fruit textures at 260, 560 and 864 px.');
   } finally {
     await browser.close();
   }

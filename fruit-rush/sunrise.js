@@ -135,6 +135,7 @@
         const payment=G.chest(g,progress,id,i);if(!payment)return;
         reward(payment);chest.querySelectorAll('button').forEach(el=>el.disabled=true);
         $('su-room-status').textContent='Treasure collected · '+label;
+        window.sunChest?.(win,label,i);
         if(!motionOff())b.animate?.([{transform:'scale(1)'},{transform:'translateY(-15px) scale(1.1)'},{transform:'none'}],{duration:510});
         setTimeout(()=>{if(view===1&&win.open)prizePanel();},1100);
       });chest.append(b);
@@ -170,12 +171,17 @@
     const b=a.best,fmt=m=>m.map(expedition.coordinate).join(' ↔ ');
     title.textContent=b.won?'A winning swap was available':'A stronger swap on turn '+(a.turn+1);
     description.textContent=fmt(a.actual.move)+' earned '+a.actual.delta+' points. '+fmt(b.move)+' would earn '+b.delta+' with '+b.combo+' cascade'+(b.combo===1?'':'s')+'. '+a.extra;
-    box.append(title,description,actions('Practise that swap',()=>{
+    if(g.crown.depth==='two'){
+      const r=expedition.replay(a.run);
+      if(r)a.plan??=Crown26.plan(r.state,g.coach);
+      if(a.plan)description.textContent+=' Best line · '+a.plan.steps.map(fmt).join(' then ')+' · +'+number(a.plan.delta)+' points'+(a.plan.won?' · clears the board':'')+'.';
+    }
+    box.append(title,description,actions(a.plan?'Practise this line':'Practise that swap',()=>{
       const run={...a.run,practice:true,coached:true};
       delete run.deadline;delete run.startedAt;
       const r=expedition.replay(run);if(!r)return;
       win.close();$('result').close();start(run.id,true,null,false,null,null,null,r,{run});
-      hinted=b.move.slice();renderBoard();setMessage('Try '+fmt(b.move)+' · practice only.');
+      hinted=(a.plan?.steps[0]||b.move).slice();window.sunPractice?.(a.plan?.steps);renderBoard();setMessage('Try '+fmt(hinted)+' · practice only.');
     }));
   }
   window.groveCompare=(a,b)=>{
@@ -187,6 +193,7 @@
   };
   function setExample(){
     const i=fruitId;
+    if($('sb-inside'))$('sb-inside').value=g.crown.inside[i];
     $('su-fruit').value=i;$('su-icon').replaceChildren(fruit(i));
     $('su-shine').value=g.skins[i]-1;$('su-gain').value=g.gain[i]-1;$('su-spray').value=g.sprays[i];
   }

@@ -319,8 +319,9 @@ window.orchardPraise = text => {
 };
 
 window.orchardCelebration = (gold, previous) => {
-  window.orchardPraise(level.number%100===0?'Orchard complete. Excellent!':level.route?.kind==='guardian'?'You did it!':review.cascade>3?'Incredible harvest!':'Level complete!');
+  window.orchardPraise(window.sunPhrase?.()||(level.number%100===0?'Orchard complete. Excellent!':level.route?.kind==='guardian'?'You did it!':review.cascade>3?'Incredible harvest!':'Level complete!'));
   if (motionOff() || !gold || ['mascot', 'instant'].includes(supplies.options.ceremony) || supplies.options.coinsFx === 'off' || typeof Element.prototype.animate !== 'function') return;
+  if(window.sunCoins?.(gold,previous))return;
   const panel = $('result');
   const top = $('review-gold').getBoundingClientRect();
   const mark = $('result-mark').getBoundingClientRect();

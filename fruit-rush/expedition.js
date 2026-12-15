@@ -64,6 +64,10 @@ const OrchardExpedition = (() => {
       const { fruit, mode, placement } = run.giant;
       if (!['center', 'edge', 'goal'].includes(placement) || !engine.seedGiant(state, fruit, mode, placement, run.giant.exact ?? null)) return null;
     } else if (run.seed && !engine.seedCrossbeam(state)) return null;
+    if(run.legend!==undefined){
+      const legend=typeof module==='undefined'?Crown26:require('./crown-core');
+      if(!run.full||run.week!==null||run.day!==null||run.variant||!legend.activate(state,run.legend))return null;
+    }
     return { state, level };
   }
 
@@ -73,7 +77,7 @@ const OrchardExpedition = (() => {
     const { state } = round;
     const trail = [];
     const review = {
-      moves: 0, cascade: 0, fusions: 0, boosted: Boolean(run.advantage || run.seed || run.giant || run.companion),
+      moves: 0, cascade: 0, fusions: 0, boosted: Boolean(run.legend!==undefined || run.advantage || run.seed || run.giant || run.companion),
       advantage: Boolean(run.advantage), talents: new Set(), impact: 0
     };
     if (collect) trail.push({ board: state.board.slice(), score: 0, moves: state.moves, label: 'Starting board', hits: [] });

@@ -6,6 +6,7 @@
   const juice=['#ff1e46','#ffae08','#fd5167','#ba38bc','#5257ea','#ff7c4c','#ff2945','#b0d834','#ffbc0d','#ff9211','#f9c321','#ffd950','#ff7041','#9cb936','#ff8c0d'];
   const cut=[.42,.76,-.72,.1,-.86,.19,1.27,-.52,.02,-.44,.68,1.14,.23,-.73,.05];
   const skin=new Map(),inside=new Map();
+  window.clearCutCache=()=>{inside.clear();skin.clear();};
   function pair(id){
     if(!skin.has(id)){
       skin.set(id,FruitArt.sprite(id,220));inside.set(id,FruitArt.interior(id));
@@ -35,7 +36,9 @@
     if(!on()||g.sprays[id]==='off'||!parent.offsetWidth)return;
     if(!preview&&parent.querySelectorAll('.su-fx').length>=2)return;
     const {c,ctx,r}=effect(parent),t0=performance.now(),colour=juice[id];
-    const drops=Array.from({length:15+id%5},(_,j)=>{
+    const density=window.sunDensity?.()??1;
+    const pulp=window.sunPulp?.(id,w,density);
+    const drops=Array.from({length:Math.ceil((15+id%5)*density)},(_,j)=>{
       const angle=j*2.4+id*.32,v=w*(1.62+(j%5)*.53);
       return {x,y,vx:v*Math.cos(angle),vy:v*Math.sin(angle)-w*.73,size:w*(.027+(j%4)*.015),hit:false};
     });
@@ -53,8 +56,17 @@
         ctx.restore();
       }
       if(g.sprays[id]!=='slice'){
+        pulp?.(ctx,x,y,t);
         ctx.lineCap='round';
         for(const d of drops){
+          if(d.fixed){
+            const u=Math.min(1,(t-d.hitTime)*3),v=d.size*(1-u*.47);
+            const ly=d.y+w*.38*u*u;
+            ctx.strokeStyle=colour+'9d';ctx.lineWidth=v;ctx.beginPath();ctx.moveTo(d.x,d.y);ctx.lineTo(d.x,ly);ctx.stroke();
+            ctx.fillStyle=colour;ctx.beginPath();ctx.ellipse(d.x,ly,v,v*1.42,0,0,7);ctx.fill();
+            ctx.fillStyle='#fffadd';ctx.beginPath();ctx.arc(d.x-v*.32,ly-v*.3,v*.4,0,7);ctx.fill();
+            continue;
+          }
           const ox=d.x,oy=d.y;d.vy+=w*5.1*dt;d.x+=dt*d.vx;d.y+=dt*d.vy;
           if(!d.hit)for(const b of obstacles){
             const dx=d.x-b.x,dy=d.y-b.y,len=Math.hypot(dx,dy);
@@ -62,7 +74,7 @@
               const nx=dx/len,ny=dy/len,dot=d.vx*nx+d.vy*ny;
               if(dot>=0)continue;
               d.vx=(d.vx-1.75*dot*nx)*.64;d.vy=(d.vy-1.75*dot*ny)*.64;
-              d.hit=true;
+              d.hit=true;d.fixed=g.crown.dew==='cling'&&d.size>.04*w;d.hitTime=t;
               if(!b.tapped){
                 b.tapped=true;
                 b.el.animate?.([{translate:'0 0'},{translate:(-nx*w*.086)+'px '+(-ny*w*.086)+'px'},{translate:'0 0'}],{duration:190});

@@ -1,8 +1,10 @@
 'use strict';
 (()=>{
   const native=window.OrchardDevice;
-  const phrases=['Sweet match!','Excellent work!','What a combo!','Incredible harvest!','You did it!','Level complete!','Sweet cascade!','Brilliant harvest!','Orchard complete. Excellent!','Swap three matching fruits.'];
+  const phrases=['Sweet match!','Excellent work!','What a combo!','Incredible harvest!','You did it!','Level complete!','Sweet cascade!','Brilliant harvest!','Orchard complete. Excellent!','Swap three matching fruits.','Last move victory!','Perfect harvest!','Guardian defeated!','A thousand levels conquered!'];
   Object.assign(praiseLuganda,{
+    'Last move victory!':'Owangudde ku mulundi ogusembayo!','Perfect harvest!':'Amakungula agatuukiridde!',
+    'Guardian defeated!':'Owangudde omukuumi!','A thousand levels conquered!':'Owangudde emitendera lukumi!',
     'Sweet match!':'Okwataganya okulungi!','Excellent work!':'Okoze bulungi nnyo!','What a combo!':'Bibadde birungi nnyo!',
     'Incredible harvest!':'Amakungula amalungi!','You did it!':'Okikoze!','Level complete!':'Omutendera guwedde!'
   });
@@ -33,7 +35,7 @@
     <button id="v-listen">Play my clip</button><button id="v-preview">Test phrase</button></div>
     <input type="file" accept="audio/*" hidden id="v-upload">
     <p id="v-status" role="status"></p>
-    <p>Say the displayed line once. Record up to six seconds per phrase. Clips stay on this phone, separate from shared scores, exported saves and videos.</p>
+    <p>Say the displayed line once. Record up to six seconds per phrase. Only an encrypted voice backup includes these clips. They stay out of shared scores, game saves and videos.</p>
     <div class="s-duo"><button id="v-delete">Delete clip</button><button id="v-next">Next phrase ›</button></div>`;
   document.body.append(dialog);
   $('summit-open').insertAdjacentHTML('afterend','<button class="m-wide" id="v-open">♫  Praise voices · Record my voice</button>');
@@ -44,6 +46,158 @@
   const take=i=>prefs['take'+lang()+i]||0;
   const key=()=>VoiceMix.key(baseKey(select.value),take(select.value));
   const rotation=new Map();
+  $('v-status').insertAdjacentHTML('afterend',`
+    <div id="va-meter"><meter min="0" max="1" high=".85" optimum=".5" value="0"></meter><small>Record a line to check the level</small></div>
+    <details id="va-edit"><summary>Waveform and trim</summary>
+      <canvas width="740" height="152" id="va-wave"></canvas>
+      <label>Start <input type="range" id="va-from" min="0" max="999" value="0"><output></output></label>
+      <label>End <input type="range" id="va-to" min="1" max="1000" value="1000"><output></output></label>
+      <div class="s-duo"><button id="va-auto">Trim silence</button><button id="va-reset">Use full clip</button>
+      <button id="va-hear">Play selection</button><button id="va-save">Save edit</button></div>
+      <label>New takes<select id="va-policy"><option value="off">Keep full clip</option><option value="auto">Trim silence</option></select></label>
+      <small>Only the playback range changes. The original recording stays intact.</small>
+    </details>
+    <details id="va-vault"><summary>Encrypted voice backup</summary>
+      <p>Export this profile’s original recordings and trim ranges. Keep the file outside the app and remember your passphrase. There is no password recovery.</p>
+      <label>Export<select id="va-scope"><option value="all">Both languages</option><option value="language">This language</option><option value="phrase">This phrase</option></select></label>
+      <input type="password" autocomplete="new-password" id="va-pass" maxlength="160" aria-label="Voice backup passphrase" placeholder="Passphrase · 10 or more characters">
+      <label>Restore<select id="va-conflict"><option value="keep">Fill empty takes</option><option value="replace">Replace matching takes</option></select></label>
+      <div class="s-duo"><button id="va-export">Export voices</button><button id="va-import">Restore voices</button></div>
+      <input hidden type="file" accept="application/octet-stream" id="va-file">
+      <p role="status" id="va-msg">Private · audio stays out of game saves and leaderboards.</p>
+    </details>`);
+  const meter=$('va-meter'),va=Vault26,wave=$('va-wave'),from=$('va-from'),to=$('va-to');
+  const meterText=msg=>meter.lastElementChild.textContent=msg;
+  const report=pcm=>{
+    const v=va.signal(pcm);
+    meter.firstElementChild.value=Math.max(0,Math.min(1,(v.db+55)/55));
+    meterText(v.label+' · '+Math.round(v.db)+' dBFS');meter.classList.toggle('hot',!!v.clipped);
+  };
+  function monitor(stream){
+    const ac=new AudioContext(),a=ac.createAnalyser(),input=ac.createMediaStreamSource(stream);
+    input.connect(a);a.fftSize=2048;const buffer=new Float32Array(a.fftSize);let clipped=false;
+    const timer=setInterval(()=>{a.getFloatTimeDomainData(buffer);report(buffer);clipped||=meter.classList.contains('hot');
+      if(clipped)meterText('Clipping detected · step back');},65);
+    ac.resume().catch(()=>{});
+    return ()=>{clearInterval(timer);input.disconnect();ac.close();};
+  }
+  let selectedKey='',buffer=null,range=[0,1],editing=0,locked=false;
+  const controls=['va-from','va-to','va-hear','va-save','va-auto','va-reset'];
+  const cutFor=async k=>{const cut=await recording(k+'-cut').catch(()=>null);return va.valid(cut)?cut:[0,1];};
+  function drawRange(){
+    const p=wave.getContext('2d'),w=wave.width,h=wave.height;
+    p.fillStyle='#0d2323';p.fillRect(0,0,w,h);
+    if(!buffer)return;
+    const data=buffer.getChannelData(0);
+    for(let x=0;x<w;x+=4){
+      let max=0;
+      for(let i=Math.floor(x*data.length/w);i<Math.floor((x+4)*data.length/w);i++)max=Math.max(max,Math.abs(data[i]));
+      const z=Math.min(70,2+Math.sqrt(max)*77);
+      p.fillStyle=x/w<range[0]||x/w>range[1]?'#5a6e68':max>.985?'#ff6267':'#b9ed86';
+      p.fillRect(x,h/2-z,2.8,2*z);
+    }
+    for(const x of range){p.fillStyle='#ffcc6b';p.fillRect(Math.max(0,x*(w-5)),0,5,h);}
+    from.value=range[0]*1000;to.value=range[1]*1000;
+    for(const el of [from,to])el.nextElementSibling.value=(buffer.duration*el.value/1000).toFixed(2)+'s';
+  }
+  async function inspect(k,blob){
+    const stamp=++editing;buffer=null;selectedKey='';drawRange();
+    controls.forEach(id=>$(id).disabled=true);
+    if(!blob){meter.firstElementChild.value=0;meterText('Record a line to check the level');return;}
+    try{
+      const ctx=new OfflineAudioContext(1,1,24000),b=await ctx.decodeAudioData(await blob.arrayBuffer());
+      const cut=await cutFor(k);
+      if(stamp!==editing||k!==key()||rec)return;
+      selectedKey=k;range=cut;buffer=b;
+      report(b.getChannelData(0));drawRange();controls.forEach(id=>$(id).disabled=false);
+    }catch{meterText('Select a playable clip.');}
+  }
+  $('va-policy').value=prefs.trim==='auto'?'auto':'off';
+  $('va-policy').onchange=e=>{prefs.trim=e.target.value;save();};
+  from.oninput=to.oninput=e=>{
+    if(!buffer)return;
+    const min=Math.ceil(100/buffer.duration);
+    if(e.target===from)from.value=Math.min(+from.value,+to.value-min);
+    else to.value=Math.max(+to.value,+from.value+min);
+    range=[from.value/1000,to.value/1000];drawRange();
+  };
+  $('va-auto').onclick=()=>{if(buffer){range=va.ends(buffer.getChannelData(0),buffer.sampleRate);drawRange();}};
+  $('va-reset').onclick=()=>{range=[0,1];drawRange();};
+  $('va-hear').onclick=()=>{if(selectedKey===key())say(line(),true,true,range.slice());};
+  $('va-save').onclick=async()=>{
+    if(!buffer||selectedKey!==key()||!va.valid(range))return;
+    try{await recording(key()+'-cut','put',range.slice());notice('Playback selection saved.');}catch{notice('Could not save the edit.');}
+  };
+  const info=t=>$('va-msg').textContent=t;
+  window.voiceFile26=info;
+  function lockVault(v){
+    locked=v;
+    for(const id of ['va-export','va-import','va-pass','va-conflict','va-scope','v-rec','v-import','v-delete','va-save'])$(id).disabled=v;
+    if(!v)show();
+  }
+  function transaction(rows,replace){
+    return new Promise((resolve,reject)=>{
+      const t=db.transaction('clips','readwrite'),store=t.objectStore('clips');let count=0;
+      t.oncomplete=()=>resolve(count);t.onerror=t.onabort=()=>reject(Error('Voice storage failed.'));
+      for(const row of rows){
+        const k=slot+'-'+row.id;
+        const q=store.getKey(k);
+        q.onsuccess=()=>{
+          if(q.result!==undefined&&!replace) return;
+          store.put(row.clip,k);store.put(row.cut,k+'-cut');count++;
+        };
+      }
+    });
+  }
+  async function writeFile(file){
+    if(native?.voiceBegin){
+      if(!native.voiceBegin(file.size))throw Error('Wait for the previous export to finish.');
+      try{
+        const buf=new Uint8Array(await file.arrayBuffer());
+        for(let off=0;off<buf.length;off+=24576){
+          if(!native.voiceBlock(btoa(String.fromCharCode(...buf.subarray(off,off+24576)))))throw Error('Transfer failed.');
+        }
+        if(!native.voiceFinish())throw Error('Cannot open destination.');
+      }catch(e){native.voiceCancel();throw e;}
+    }else{
+      const link=document.createElement('a');link.href=URL.createObjectURL(file);link.download='Fruit-Rush-Voices.frv';
+      link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+    }
+  }
+  const password=()=>{const value=$('va-pass').value;if(value.length<10){info('Enter a passphrase of at least 10 characters.');return '';}return value;};
+  $('va-export').onclick=async()=>{
+    const pass=password(),scope=$('va-scope').value;if(!pass||rec||locked)return;
+    const index=+select.value;lockVault(true);info('Encrypting recordings…');
+    try{
+      const rows=[];
+      for(const l of scope==='all'?['en','lg']:[lang()])for(let i=0;i<phrases.length;i++)for(let j=0;j<3;j++){
+        if(scope==='phrase'&&index!==i)continue;
+        const id=VoiceMix.key(l+'-'+i,j),k=slot+'-'+id,clip=await recording(k);
+        if(clip)rows.push({id,clip,cut:await cutFor(k)});
+      }
+      const file=await va.pack(pass,rows);
+      info('Encrypted '+rows.length+' takes. Choose a safe location.');await writeFile(file);
+    }catch(e){info(e.message||'Export failed.');}
+    finally{$('va-pass').value='';lockVault(false);}
+  };
+  $('va-import').onclick=()=>{if(!locked&&!rec&&password())$('va-file').click();};
+  $('va-file').onchange=async e=>{
+    const file=e.target.files[0],pass=password(),replace=$('va-conflict').value==='replace';e.target.value='';
+    if(!file||!pass||rec||locked)return;
+    lockVault(true);info('Checking passphrase and file…');
+    try{
+      const rows=await va.unpack(pass,file),ctx=new OfflineAudioContext(1,1,24000);
+      for(const row of rows){
+        const decoded=await ctx.decodeAudioData(await row.clip.arrayBuffer());
+        if(decoded.duration>6.6||decoded.duration<.18)throw Error();
+      }
+      await recording(key());const n=await transaction(rows,replace);
+      info(n+' takes restored · '+(rows.length-n)+' kept. Choose My recordings to use them.');
+    }catch{info('Restore failed. Check your passphrase, file and available space. Existing takes unchanged.');}
+    finally{$('va-pass').value='';lockVault(false);}
+  };
+  dialog.addEventListener('close',()=>{$('va-pass').value='';});
+
   for(const name of ['order','clean','balance']){
     const el=$('v-'+name);
     if([...el.options].some(x=>x.value===prefs[name]))el.value=prefs[name];
@@ -87,8 +241,9 @@
     const copies=await Promise.all([0,1,2].map(j=>recording(VoiceMix.key(baseKey(select.value),j)).catch(()=>null)));
     const blob=copies[take(select.value)];
     if(name!==key())return;
+    if(!rec)void inspect(name,blob);
     $('v-takes').textContent=copies.map((v,j)=>'Take '+(j+1)+(v?' ✓':' —')).join('     ');
-    $('v-delete').disabled=$('v-listen').disabled=!blob||!!rec;
+    $('v-delete').disabled=$('v-listen').disabled=!blob||!!rec||locked;
     if(!rec)notice(blob?'Saved on this phone. Record again to replace this take.':'Empty take. Select a saved take or record a new one.');
   }
   function master(on){
@@ -114,7 +269,7 @@
   choose.onchange=()=>{prefs['mode'+select.value]=choose.value;save();stop();};
   select.onchange=()=>{stop();show();};
   $('v-next').onclick=()=>{select.value=(+select.value+1)%phrases.length;select.onchange();};
-  async function say(phrase,preview=false,clip=false){
+  async function say(phrase,preview=false,clip=false,selection=null){
     const i=phrases.indexOf(phrase);if(i<0)return;
     const name=prefs['mode'+i]||prefs.voice||'auto';
     if(!clip&&name==='off'){if(preview)notice('This phrase is muted.');return;}
@@ -136,12 +291,13 @@
       if(blob){
         if(context)try{
           const decoded=await context.decodeAudioData(await blob.arrayBuffer());
+          const chosen=selection||await cutFor(VoiceMix.key(base,copies.indexOf(blob)));
           if(ticket!==request)return;
           const pcm=context.createBuffer(decoded.numberOfChannels,decoded.length,decoded.sampleRate);
           for(let j=0;j<pcm.numberOfChannels;j++)pcm.copyToChannel(VoiceMix.mix(decoded.getChannelData(j),decoded.sampleRate,prefs.clean,prefs.balance),j);
           const gain=context.createGain();gain.gain.value=volume;
           source=context.createBufferSource();source.buffer=pcm;source.connect(gain).connect(context.destination);
-          source.start();return;
+          source.start(0,chosen[0]*decoded.duration,(chosen[1]-chosen[0])*decoded.duration);return;
         }catch{}
         if(ticket!==request)return;
         url=URL.createObjectURL(blob);playing=new Audio(url);playing.volume=volume;
@@ -166,6 +322,7 @@
   $('v-delete').onclick=async()=>{stop();await recording(key(),'delete');show();};
   function lockRec(on){
     for(const id of ['line','take','clean','balance','order','import','next','preview','delete','listen'])$('v-'+id).disabled=on;
+    for(const id of ['va-export','va-import','va-save'])$(id).disabled=on;
     $('v-rec').textContent=on?'Stop and save':'Record';
   }
   async function keep(blob,k,index){
@@ -174,7 +331,8 @@
     try{
       const clip=await audio.decodeAudioData(await blob.arrayBuffer());
       if(clip.duration>6.6||clip.duration<.18)throw Error();
-      await recording(k,'put',blob);
+      const cut=prefs.trim==='auto'?va.ends(clip.getChannelData(0),clip.sampleRate):[0,1];
+      await recording(k);await transaction([{id:k.slice(slot.length+1),clip:blob,cut}],true);
       if(k===key()){prefs['mode'+index]='mine';save();master(true);await show();}
     }finally{audio.close();}
   }
@@ -191,10 +349,12 @@
       $('v-rec').disabled=true;stream=await navigator.mediaDevices.getUserMedia({audio:{noiseSuppression:prefs.clean!=='off',echoCancellation:true,autoGainControl:false}});
       if(!dialog.open||document.hidden||k!==key()){stream.getTracks().forEach(t=>t.stop());return;}
       const r=rec=new MediaRecorder(stream),chunks=[];
+      let endMeter;
+      try{endMeter=monitor(stream);}catch{meterText('Live meter unavailable.');}
       r.ondataavailable=e=>chunks.push(e.data);
       r.onstop=async()=>{
-        clearTimeout(timer);stream.getTracks().forEach(t=>t.stop());rec=null;lockRec(false);
-        if(r.discard)return;
+        endMeter?.();clearTimeout(timer);stream.getTracks().forEach(t=>t.stop());rec=null;lockRec(false);
+        if(r.discard){show();return;}
         try{await keep(new Blob(chunks,{type:r.mimeType}),k,index);}catch{notice('Try a clear recording between 1 and 6 seconds.');}
       };
       r.start();lockRec(true);notice('Recording · read the line now');

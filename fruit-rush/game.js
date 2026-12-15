@@ -457,6 +457,10 @@ function start(id, isPractice = false, day = null, withSeed = false, giant = nul
       review.boosted = true;
     }
   }
+  if(full&&!restored&&!supplies.grove.tour){
+    const chosen=Crown26.equip(supplies.grove.crown,supplies.expedition.routes,state);
+    if(chosen!==null){activeRun.legend=chosen;review.boosted=true;}
+  }
   $('step-review').disabled = true;
   $('step-review').removeAttribute('aria-current');
   practice = isPractice;
@@ -489,7 +493,7 @@ function start(id, isPractice = false, day = null, withSeed = false, giant = nul
   window.marketRound?.();
   window.pearlRound?.();
   window.summitRound?.();
-  window.groveStart?.();
+  window.groveStart?.();window.sunStart?.();
   window.jubileeRound?.();
   window.forgeWeeklyStart?.();
   if (!restored || mode.run) persistSupplies();
@@ -621,6 +625,7 @@ async function trySwap(a, b) {
   lock(true);
   if (result) {
     review.moves++;
+    window.sunMove?.(result,a,b);
     logMove(choice == null ? ['swap', a, b] : ['swap', a, b, choice]);
     persistSupplies();
     window.pearlProgress?.();
@@ -686,7 +691,7 @@ async function showMove(result) {
       OrchardAudio.play(beat === 1 && result.fusion ? 'fusion' : frame.blasts.length && !frame.blasts.some(cell =>
         engine.TALENTS.includes(engine.power(frame.board[cell])) && supplies.options.talentSound !== 'classic') ? 'power' :
         frame.blasts.length ? 'quiet' : 'match', { beat, pan: window.gardenPan?.(frame.hits) });
-      const signature=window.summitPulse?.(frame,beat);
+      const signature=window.sunPulse?.(frame,beat,result.fusion)||window.summitPulse?.(frame,beat);
       if (!signature && beat === 1 && !window.marketTouch?.(frame)) buzz(result.fusion ? [25, 35, 28] : frame.blasts.length ? 25 : 12, frame.blasts.length ? 'powerPulse' : 'matchPulse');
       if (!signature && beat > 1 && window.lostPulse?.()) buzz(Math.min(26, 6 + beat * 3), frame.blasts.length ? 'powerPulse' : 'matchPulse');
       animateJuice(frame);
@@ -720,7 +725,7 @@ async function showMove(result) {
   renderStats();
   window.journeyBoardCue?.();
   window.jubileeGhost?.();
-  window.groveMeter?.();
+  window.groveMeter?.();window.sunCue?.();
   window.forgeWeeklySplit?.();
   window.valleySplit?.();
   if (activeRun.variant) persistSupplies();
@@ -816,7 +821,7 @@ function localDay() {
 function saveEnvelope(includeExtras = false) {
   const snapshot = {
     format: 'Fruit Rush', version: 1, savedAt: new Date().toISOString(), progress, supplies,
-    run: !finished && activeRun && (activeRun.actions.length || activeRun.deadline || activeRun.advantage || activeRun.giant || activeRun.seed || activeRun.variant || activeRun.practice || weeklyWeek !== null) &&
+    run: !finished && activeRun && (activeRun.actions.length || activeRun.deadline || activeRun.legend!==undefined || activeRun.advantage || activeRun.giant || activeRun.seed || activeRun.variant || activeRun.practice || weeklyWeek !== null) &&
       activeRun.actions.length <= expedition.cap ? activeRun : null
   };
   if (includeExtras) {
@@ -1302,6 +1307,8 @@ function finish(won) {
   const payment=activeRun.full&&!practice&&!level.route&&weeklyWeek===null&&dailyDay===null&&!activeRun.coached?
     Grove25.award(supplies.grove,{id:level.number,won,stars,clean:!review.boosted&&!state.extended,assisted:!!activeRun.assist,juice:state.counts.reduce((a,b)=>a+b,0)>=30+level.number%5*5,left:state.moves}):null;
   if(payment){
+    const bonus=Crown26.win(supplies.grove.crown,{won,id:level.number,first:!progress[level.number],unspent:state.moves,cascade:review.cascade,fusions:review.fusions});
+    if(bonus){payment.gold+=bonus;payment.lines.push('Sunburst crown · +'+bonus+' gold');}
     supplies.harvest+=payment.harvest;supplies.giants+=payment.giants;
     if(payment.gold){journal.coins+=payment.gold;recordGold('Harvest bonuses',payment.gold);}
   }
@@ -1493,7 +1500,7 @@ function finish(won) {
   window.pearlReview?.(won,stars);
   window.studioReview?.(won,stars);
   window.summitReview?.(won,stars,campaignWin);
-  window.groveReview?.(won,payment);
+  window.groveReview?.(won,payment);window.sunReview?.(won,payment,stars);
   if(activeRun.deadline && typeof timeText==='function') {
     const elapsed=Math.max(0,Math.ceil((Math.min(Date.now(),activeRun.deadline)-activeRun.startedAt)/1000));
     $('review-time').textContent=(activeRun.expired?'Time up':'Level closed')+' · '+timeText(elapsed)+' played · '+timeText(Math.max(0,Math.ceil((activeRun.deadline-Date.now())/1000)))+' left';
@@ -1730,6 +1737,10 @@ function previewMission(id, isPractice = false, day = null, force = false) {
   const mode = isPractice ? 'Practice' : day !== null ? 'Daily puzzle' : mission.mystery ? 'Mystery Grove' : 'Campaign';
   $('brief-info').textContent = mode + ' · ' + number(mission.moves) + ' moves';
   if(assist)$('brief-info').textContent+=' · includes '+assist+' assist moves';
+  if(!isPractice&&day===null&&supplies.grove.crown.armed&&!supplies.grove.tour){
+    const f=supplies.grove.crown.fruit;
+    $('brief-info').textContent+=' · Legendary '+nutrition.fruits[f].name+' · both talents and +2 moves';
+  }
   $('brief-time').textContent = isPractice || !supplies.settings.timed ? 'Untimed' :
     (window.orchardClock?.allowance(mission, false) ?? 'Standard') + ' per attempt';
   const prior = supplies.expedition.best[mission.number];

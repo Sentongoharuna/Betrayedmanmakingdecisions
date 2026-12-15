@@ -394,6 +394,7 @@
       forecast<0?'Forecast unavailable. Current heat protection remains available.':
       '15-second forecast · '+(reducing?'Reducing graphics load':'Within graphics budget');
   }
+  window.sunForecast=()=>forecast;
   window.lostGraphics=quality=>reducing?'economy':quality;
   setInterval(sampleHeat,12000);
   document.addEventListener('visibilitychange',sampleHeat);

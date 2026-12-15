@@ -1,6 +1,7 @@
 'use strict';
 const Grove25=(()=>{
   const game=typeof module==='undefined'?FruitEngine:require('./engine');
+  const crown=typeof module==='undefined'?Crown26:require('./crown-core');
   const n=(v,m=1e7)=>Number.isSafeInteger(v)&&v>0&&v<=m?v:0;
   const set=(v,m=10000)=>[...new Set(Array.isArray(v)?v.filter(x=>n(x,m)):[])];
   const thresholds=[0,10,35,100,250,600,1200,2500];
@@ -11,7 +12,7 @@ const Grove25=(()=>{
     v=v||{};
     const t=v.tour;
     return {
-      golden:set(v.golden),stock:n(v.stock,10000),juiced:set(v.juiced),rooms:set(v.rooms,100),cups:set(v.cups),trees:set(v.trees,120),
+      crown:crown.read(v.crown),golden:set(v.golden),stock:n(v.stock,10000),juiced:set(v.juiced),rooms:set(v.rooms,100),cups:set(v.cups),trees:set(v.trees,120),
       tagged:n(v.tagged,14),rating:n(v.rating,3000)||900,games:n(v.games),last:v.last===-1?-1:0,
       tries:Array.from({length:15},(_,i)=>n(v.tries?.[i],10000)),
       failed:n(v.failed,10000),failures:n(v.failures,10000),rated:set(v.rated),
@@ -27,7 +28,7 @@ const Grove25=(()=>{
     };
   }
   function merge(a,b){
-    a=read(a);b=read(b);
+    a=read(a);b=read(b);a.crown=crown.merge(a.crown,b.crown);
     for(const key of ['golden','juiced','rooms','trees','cups','rated'])a[key]=[...new Set(a[key].concat(b[key]))];
     if(b.games>a.games){a.rating=b.rating;a.games=b.games;}
     return a;
