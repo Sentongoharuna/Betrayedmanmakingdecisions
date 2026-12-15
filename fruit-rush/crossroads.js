@@ -61,8 +61,12 @@ for (const [button, trial] of [['route-play', false], ['route-practice', true]])
   $(button).addEventListener('click', () => {
     if ($(button).disabled) return;
     const id = $('route-level').valueAsNumber;
-    $('routes').close();
-    start(id, trial, null, false, null, null, null, null, { variant: routeKind.value });
+    const kind = routeKind.value;
+    const enter = () => {
+      $('routes').close();
+      start(id, trial, null, false, null, null, null, null, { variant: kind });
+    };
+    if (!window.harvestPreview?.(kind, id, enter)) enter();
   });
 }
 

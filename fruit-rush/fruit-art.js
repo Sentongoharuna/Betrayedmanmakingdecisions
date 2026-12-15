@@ -199,6 +199,22 @@ const FruitArt = (() => {
         oval(ctx, x - size * 1.6, y + size * 2, size * .17, size * .22, .1, '#fffadd88');
       }
     }
+    if (resolution >= 440) {
+      for (const [x, y, size] of dewPoints[id].slice(0, 3)) {
+        const glint = ctx.createRadialGradient(x - size * .45, y - size * .46, 0, x, y, size * .75);
+        glint.addColorStop(0, '#ffffffce');
+        glint.addColorStop(.35, '#fff8c888');
+        glint.addColorStop(1, '#fff8c800');
+        oval(ctx, x, y, size * .7, size * .68, -.4, glint);
+      }
+      if (id === 8) for (const [x, y] of [[38,54],[46,56],[55,59],[64,60],[36,64],[49,70],[58,74],[42,79]]) {
+        line(ctx, 'M' + x + ' ' + y + 'q2 -2 4 0', '#ffe6a18a', .62);
+      }
+      if (id === 6) line(ctx, 'M23 66Q47 76 74 67', '#ffddd890', .66);
+      if (id === 7) for (const [x, y] of [[34,31],[59,31],[26,48],[66,46],[46,48],[36,64],[59,65],[47,76]]) {
+        oval(ctx, x, y, 1.15, .55, -.42, '#fff4dc9c');
+      }
+    }
     const rim = ctx.createLinearGradient(30, 29, 70, 83);
     rim.addColorStop(0, '#fff8cc8f');
     rim.addColorStop(.55, '#fff8cc00');
@@ -218,7 +234,7 @@ const FruitArt = (() => {
   let seedReady = false;
   function install(profile = 'balanced') {
     if (installed === profile) return;
-    const requested = { economy: 260, balanced: 460, detail: 600 }[profile];
+    const requested = { economy: 260, balanced: 480, detail: 680 }[profile];
     const root = document.documentElement;
     function put(id, resolution) {
       const src = render(id, resolution);

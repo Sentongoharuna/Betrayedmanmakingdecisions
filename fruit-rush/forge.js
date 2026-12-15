@@ -6,7 +6,7 @@ let planMoves = [];
 let pendingRollback = null;
 let weeklyProof = null;
 let visualBurst = 0;
-const restoreKey = 'fruit-rush-restore-points-v1';
+const restoreKey = profileStorage('fruit-rush-restore-points-v1');
 const framesPalette = [
   [20, 47, 42], [49, 81, 69], [255, 230, 139], [210, 57, 58], [249, 171, 63], [154, 185, 79],
   [152, 86, 187], [89, 151, 222], [248, 153, 112], [235, 85, 112], [125, 178, 84], [244, 205, 101],
@@ -35,7 +35,20 @@ $('forge-recipe-kind').replaceChildren(...Object.entries(forge.recipes).map(([id
 
 function renderRecipe(level, marked = []) {
   $('forge-recipe-grid').replaceChildren(...level.board.map((tile, index) => {
-    const cell = document.createElement('span');
+    const cell = document.createElement('button');
+    cell.type = 'button';
+    cell.disabled = Boolean(recipe.done);
+    cell.setAttribute('aria-label', nutrition.fruits[engine.color(tile)].name + ' · ' + expedition.coordinate(index));
+    cell.setAttribute('aria-pressed', String(recipe.selected === index));
+    cell.addEventListener('click', () => {
+      if (recipe.selected !== undefined && engine.adjacent(recipe.selected, index)) {
+        tryRecipe(recipe.selected, index, !$('harvest-recipe-blind').checked);
+        return;
+      }
+      recipe.selected = recipe.selected === index ? undefined : index;
+      renderRecipe(level, marked);
+      $('forge-recipe-grid').children[index].focus();
+    });
     cell.className = 'cell' + (marked.includes(index) ? ' fusion-target' : '');
     cell.classList.toggle('charged', engine.power(tile) > 0);
     cell.append(fruit(engine.color(tile)));
@@ -46,30 +59,44 @@ function renderRecipe(level, marked = []) {
 function resetRecipe() {
   const color = Number($('forge-recipe-fruit').value);
   const kind = $('forge-recipe-kind').value;
-  recipe = { template: forge.recipeBoard(color, kind), guide: forge.recipes[kind] };
+  recipe = { template: forge.recipeBoard(color, kind), guide: forge.recipes[kind], attempts: 0, started: performance.now() };
   if (!recipe.template) return;
   const { guide } = recipe;
-  renderRecipe(recipe.template, [guide.from, guide.to, ...guide.marks]);
-  $('forge-recipe-test').disabled = false;
-  $('forge-recipe-status').textContent = nutrition.fruits[color].name + ' · Swap ' + expedition.coordinate(guide.from) +
+  const blind = $('harvest-recipe-blind').checked;
+  renderRecipe(recipe.template, blind ? [] : [guide.from, guide.to, ...guide.marks]);
+  $('forge-recipe-test').disabled = blind;
+  window.harvestRecipeLabel?.();
+  $('forge-recipe-status').textContent = blind ? 'Find a swap that creates ' + guide.title + '.' : nutrition.fruits[color].name + ' · Swap ' + expedition.coordinate(guide.from) +
     ' with ' + expedition.coordinate(guide.to) + ' to make a ' + guide.title.split(' · ')[0] + '.';
 }
 
 $('forge-recipe-fruit').addEventListener('change', resetRecipe);
 $('forge-recipe-kind').addEventListener('change', resetRecipe);
 $('forge-recipe-reset').addEventListener('click', resetRecipe);
+$('harvest-recipe-blind').addEventListener('change', resetRecipe);
 $('forge-recipe-test').addEventListener('click', () => {
-  if (!recipe?.template) return;
+  if (recipe?.template) tryRecipe(recipe.guide.from, recipe.guide.to, true);
+});
+function tryRecipe(from, to, assisted) {
+  if (!recipe?.template || recipe.done) return;
   const sample = engine.createState(recipe.template);
   const { guide } = recipe;
-  const result = engine.play(sample, guide.from, guide.to, true);
-  if (!result) return;
+  recipe.attempts++;
+  const result = engine.play(sample, from, to, true);
   const powered = sample.board.flatMap((tile, index) => engine.power(tile) === guide.power ? [index] : []);
+  recipe.selected = undefined;
+  if (!result || !powered.length) {
+    renderRecipe(recipe.template, assisted ? [guide.from, guide.to, ...guide.marks] : []);
+    $('forge-recipe-status').textContent = 'That swap did not make the recipe. Try two adjacent tiles again.';
+    return;
+  }
+  recipe.done = true;
   renderRecipe(sample, powered);
   $('forge-recipe-test').disabled = true;
   $('forge-recipe-status').textContent = 'Created ' + guide.title.split(' · ')[0] + ' · ' + number(sample.score) + ' points.';
+  window.harvestRecipeRecord?.(Math.round(performance.now() - recipe.started), recipe.attempts, assisted);
   OrchardAudio.play('power');
-});
+}
 $('home-recipes').addEventListener('click', () => {
   $('home').close();
   resetRecipe();
@@ -111,8 +138,19 @@ function receipts() {
   const entries = [...journal.goldLog].reverse();
   $('forge-receipts').replaceChildren(...(entries.length ? entries : [{ label: 'No transactions yet' }]).map(entry => {
     const row = document.createElement('li');
-    row.textContent = entry.change === undefined ? entry.label : entry.label + ' · ' +
-      (entry.change > 0 ? '+' : '−') + number(Math.abs(entry.change)) + ' · Balance ' + number(entry.balance);
+    if (entry.change === undefined) { row.textContent = entry.label; return row; }
+    const details = document.createElement('details');
+    const summary = document.createElement('summary');
+    summary.textContent = entry.label + ' · ' + (entry.change > 0 ? '+' : '−') + number(Math.abs(entry.change)) +
+      ' · Balance ' + number(entry.balance);
+    const breakdown = document.createElement('p');
+    const time = new Date(entry.when);
+    const lines = entry.details?.base ? 'Base ' + entry.details.base + ' · Stars ' + entry.details.starGold +
+      ' · Moves bonus ' + entry.details.moveGold + ' · ' : '';
+    breakdown.textContent = (Number.isFinite(time.valueOf()) ? time.toLocaleString() + ' · ' : '') + lines +
+      'Previous balance ' + number(entry.balance - entry.change) + ' · New balance ' + number(entry.balance);
+    details.append(summary, breakdown);
+    row.append(details);
     return row;
   }));
 }
@@ -213,8 +251,9 @@ window.forgeWeeklyStart();
 function highlightData(run) {
   const replay = expedition.replay(run, true);
   if (!replay) return null;
-  const move = replay.trail.at(-1);
-  const prior = replay.trail.at(-2);
+  const offset = Number($('harvest-highlight-turn').value);
+  const move = replay.trail[offset];
+  const prior = replay.trail[offset - 1];
   if (!prior || !move) return null;
   const size = 144;
   const tileSize = size / 8;
@@ -231,14 +270,29 @@ function highlightData(run) {
       const bright = dx < -1 && dy < -2 && distance < 5;
       frame[y * size + x] = color < 0 ? 15 : ring ? 2 : distance < 6.4 ? bright ? 12 : 3 + color : (row + col) % 2;
     }
+    if ($('harvest-highlight-caption').checked) {
+      const title = document.createElement('canvas');
+      title.width = size;
+      title.height = 14;
+      const ctx = title.getContext('2d');
+      ctx.font = 'bold 9px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('FRUIT RUSH • LEVEL ' + run.id, size / 2, 10);
+      const glyphs = ctx.getImageData(0, 0, size, 14).data;
+      for (let i = 0; i < size * 14; i++) frame[i + (size - 14) * size] = glyphs[i * 4 + 3] >= 110 ? 12 : 15;
+    }
     frames.push(frame);
   }
   make(prior.board, [], 0);
-  for (const cascade of (move.cascades ?? []).slice(0, 5)) {
+  const all = (move.cascades ?? []).slice(0, 5);
+  const trim = $('harvest-highlight-trim').value;
+  const clips = trim === 'first' ? all.slice(0, 1) : trim === 'last' ? all.slice(-1) : all;
+  for (const cascade of clips) {
     for (const radius of [4, 8, 11]) make(cascade.board, cascade.hits, radius);
   }
-  make(move.board, [], 0);
-  make(move.board, [], 0);
+  const end = trim === 'first' && all[1] ? all[1].board : move.board;
+  make(end, [], 0);
+  make(end, [], 0);
   return forge.gif(frames, size, size, framesPalette, 24);
 }
 $('review-highlight').addEventListener('click', () => {
@@ -263,6 +317,13 @@ window.fruitHighlightStatus = message => { $('review-highlight-status').textCont
 window.forgeReview = won => {
   $('review-highlight').hidden = !won || !activeRun?.actions.length || activeRun.actions.length > 64;
   $('review-highlight-status').textContent = '';
+  const replay = $('review-highlight').hidden ? null : expedition.replay(activeRun, true);
+  const options = replay?.trail.flatMap((entry, index) => index > 0 && entry.cascades?.length
+    ? [new Option('Move ' + index + ' · ' + entry.cascades.length + ' cascades', index)] : []) ?? [];
+  $('harvest-highlight-turn').replaceChildren(...options);
+  if (options.length) $('harvest-highlight-turn').value = options.at(-1).value;
+  $('harvest-highlight-tools').hidden = !options.length;
+  $('review-highlight').hidden = !options.length;
 };
 
 window.forgeBurst = (frame, beat) => {

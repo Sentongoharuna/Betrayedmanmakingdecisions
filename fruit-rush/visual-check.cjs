@@ -97,6 +97,31 @@ async function run() {
             Array.from(canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data));
           assert.equal(decode(Uint8ClampedArray.from(pixels), 198, 198)?.data, await page.locator('#shareboard-code').inputValue());
         }
+        await page.keyboard.press('Escape');
+        await page.locator('#step-home').click();
+        await page.locator('#home-routes').click();
+        await page.locator('#route-kind').selectOption('bridge');
+        await page.locator('#route-level').fill('1');
+        await page.locator('#route-practice').click();
+        await page.locator('#harvest-preview[open]').waitFor();
+        await page.locator('#harvest-preview-practice').click();
+        assert.match(await page.locator('.harvest-timeline').textContent(), /Bridge closed/);
+        const [from, to] = game.routeLevel(game.generate(1), 'bridge').solution[0];
+        await cells.nth(from).click();
+        await cells.nth(to).click();
+        await page.locator('#result[open]').waitFor();
+        assert.match(await page.locator('.harvest-timeline').textContent(), /Bridge reconnected/);
+
+        await page.locator('#result-home').click();
+        await page.locator('#home-recipes').click();
+        await page.locator('#forge-recipe-test').click();
+        assert.match(await page.locator('#harvest-recipe-record').textContent(), /1 attempt/);
+        await page.locator('#forge-recipes-home').click();
+        await page.locator('#home-harvest').click();
+        await page.locator('#harvest-profile-new').click();
+        await page.locator('#home[open]').waitFor();
+        await page.locator('#home-harvest').click();
+        assert.equal(await page.locator('#harvest-profile-name').inputValue(), 'Player 2');
       }
       assert.deepEqual(errors, [], name + ' browser errors');
       await page.close();

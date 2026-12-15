@@ -16,6 +16,7 @@ import android.media.AudioManager;
 import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
 import android.os.Handler;
+import android.os.PowerManager;
 import android.util.Base64;
 import android.os.Bundle;
 import android.os.Vibrator;
@@ -353,6 +354,13 @@ public final class FruitRushActivity extends Activity {
                     if (ids.length > 0) manager.updateAppWidget(ids, OrchardWidget.views(FruitRushActivity.this));
                 });
             } catch (org.json.JSONException ignored) {}
+        }
+
+        @JavascriptInterface
+        public int thermalStatus() {
+            if (android.os.Build.VERSION.SDK_INT < 29) return 0;
+            PowerManager manager = getSystemService(PowerManager.class);
+            return manager == null ? 0 : manager.getCurrentThermalStatus();
         }
 
         @JavascriptInterface

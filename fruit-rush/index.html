@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#102728">
-  <title>Fruit Rush — Orchard Mosaic</title>
+  <title>Fruit Rush — Harvest Trails</title>
   <link rel="stylesheet" href="style.css">
   <script defer src="fruit-guide.js"></script>
   <script defer src="engine.js"></script>
@@ -20,12 +20,13 @@
   <script defer src="jubilee.js"></script>
   <script defer src="forge-core.js"></script>
   <script defer src="forge.js"></script>
+  <script defer src="harvest.js"></script>
 </head>
 <body>
   <canvas id="landscape" aria-hidden="true"></canvas>
   <main class="shell">
     <header class="top">
-      <div class="brand"><span class="brand-mark" aria-hidden="true"><span class="fruit" data-color="0"></span></span><div><h1>Fruit Rush</h1><p>Orchard Mosaic</p></div></div>
+      <div class="brand"><span class="brand-mark" aria-hidden="true"><span class="fruit" data-color="0"></span></span><div><h1>Fruit Rush</h1><p>Harvest Trails</p></div></div>
       <div class="navigation"><button class="coin-total" id="coin-total" aria-label="Gold shop">◉ <b id="gold-total">0</b></button><button id="sound" aria-pressed="false">Sound off</button><button class="map-button" id="map-open">▦ <span>Adventure map</span></button></div>
     </header>
     <nav class="journey" aria-label="Play sequence">
@@ -97,7 +98,7 @@
   </main>
 
   <dialog id="home" aria-labelledby="home-title">
-    <div class="dialog-head"><h2 id="home-title">Orchard Mosaic</h2><button id="home-close" aria-label="Close Home">×</button></div>
+    <div class="dialog-head"><h2 id="home-title">Harvest Trails</h2><button id="home-close" aria-label="Close Home">×</button></div>
     <p id="home-next"></p>
     <div class="home-expedition"><button id="home-expedition">Expedition board</button><button id="home-backup">Save and transfer</button><button id="home-routes">Orchard routes</button><button id="home-fusion">Fruit fusion lab</button><button id="home-jubilee">Gold and celebrations</button><button id="home-shareboard">Challenge codes</button><button id="home-recipes">Recipe book</button></div>
     <button class="rank-entry" id="home-rank"></button>
@@ -141,7 +142,7 @@
       <label>Effects volume <input data-option="effectsVolume" type="range" min="0" max="100" step="5"></label>
       <label>Music volume <input data-option="musicVolume" type="range" min="0" max="100" step="5"></label>
     </details>
-    <div class="result-actions home-links"><button id="home-guide">Fruit talents</button><button id="home-daily">Daily Orchard</button><button id="home-basket">Booster basket</button><button id="home-brief">Plan current level</button><button id="home-workshop">Fusion Workshop</button><button id="home-map">Adventure map</button><button id="home-play">Continue</button></div>
+    <div class="result-actions home-links"><button id="home-harvest">Harvest tools</button><button id="home-guide">Fruit talents</button><button id="home-daily">Daily Orchard</button><button id="home-basket">Booster basket</button><button id="home-brief">Plan current level</button><button id="home-workshop">Fusion Workshop</button><button id="home-map">Adventure map</button><button id="home-play">Continue</button></div>
   </dialog>
 
   <dialog id="workshop" aria-labelledby="workshop-title">
@@ -164,7 +165,7 @@
     </div>
     <div class="map-landmark"><b id="map-region"></b><p id="map-status"></p><p id="map-mystery"></p></div>
     <label for="map-filter">Replay filter</label>
-    <select id="map-filter"><option value="all">All levels</option><option value="field">Unfinished field trials</option><option value="mastery">Unfinished mastery trials</option><option value="medal">Levels for missing talent medals</option><option value="fruit">Featuring fruit</option><option value="first">Missing first-attempt medals</option><option value="sprint">Missing Sprint records</option></select>
+    <select id="map-filter"><option value="all">All levels</option><option value="flagged">Difficulty flags</option><option value="field">Unfinished field trials</option><option value="mastery">Unfinished mastery trials</option><option value="medal">Levels for missing talent medals</option><option value="fruit">Featuring fruit</option><option value="first">Missing first-attempt medals</option><option value="sprint">Missing Sprint records</option></select>
     <select id="map-fruit" aria-label="Featured fruit" hidden></select>
     <p id="map-filter-summary" role="status"></p>
     <p id="orchard-completion"></p>
@@ -298,7 +299,13 @@
     <p id="review-mascot-caption" aria-live="polite"></p>
     <canvas id="review-mascot" width="210" height="155" aria-hidden="true" hidden></canvas>
     <button id="review-skip-finale" type="button" hidden>Skip celebration</button>
+    <p id="harvest-comeback-score" role="status" hidden></p><button id="harvest-comeback" hidden>Practise a comeback</button>
     <button id="review-practice-timeout" type="button" hidden>Practise from this board</button>
+    <div id="harvest-highlight-tools" class="harvest-highlight" hidden>
+      <label>Highlight <select id="harvest-highlight-turn"></select></label>
+      <label>Clip <select id="harvest-highlight-trim"><option value="all">Selected move</option><option value="first">First cascade</option><option value="last">Last cascade</option></select></label>
+      <label><input type="checkbox" id="harvest-highlight-caption"> Level caption</label>
+    </div>
     <button id="review-highlight" type="button" hidden>Export winning replay GIF</button><p id="review-highlight-status" role="status"></p>
     <button id="review-save-race" type="button" hidden>Save replay race</button>
     <section id="timeout-recap" class="trial-card" aria-label="Remaining targets" hidden></section>
@@ -422,7 +429,8 @@
     <div class="talent-selects"><label>Fruit <select id="forge-recipe-fruit"></select></label><label>Pattern <select id="forge-recipe-kind"></select></label></div>
     <div id="forge-recipe-grid" class="board workshop-board" aria-label="Recipe practice board"></div>
     <p id="forge-recipe-status" role="status"></p>
-    <div class="expedition-actions"><button id="forge-recipe-test">Try marked swap</button><button id="forge-recipe-reset">Reset recipe</button></div>
+    <div class="expedition-actions"><label><input id="harvest-recipe-blind" type="checkbox"> Hide marked swap</label><p id="harvest-recipe-record"></p>
+    <button id="forge-recipe-test">Try marked swap</button><button id="forge-recipe-reset">Reset recipe</button></div>
     <button id="forge-recipes-home">Home</button>
   </dialog>
 
@@ -432,6 +440,40 @@
     <p id="forge-plan-a-result"></p><p id="forge-plan-b-result"></p>
     <p>Preview both choices from the same board. The game board stays in place.</p>
     <button id="forge-plan-compare">Compare</button>
+  </dialog>
+  <dialog id="harvest-home" aria-labelledby="harvest-title">
+    <div class="dialog-head"><h2 id="harvest-title">Harvest tools</h2><button id="harvest-close" aria-label="Close Harvest tools">×</button></div>
+    <div class="expedition-panel harvest-panel">
+      <h3>Player profiles</h3>
+      <label>Active profile <select id="harvest-profile"></select></label>
+      <label>Profile name <input id="harvest-profile-name" maxlength="24"></label>
+      <div class="expedition-actions"><button id="harvest-profile-rename">Rename</button><button id="harvest-profile-new">Create new</button></div>
+      <p id="harvest-profile-status" role="status"></p>
+      <h3>Route assistance</h3>
+      <label><input type="checkbox" id="harvest-previews"> Preview a mechanic on first encounter</label>
+      <label><input type="checkbox" id="harvest-timeline-option"> Show obstacle timeline</label>
+      <h3>Mascot outfits</h3>
+      <label>Victory outfit <select id="harvest-outfit"></select></label>
+      <p id="harvest-outfit-status"></p>
+      <h3>Device performance</h3>
+      <label><input type="checkbox" id="harvest-thermal"> Reduce effects when Android reports high heat</label>
+      <output id="harvest-thermal-status"></output>
+      <h3>Achievements</h3>
+      <label><input type="checkbox" id="harvest-achievements"> Prepare achievements for Google Play Games</label>
+      <p id="harvest-achievements-status"></p>
+      <h3>Beta feedback</h3>
+      <label><input type="checkbox" id="harvest-beta"> Keep a local anonymous play summary</label>
+      <div class="expedition-actions"><button id="harvest-beta-export">Export summary</button><button id="harvest-beta-reset">Clear summary</button></div>
+      <p id="harvest-beta-status" role="status"></p>
+    </div>
+    <button id="harvest-back">Home</button>
+  </dialog>
+  <dialog id="harvest-preview" aria-labelledby="harvest-preview-title">
+    <div class="dialog-head"><h2 id="harvest-preview-title"></h2><button id="harvest-preview-close" aria-label="Close preview">×</button></div>
+    <div id="harvest-preview-fruit" class="harvest-demo" aria-hidden="true"></div>
+    <p id="harvest-preview-copy"></p>
+    <p id="harvest-preview-goal"></p>
+    <div class="expedition-actions"><button id="harvest-preview-play">Start route</button><button id="harvest-preview-practice">Try in practice</button></div>
   </dialog>
 </body>
 </html>

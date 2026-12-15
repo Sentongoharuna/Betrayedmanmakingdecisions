@@ -27,7 +27,7 @@ function shopRender() {
       if (!supplies.cosmetics.includes(skin.id)) {
         if (journal.coins < skin.price) return;
         journal.coins -= skin.price;
-        recordGold(skin.name + ' cosmetic', -skin.price);
+        recordGold(skin.name + ' cosmetic', -skin.price, { cosmetic: skin.name, balanceBefore: journal.coins + skin.price });
         supplies.cosmetics.push(skin.id);
       }
       supplies.cosmetic = skin.id;
@@ -231,6 +231,7 @@ function drawMascot(time) {
   ctx.fillStyle = '#f5b748';
   ctx.beginPath();
   ctx.moveTo(2, -23); ctx.lineTo(28, -17); ctx.lineTo(7, -7); ctx.closePath(); ctx.fill();
+  window.harvestOutfit?.(ctx, ellipse);
   ellipse(-9, 57, 12, 4, '#eaa447');
   ellipse(16, 57, 12, 4, '#eaa447');
   ctx.restore();

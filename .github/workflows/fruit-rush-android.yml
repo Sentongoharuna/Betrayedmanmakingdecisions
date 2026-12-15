@@ -28,7 +28,9 @@ jobs:
       - name: Verify campaign and package offline game
         run: |
           node fruit-rush/verify-levels.cjs
-          node fruit-rush/package-game.cjs build/assets/index.html
+          mkdir -p build/visuals
+          node fruit-rush/difficulty-report.cjs build/difficulty.json
+          node fruit-rush/package-game.cjs build/assets/index.html build/difficulty.json
       - name: Run visual checks and review difficulty
         env:
           GH_TOKEN: ${{ github.token }}
@@ -48,7 +50,7 @@ jobs:
             echo "First visual run. Establishing screenshot references." >> "$GITHUB_STEP_SUMMARY"
           fi
           node fruit-rush/visual-check.cjs build/assets/index.html build/visuals
-          node fruit-rush/difficulty-report.cjs build/visuals/difficulty.json
+          cp build/difficulty.json build/visuals/difficulty.json
       - name: Upload visual checks and difficulty report
         uses: actions/upload-artifact@v4
         with:
