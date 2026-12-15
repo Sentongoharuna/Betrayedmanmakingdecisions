@@ -328,7 +328,7 @@ const FruitArt = (() => {
   function render(id, resolution, section = false, sprite = false) {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = resolution;
-    const ctx = canvas.getContext('2d');
+    const ctx = canvas.getContext('2d', {willReadFrequently:true});
     if (!ctx || typeof Path2D === 'undefined') return null;
     ctx.scale(resolution / 100, resolution / 100);
     ctx.imageSmoothingQuality = 'high';
@@ -516,6 +516,17 @@ const FruitArt = (() => {
       return Boolean(src);
     }
     installed = profile;
+    if (root.dataset.fruitPack==='23' && requested) {
+      colors.forEach((_,id)=>{
+        const url=new URL('fruit-'+requested+'-'+id+'.webp',location.href);
+        root.style.setProperty('--art-'+id,'url("'+url.href+'")');
+      });
+      root.classList.add('fruit-illustrations');
+      if(!seedReady)performance.mark('fruit-first-sprites');
+      seedReady=true;
+      performance.mark('fruit-detail-sprites');
+      return;
+    }
     if (!seedReady) {
       seedReady = colors.every((_, id) => put(id, 176));
       if (!seedReady) return;

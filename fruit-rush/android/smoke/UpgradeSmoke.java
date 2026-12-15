@@ -49,6 +49,8 @@ public final class UpgradeSmoke extends Instrumentation {
         if (game == null) throw new AssertionError("Game WebView missing");
 
         await("initial Home", "document.getElementById('home')?.open");
+        evaluate("window.testFruit=new Image();testFruit.src='fruit-560-8.webp'");
+        await("Pineapple texture decoded", "testFruit.naturalWidth===560 && testFruit.naturalHeight===560");
         click("home-backup");
         String fixture = "{\"format\":\"Fruit Rush\",\"version\":1,\"savedAt\":\"2026-12-14T12:00:00.000Z\"," +
                 "\"progress\":{\"1\":3},\"supplies\":{\"water\":2,\"settings\":{\"timed\":true,\"effects\":false}," +

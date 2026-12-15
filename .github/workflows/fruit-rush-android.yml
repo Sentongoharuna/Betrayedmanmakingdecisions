@@ -50,6 +50,7 @@ jobs:
             export ORCHARD_REFRESH_GOLDENS=1
             echo "First visual run. Establishing screenshot references." >> "$GITHUB_STEP_SUMMARY"
           fi
+          node fruit-rush/bake-fruit.cjs build/assets/index.html
           node fruit-rush/visual-check.cjs build/assets/index.html build/visuals
           cp build/difficulty.json build/visuals/difficulty.json
       - name: Upload visual checks and difficulty report

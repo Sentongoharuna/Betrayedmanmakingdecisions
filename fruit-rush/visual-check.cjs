@@ -49,7 +49,14 @@ async function capture(page, key) {
 async function run() {
   fs.mkdirSync(target, { recursive: true });
   const html = fs.readFileSync(file);
-  const server = http.createServer((_, response) => { response.setHeader('content-type', 'text/html'); response.end(html); });
+  const server = http.createServer((req, response) => {
+    if (/^[/]fruit-(260|560|864)-([0-9]|1[0-4])[.]webp$/.test(req.url)) {
+      response.setHeader('content-type','image/webp');
+      response.end(fs.readFileSync(path.join(path.dirname(file),req.url.slice(1))));
+    } else {
+      response.setHeader('content-type', 'text/html'); response.end(html);
+    }
+  });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   let browser;
   const benchmarks = [];

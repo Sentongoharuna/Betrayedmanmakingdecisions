@@ -137,6 +137,15 @@ public final class FruitRushActivity extends Activity {
                         return error(500, "Game asset unavailable");
                     }
                 }
+                String file = url.getPath();
+                if ("https".equals(url.getScheme()) && HOST.equals(url.getHost()) && file!=null &&
+                        file.matches("/assets/fruit-(260|560|864)-([0-9]|1[0-4])[.]webp")) {
+                    try {
+                        return new WebResourceResponse("image/webp", null, getAssets().open(file.substring("/assets/".length())));
+                    } catch (IOException ignored) {
+                        return error(404, "Missing fruit texture");
+                    }
+                }
                 return error(404, "Not Found");
             }
 
