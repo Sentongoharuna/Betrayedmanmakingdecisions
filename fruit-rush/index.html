@@ -4,19 +4,21 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#102728">
-  <title>Fruit Rush — Orchard Workshop</title>
+  <title>Fruit Rush — Orchard Encore</title>
   <link rel="stylesheet" href="style.css">
   <script defer src="fruit-guide.js"></script>
   <script defer src="engine.js"></script>
   <script defer src="scenery.js"></script>
   <script defer src="journal.js"></script>
+  <script defer src="fruit-art.js"></script>
+  <script defer src="orchard-audio.js"></script>
   <script defer src="game.js"></script>
 </head>
 <body>
   <canvas id="landscape" aria-hidden="true"></canvas>
   <main class="shell">
     <header class="top">
-      <div class="brand"><span class="brand-mark" aria-hidden="true"><span class="fruit" data-color="0"></span></span><div><h1>Fruit Rush</h1><p>Orchard Workshop</p></div></div>
+      <div class="brand"><span class="brand-mark" aria-hidden="true"><span class="fruit" data-color="0"></span></span><div><h1>Fruit Rush</h1><p>Orchard Encore</p></div></div>
       <div class="navigation"><button id="sound" aria-pressed="false">Sound off</button><button class="map-button" id="map-open">▦ <span>Adventure map</span></button></div>
     </header>
     <nav class="journey" aria-label="Play sequence">
@@ -81,12 +83,16 @@
   </main>
 
   <dialog id="home" aria-labelledby="home-title">
-    <div class="dialog-head"><h2 id="home-title">Orchard Workshop</h2><button id="home-close" aria-label="Close Home">×</button></div>
+    <div class="dialog-head"><h2 id="home-title">Orchard Encore</h2><button id="home-close" aria-label="Close Home">×</button></div>
     <p id="home-next"></p>
     <div class="journey-settings" aria-label="Play settings">
       <button type="button" data-setting="briefings" aria-pressed="true">Mission briefings <b>On</b></button>
       <button type="button" data-setting="hints" aria-pressed="true">Goal-aware hints <b>On</b></button>
-      <button type="button" data-setting="effects" aria-pressed="true">Match effects <b>On</b></button>
+      <button type="button" data-setting="effects" aria-pressed="true">Match animations <b>On</b></button>
+      <button type="button" data-setting="particles" aria-pressed="true">Sparkles and confetti <b>On</b></button>
+      <button type="button" data-setting="sound" aria-pressed="false">Sound effects <b>Off</b></button>
+      <button type="button" data-setting="music" aria-pressed="false">Orchard music <b>Off</b></button>
+      <button type="button" data-setting="haptics" aria-pressed="false">Vibration <b>Off</b></button>
     </div>
     <div class="result-actions"><button id="home-workshop">Fusion Workshop</button><button id="home-map">Adventure map</button><button id="home-play">Continue</button></div>
   </dialog>
@@ -167,6 +173,7 @@
   </dialog>
 
   <dialog id="result" aria-labelledby="result-title">
+    <div id="result-sparks" aria-hidden="true"></div>
     <div class="result-mark" id="result-mark" aria-hidden="true"></div>
     <h2 id="result-title"></h2>
     <p id="result-detail"></p>

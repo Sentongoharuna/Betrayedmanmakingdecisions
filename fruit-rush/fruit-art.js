@@ -1,0 +1,151 @@
+'use strict';
+
+const FruitArt = (() => {
+  const colors = [
+    ['#ff9185', '#ee3750', '#850d32'],
+    ['#fff4a7', '#ffc633', '#ae4c13'],
+    ['#e7fa9d', '#a7cd50', '#496c27'],
+    ['#ebbaff', '#9b5cdf', '#40226f'],
+    ['#bbebff', '#5e9beb', '#234687'],
+    ['#ffedd0', '#ffae86', '#b54049'],
+    ['#ffb7a8', '#ff566d', '#ba1b4c'],
+    ['#ddf7a5', '#8cb949', '#385e27'],
+    ['#fff1a1', '#e4aa35', '#8c4717']
+  ];
+  const fruitPaths = [
+    'M23 43C23 28 37 25 50 30C64 24 79 28 79 43C79 59 65 79 56 85C52 88 48 88 44 85C34 76 23 62 23 43Z',
+    'M30 40C39 29 59 22 72 28C86 35 85 50 76 66C69 78 53 86 38 81C22 77 19 65 23 53Z',
+    'M48 26C64 24 73 37 78 52C85 74 71 87 51 87C31 87 18 77 22 58C26 43 32 32 48 26Z',
+    'M51 25C69 22 84 36 82 54C81 72 66 86 48 86C33 87 19 75 19 58C18 42 32 26 51 25Z',
+    'M50 30C69 28 82 40 82 56C82 74 69 86 50 86C31 86 18 75 18 57C18 42 31 31 50 30Z',
+    'M50 31C59 22 76 25 83 40C93 61 75 84 53 86C32 89 13 72 19 49C23 33 36 24 50 31Z'
+  ];
+
+  function shape(ctx, path, fill) {
+    ctx.fillStyle = fill;
+    ctx.fill(new Path2D(path));
+  }
+
+  function shade(ctx, palette, x = 39, y = 44, radius = 57) {
+    const gradient = ctx.createRadialGradient(x, y, 2, x, y, radius);
+    palette.forEach((color, index) => gradient.addColorStop([0, .48, 1][index], color));
+    return gradient;
+  }
+
+  function oval(ctx, x, y, rx, ry, angle, fill) {
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, angle, 0, 2 * Math.PI);
+    ctx.fill();
+  }
+
+  function leaf(ctx, x, y, angle, size = 1) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.scale(size, size);
+    shape(ctx, 'M0 0Q8 -19 25 -16Q20 -1 0 0Z',
+      shade(ctx, ['#efffbc', '#88c950', '#2c7543'], 7, -13, 24));
+    shape(ctx, 'M1 0Q11 -8 21 -13L14 -6Z', '#e0f4979c');
+    ctx.restore();
+  }
+
+  function line(ctx, path, fill, width) {
+    ctx.strokeStyle = fill;
+    ctx.lineWidth = width;
+    ctx.lineCap = 'round';
+    ctx.stroke(new Path2D(path));
+  }
+
+  function normalFruit(ctx, id) {
+    shape(ctx, fruitPaths[id], shade(ctx, colors[id]));
+    if (id === 0) {
+      for (const [x, y] of [[32,45],[45,45],[57,43],[68,46],[39,55],[52,53],[64,57],[44,66],[56,66],[49,77]]) {
+        oval(ctx, x + .4, y + .8, 1.5, 2.4, .22, '#73163298');
+        oval(ctx, x, y, 1.05, 1.9, .22, '#ffdb90');
+      }
+      leaf(ctx, 52, 34, -.55, .83);
+      leaf(ctx, 52, 34, -2.25, 1.02);
+      leaf(ctx, 51, 34, .4, .69);
+    } else if (id === 4) {
+      shape(ctx, 'M48 31L53 28L56 34L65 32L61 39L67 43L58 45L55 53L50 46L42 49L43 42L36 39L45 36Z', '#32528c');
+      oval(ctx, 52, 40, 4.6, 3.8, -.2, '#26365f');
+      for (const [x, y] of [[34,60],[61,67],[42,72],[68,54]]) oval(ctx, x, y, .7, .7, 0, '#e8f5ff7d');
+    } else {
+      if (id === 2) shape(ctx, 'M46 81Q51 77 56 81Q53 85 50 84Z', '#596039');
+      if (id === 3 || id === 5) {
+        line(ctx, 'M54 34Q59 51 52 70Q50 77 49 81', id === 3 ? '#562b8866' : '#a941587f', 1.9);
+        line(ctx, 'M56 36Q61 52 55 67', id === 3 ? '#f2c5ff84' : '#ffe5c1a7', .9);
+      }
+      line(ctx, 'M47 33Q50 22 55 19', '#5c542b', 3);
+      leaf(ctx, 51, 29, id === 1 ? -.23 : -.45, id === 1 ? 1.08 : .89);
+    }
+    oval(ctx, id === 4 ? 32 : 35, id === 4 ? 53 : 41, 8, 2.5, -.52, '#fff2dcbb');
+  }
+
+  function watermelon(ctx) {
+    shape(ctx, 'M47 19Q50 15 53 19L90 69Q93 75 87 80Q50 100 13 80Q7 75 10 69Z',
+      shade(ctx, ['#baf49d', '#5bad59', '#206946'], 30, 58, 62));
+    shape(ctx, 'M48 22Q50 19 52 22L85 69Q50 89 15 69Z', '#ffefab');
+    shape(ctx, 'M49 24H51L81 68Q50 83 19 68Z', shade(ctx, colors[6], 36, 48, 55));
+    for (const [x, y, rotation] of [[49,36,0],[42,49,-.3],[58,48,.3],[32,62,-.45],[48,63,-.12],[65,61,.43],[56,69,.2]]) {
+      oval(ctx, x, y, 1.6, 2.8, rotation, '#472335');
+      oval(ctx, x - .4, y - .8, .45, .85, rotation, '#ffe3bd');
+    }
+    line(ctx, 'M27 67Q49 75 72 67', '#ffb9aa79', 1);
+  }
+
+  function grapeCluster(ctx) {
+    leaf(ctx, 54, 28, -.23, .9);
+    leaf(ctx, 50, 27, -1.85, .82);
+    line(ctx, 'M50 28Q49 22 53 16', '#71613a', 2.8);
+    for (const [x, y, radius] of [[37,32,12],[62,32,13],[29,49,12],[70,49,12],[38,65,12],[62,65,12],[50,78,10],[49,49,14]]) {
+      oval(ctx, x, y, radius, radius * 1.05, 0, shade(ctx, colors[7], x - 4, y - 5, radius * 1.55));
+      oval(ctx, x - 3, y - 4, radius * .33, radius * .14, -.45, '#fbffe0a8');
+    }
+  }
+
+  function pineapple(ctx) {
+    for (const [x, y, angle, size] of [[40,43,-2.05,1.1],[45,40,-1.17,1.4],[52,39,-.78,1.37],[57,43,-.28,1.13],[54,45,.1,.87]]) {
+      leaf(ctx, x, y, angle, size);
+    }
+    const body = new Path2D('M49 39C68 39 77 48 77 66C77 82 67 90 50 90C32 90 23 82 23 67C23 50 30 40 49 39Z');
+    ctx.fillStyle = shade(ctx, colors[8], 39, 52, 44);
+    ctx.fill(body);
+    ctx.save();
+    ctx.clip(body);
+    for (let x = -12; x <= 104; x += 11) {
+      line(ctx, 'M' + x + ' 36l48 55', '#8c522661', 1.35);
+      line(ctx, 'M' + x + ' 36l-48 55', '#7e492975', 1.35);
+    }
+    for (let y = 47; y < 89; y += 7) {
+      for (let x = y % 2 ? 31 : 35; x <= 69; x += 9) oval(ctx, x, y, .95, .75, -.12, '#fff3aca3');
+    }
+    ctx.restore();
+  }
+
+  function render(id) {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 240;
+    const ctx = canvas.getContext('2d');
+    if (!ctx || typeof Path2D === 'undefined') return null;
+    ctx.scale(2.4, 2.4);
+    ctx.shadowColor = '#1a101e6e';
+    ctx.shadowBlur = 3;
+    ctx.shadowOffsetY = 2;
+    if (id < 6) normalFruit(ctx, id);
+    else if (id === 6) watermelon(ctx);
+    else if (id === 7) grapeCluster(ctx);
+    else pineapple(ctx);
+    return canvas.toDataURL('image/png');
+  }
+
+  function install() {
+    const images = colors.map((_, id) => render(id));
+    if (images.some(src => !src)) return;
+    images.forEach((src, id) => document.documentElement.style.setProperty('--art-' + id, 'url("' + src + '")'));
+    document.documentElement.classList.add('fruit-illustrations');
+  }
+
+  return { install };
+})();

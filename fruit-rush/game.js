@@ -38,7 +38,7 @@ try {
 }
 const supplies = {
   harvest: 3, replant: 2, water: 1, last: '', sound: false, journal: FruitJournal.read(),
-  settings: { briefings: true, hints: true, effects: true }, lessons: []
+  settings: { briefings: true, hints: true, effects: true, particles: true, music: false, haptics: false }, lessons: []
 };
 const rewardNames = { harvest: 'Harvest', replant: 'Replant', water: '+3 moves' };
 try {
@@ -60,7 +60,6 @@ try {
 }
 
 const journal = supplies.journal;
-let audio;
 let tool = '';
 let unlocked = firstUncleared();
 let level;
@@ -313,6 +312,7 @@ function activate(index) {
   }
   hinted = [];
   selected = selected === index ? -1 : index;
+  OrchardAudio.play('pick');
   renderBoard();
 }
 
@@ -361,6 +361,7 @@ async function trySwap(a, b) {
   if (!result) {
     renderBoard();
     setMessage('That swap needs a match.');
+    OrchardAudio.play('miss');
     lock(false);
     return;
   }
@@ -387,7 +388,9 @@ async function showMove(result) {
     updateProgress(frame.score, frame.goals);
     if (frame.hits.length) {
       beat++;
-      note([392 + Math.min(beat - 1, 6) * 70, frame.blasts.length ? 880 : 660]);
+      OrchardAudio.play(beat === 1 && result.fusion ? 'fusion' : frame.blasts.length ? 'power' : 'match', { beat });
+      if (beat === 1) buzz(result.fusion ? [25, 35, 28] : frame.blasts.length ? 25 : 12);
+      animateJuice(frame);
       if (beat === 1 && result.fusion) showBoardEffect('combo-toast', result.fusion);
       else if (beat > 1) showBoardEffect('combo-toast', beat + '× cascade');
       for (const cell of frame.blasts) showPower(cell, engine.power(frame.board[cell]));
@@ -424,29 +427,53 @@ function showPower(index, power) {
   effect.style.setProperty('--impact-size', tile.width + 'px');
 }
 
-function note(tones) {
-  if (!supplies.sound) return;
-  try {
-    const Context = window.AudioContext || window.webkitAudioContext;
-    if (!Context) return;
-    audio ||= new Context();
-    if (audio.state === 'suspended') void audio.resume().catch(() => {});
-    tones.forEach((frequency, i) => {
-      const start = audio.currentTime + i * .05;
-      const oscillator = audio.createOscillator();
-      const envelope = audio.createGain();
-      oscillator.type = 'sine';
-      oscillator.frequency.value = frequency;
-      envelope.gain.setValueAtTime(.0001, start);
-      envelope.gain.exponentialRampToValueAtTime(.105, start + .018);
-      envelope.gain.exponentialRampToValueAtTime(.0001, start + .16);
-      oscillator.connect(envelope).connect(audio.destination);
-      oscillator.start(start);
-      oscillator.stop(start + .17);
-    });
-  } catch {
-    // Audio is optional.
+const juiceColors = ['#ff727f', '#ffd65a', '#c9ef79', '#cda8f9', '#8ee8ff',
+  '#ffb29a', '#ff839b', '#d2f08a', '#ffd486'];
+
+function particlesOn() {
+  return !motionOff() && supplies.settings.particles;
+}
+
+function addSparks(layer, count, centerX, centerY, color, size) {
+  const fragment = document.createDocumentFragment();
+  for (let i = 0; i < count; i++) {
+    const angle = (i / count) * Math.PI * 2;
+    const reach = size * (.55 + (i % 5) * .13);
+    const spark = document.createElement('span');
+    spark.className = i % 3 ? 'orchard-spark' : 'orchard-spark diamond';
+    spark.style.left = centerX;
+    spark.style.top = centerY;
+    spark.style.setProperty('--spark-x', Math.round(Math.cos(angle) * reach) + 'px');
+    spark.style.setProperty('--spark-y', Math.round(Math.sin(angle) * reach) + 'px');
+    spark.style.setProperty('--spark-color', color || juiceColors[i % juiceColors.length]);
+    spark.style.setProperty('--spark-delay', (i % 4) * 14 + 'ms');
+    spark.addEventListener('animationend', () => spark.remove(), { once: true });
+    fragment.append(spark);
   }
+  layer.append(fragment);
+}
+
+function animateJuice(frame) {
+  if (!particlesOn()) return;
+  const layer = $('effects');
+  const bounds = layer.getBoundingClientRect();
+  const step = Math.max(1, Math.ceil(frame.hits.length / 10));
+  frame.hits.forEach((cell, index) => {
+    if (index % step !== 0) return;
+    const tile = cells[cell].getBoundingClientRect();
+    addSparks(layer, frame.blasts.length ? 7 : 5,
+      (tile.left + tile.width / 2 - bounds.left) + 'px',
+      (tile.top + tile.height / 2 - bounds.top) + 'px',
+      juiceColors[engine.color(frame.board[cell])], tile.width * .79);
+  });
+}
+
+function buzz(pattern) {
+  if (supplies.settings.haptics && typeof navigator.vibrate === 'function') navigator.vibrate(pattern);
+}
+
+function note(tones) {
+  OrchardAudio.play('reward', { tones });
 }
 
 function localDay() {
@@ -506,10 +533,7 @@ function spend(name) {
 }
 
 $('sound').addEventListener('click', () => {
-  supplies.sound = !supplies.sound;
-  renderTools();
-  persistSupplies();
-  note([440, 587]);
+  toggleSetting('sound');
 });
 $('harvest').addEventListener('click', () => {
   tool = tool ? '' : 'harvest';
@@ -677,7 +701,8 @@ function finish(won) {
   finished = true;
   $('hint').disabled = true;
   renderTools();
-  note(won ? [392, 523, 659, 784] : [392, 294]);
+  OrchardAudio.play(won ? 'win' : 'miss');
+  if (won) buzz([25, 45, 38]);
   const stars = state.moves >= 6 ? 3 : state.moves >= 3 ? 2 : 1;
   let dailyReward = false;
   let mysteryReward = false;
@@ -727,7 +752,9 @@ function finish(won) {
   $('review-fusions').textContent = number(review.fusions);
   fillMissionGoals($('review-goals'), state.goals, state);
   $('step-review').disabled = false;
+  $('result-sparks').replaceChildren();
   $('result').showModal();
+  if (won && particlesOn()) addSparks($('result-sparks'), 28, '50%', '33%', null, 137);
 }
 
 function cellFrom(event) {
@@ -926,26 +953,39 @@ for (const id of Object.values(journeyDialogs)) journeyObserver.observe($(id), {
 
 function refreshSettings() {
   for (const button of document.querySelectorAll('[data-setting]')) {
-    const value = supplies.settings[button.dataset.setting];
+    const value = button.dataset.setting === 'sound' ? supplies.sound : supplies.settings[button.dataset.setting];
     button.setAttribute('aria-pressed', String(value));
     button.querySelector('b').textContent = value ? 'On' : 'Off';
   }
   document.body.classList.toggle('effects-off', !supplies.settings.effects);
+  document.body.classList.toggle('particles-off', !supplies.settings.particles);
+  if (!particlesOn()) document.querySelectorAll('.orchard-spark').forEach(piece => piece.remove());
+  OrchardAudio.configure({ effects: supplies.sound, music: supplies.settings.music });
   $('hint').disabled = busy || finished || !supplies.settings.hints;
 }
 
-for (const button of document.querySelectorAll('[data-setting]')) {
-  button.addEventListener('click', () => {
-    const key = button.dataset.setting;
-    supplies.settings[key] = !supplies.settings[key];
-    if (key === 'hints' && !supplies.settings.hints) {
-      hinted = [];
-      renderBoard();
-    }
-    refreshSettings();
-    persistSupplies();
-  });
+function toggleSetting(key) {
+  if (key === 'sound') supplies.sound = !supplies.sound;
+  else supplies.settings[key] = !supplies.settings[key];
+  if (key === 'hints' && !supplies.settings.hints) {
+    hinted = [];
+    renderBoard();
+  }
+  refreshSettings();
+  renderTools();
+  persistSupplies();
+  if (key === 'sound' || key === 'music') {
+    OrchardAudio.unlock();
+    if (key === 'sound') OrchardAudio.play('pick');
+  }
+  if (key === 'haptics') buzz(23);
 }
+
+for (const button of document.querySelectorAll('[data-setting]')) {
+  button.addEventListener('click', () => toggleSetting(button.dataset.setting));
+}
+document.addEventListener('pointerdown', OrchardAudio.unlock, { passive: true });
+document.addEventListener('keydown', OrchardAudio.unlock);
 
 function openHome() {
   $('home-next').textContent = 'Campaign resumes at Level ' + number(unlocked) + '.';
@@ -1022,6 +1062,7 @@ function selectLessonFruit(index) {
     return;
   }
   const result = engine.play(lessonRound.state, lessonPick, index, true);
+  OrchardAudio.play('fusion');
   lessonHits = result.frames[1].hits;
   lessonPick = -1;
   if (!supplies.lessons.includes(activeLesson.id)) {
@@ -1045,6 +1086,7 @@ $('home-workshop').addEventListener('click', () => {
 for (const id of ['workshop-done', 'workshop-close']) $(id).addEventListener('click', () => $('workshop').close());
 $('workshop-reset').addEventListener('click', () => startLesson(activeLesson));
 
+FruitArt.install();
 start(unlocked);
 refreshSettings();
 openHome();

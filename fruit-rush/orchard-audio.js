@@ -1,0 +1,164 @@
+'use strict';
+
+const OrchardAudio = (() => {
+  const theme = [
+    [0, 60, .24], [1, 64, .24], [2, 67, .24], [4, 69, .25], [5, 67, .22], [7, 64, .28],
+    [8, 62, .24], [9, 65, .23], [10, 69, .28], [12, 72, .27], [13, 69, .22], [15, 65, .25],
+    [16, 64, .24], [17, 67, .23], [18, 71, .28], [20, 74, .26], [21, 71, .22], [23, 67, .29],
+    [24, 65, .27], [25, 69, .23], [26, 67, .32], [28, 64, .27], [29, 62, .23], [30, 60, .52]
+  ];
+  const beatLength = .32;
+  let ctx;
+  let effects;
+  let music;
+  let musicBus;
+  let noise;
+  let timer;
+  let nextBeat = 0;
+  let beat = 0;
+  let effectsOn = false;
+  let musicOn = false;
+
+  function init() {
+    const Audio = window.AudioContext || window.webkitAudioContext;
+    if (!Audio) return;
+    if (!ctx) {
+      ctx = new Audio();
+      effects = ctx.createGain();
+      music = ctx.createGain();
+      const limiter = ctx.createDynamicsCompressor();
+      effects.connect(limiter);
+      music.connect(limiter);
+      limiter.connect(ctx.destination);
+      noise = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * .09), ctx.sampleRate);
+      const samples = noise.getChannelData(0);
+      for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+    }
+    applyGains();
+    return ctx;
+  }
+
+  function applyGains() {
+    if (!ctx) return;
+    effects.gain.setTargetAtTime(effectsOn ? .63 : 0, ctx.currentTime, .022);
+    music.gain.setTargetAtTime(musicOn && !document.hidden ? .34 : 0, ctx.currentTime, .045);
+  }
+
+  function tone(bus, frequency, start, length, volume, wave = 'sine', end = frequency) {
+    const oscillator = ctx.createOscillator();
+    const envelope = ctx.createGain();
+    oscillator.type = wave;
+    oscillator.frequency.setValueAtTime(frequency, start);
+    oscillator.frequency.exponentialRampToValueAtTime(end, start + length);
+    envelope.gain.setValueAtTime(.0001, start);
+    envelope.gain.exponentialRampToValueAtTime(volume, start + .012);
+    envelope.gain.exponentialRampToValueAtTime(.0001, start + length);
+    oscillator.connect(envelope).connect(bus);
+    oscillator.start(start);
+    oscillator.stop(start + length + .01);
+  }
+
+  function burst(start, volume, frequency) {
+    const source = ctx.createBufferSource();
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+    source.buffer = noise;
+    filter.type = 'bandpass';
+    filter.frequency.value = frequency;
+    filter.Q.value = .7;
+    gain.gain.setValueAtTime(volume, start);
+    gain.gain.exponentialRampToValueAtTime(.0001, start + .082);
+    source.connect(filter).connect(gain).connect(effects);
+    source.start(start);
+  }
+
+  function trackMusic() {
+    if (!ctx || ctx.state !== 'running' || !musicOn || document.hidden || timer) return;
+    musicBus = ctx.createGain();
+    musicBus.connect(music);
+    nextBeat = ctx.currentTime + .045;
+    function schedule() {
+      if (nextBeat < ctx.currentTime) nextBeat = ctx.currentTime + .03;
+      while (nextBeat < ctx.currentTime + .19) {
+        const step = beat % 32;
+        for (const [at, midi, length] of theme) {
+          if (at !== step) continue;
+          const frequency = 440 * 2 ** ((midi - 69) / 12);
+          tone(musicBus, frequency, nextBeat, length, .075, 'triangle');
+        }
+        if (step % 4 === 0) {
+          const root = [130.81, 146.83, 164.81, 174.61][Math.floor(step / 8)];
+          tone(musicBus, root, nextBeat, .36, .09);
+          tone(musicBus, root * 1.5, nextBeat + .07, .22, .035);
+        }
+        beat++;
+        nextBeat += beatLength;
+      }
+    }
+    schedule();
+    timer = setInterval(schedule, 95);
+  }
+
+  function stopMusic() {
+    clearInterval(timer);
+    timer = null;
+    if (!musicBus) return;
+    musicBus.disconnect();
+    musicBus = null;
+  }
+
+  function configure(settings) {
+    effectsOn = settings.effects;
+    musicOn = settings.music;
+    if (!musicOn || document.hidden) stopMusic();
+    applyGains();
+    trackMusic();
+  }
+
+  function unlock() {
+    if (!effectsOn && !musicOn) return;
+    try {
+      if (!init()) return;
+      if (ctx.state === 'running') trackMusic();
+      else void ctx.resume().then(trackMusic).catch(() => {});
+    } catch {
+      // Play continues if audio is unavailable.
+    }
+  }
+
+  function play(kind, options = {}) {
+    if (!effectsOn || !ctx || ctx.state !== 'running') return;
+    const at = ctx.currentTime + .015;
+    const sequence = (notes, step, length = .2) =>
+      notes.forEach((frequency, index) => tone(effects, frequency, at + step * index, length, .12, 'triangle'));
+    if (kind === 'match') {
+      const lift = 1 + Math.min(options.beat || 1, 8) * .10;
+      tone(effects, 350 * lift, at, .105, .15, 'sine', 192 * lift);
+      burst(at, .17, 2100);
+      sequence([660 * lift, 880 * lift], .045, .14);
+    } else if (kind === 'fusion') {
+      burst(at, .23, 3050);
+      sequence([330, 495, 660, 990, 1320], .055, .24);
+    } else if (kind === 'power') {
+      burst(at, .20, 1450);
+      tone(effects, 270, at, .22, .18, 'triangle', 99);
+      sequence([600, 900], .065, .22);
+    } else if (kind === 'win') {
+      sequence([392, 494, 587, 784, 988], .107, .32);
+      tone(effects, 196, at + .37, .45, .14);
+    } else if (kind === 'miss') {
+      tone(effects, 238, at, .15, .099, 'triangle', 137);
+    } else if (kind === 'pick') {
+      tone(effects, 570, at, .065, .10, 'sine', 845);
+    } else if (kind === 'reward') {
+      sequence(options.tones || [440, 587, 880], .067, .23);
+    }
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) stopMusic();
+    applyGains();
+    trackMusic();
+  });
+  return { configure, unlock, play };
+})();
