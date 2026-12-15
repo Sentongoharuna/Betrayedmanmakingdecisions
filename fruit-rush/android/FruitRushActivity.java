@@ -42,6 +42,11 @@ import org.json.JSONObject;
 import java.io.IOException;
 import java.util.Collections;
 import java.util.Calendar;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.Arrays;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public final class FruitRushActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
@@ -50,6 +55,11 @@ public final class FruitRushActivity extends Activity {
     private static final int SAVE_BACKUP = 410;
     private static final int OPEN_BACKUP = 411;
     private static final int SAVE_HIGHLIGHT = 412;
+    private static final int LINK_CLOUD = 413;
+    private final ExecutorService cloudIo = Executors.newSingleThreadExecutor();
+    private String selectingCloudProfile;
+    private String comparedCloudKey;
+    private byte[] comparedCloudDigest;
     private static final int MAX_BACKUP_BYTES = 4500000;
     private WebView game;
     private boolean pageReady;
@@ -323,6 +333,64 @@ public final class FruitRushActivity extends Activity {
         }
 
         @JavascriptInterface
+        public boolean hasCloudSave(String profile) {
+            return cloudUri(profile) != null;
+        }
+
+        @JavascriptInterface
+        public void linkCloudSave(String profile, boolean existing) {
+            if (!validCloudProfile(profile)) return;
+            runOnUiThread(() -> {
+                if (selectingCloudProfile != null) return;
+                selectingCloudProfile = profile;
+                Intent picker = new Intent(existing ? Intent.ACTION_OPEN_DOCUMENT : Intent.ACTION_CREATE_DOCUMENT);
+                picker.setType("application/json").addCategory(Intent.CATEGORY_OPENABLE);
+                picker.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION |
+                        Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                if (!existing) picker.putExtra(Intent.EXTRA_TITLE, "Fruit-Rush-" + profile + ".json");
+                try {
+                    startActivityForResult(picker, LINK_CLOUD);
+                } catch (ActivityNotFoundException ignored) {
+                    selectingCloudProfile = null;
+                    notifyGame("journeyCloudStatus", "No cloud document provider is available.");
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void readCloudSave(String profile) {
+            compareCloud(profile);
+        }
+
+        @JavascriptInterface
+        public void writeCloudSave(String profile, String contents) {
+            Uri uri = cloudUri(profile);
+            if (uri == null || contents == null) return;
+            byte[] update = contents.getBytes(StandardCharsets.UTF_8);
+            if (update.length > MAX_BACKUP_BYTES) {
+                notifyGame("journeyCloudStatus", "This backup is too large.");
+                return;
+            }
+            cloudIo.execute(() -> {
+                try {
+                    String key = profile + ":" + uri;
+                    if (!key.equals(comparedCloudKey) || !Arrays.equals(comparedCloudDigest, digest(readCloud(uri)))) {
+                        notifyGame("journeyCloudStatus", "The linked file changed. Compare it again before saving.");
+                        return;
+                    }
+                    comparedCloudKey = null;
+                    try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
+                        if (out == null) throw new IOException("Linked backup unavailable");
+                        out.write(update);
+                    }
+                    notifyGame("journeyCloudStatus", "Profile saved to the linked file.");
+                } catch (IOException | SecurityException error) {
+                    notifyGame("journeyCloudStatus", "The document provider could not save this profile.");
+                }
+            });
+        }
+
+        @JavascriptInterface
         public void shareCard(String text) {
             if (text.length() > 20000) return;
             runOnUiThread(() -> {
@@ -417,9 +485,71 @@ public final class FruitRushActivity extends Activity {
         }
     }
 
+    private static boolean validCloudProfile(String profile) {
+        return profile != null && profile.matches("main|p[0-9a-z-]{1,32}");
+    }
+
+    private SharedPreferences cloudFiles() {
+        return getSharedPreferences("fruit-rush-linked-profiles", MODE_PRIVATE);
+    }
+
+    private Uri cloudUri(String profile) {
+        if (!validCloudProfile(profile)) return null;
+        String saved = cloudFiles().getString(profile, null);
+        return saved == null ? null : Uri.parse(saved);
+    }
+
+    private byte[] readCloud(Uri uri) throws IOException {
+        try (InputStream in = getContentResolver().openInputStream(uri);
+             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            if (in == null) throw new IOException("Linked backup unavailable");
+            copyBackup(in, out);
+            return out.toByteArray();
+        }
+    }
+
+    private static byte[] digest(byte[] content) {
+        try {
+            return MessageDigest.getInstance("SHA-256").digest(content);
+        } catch (NoSuchAlgorithmException error) {
+            throw new IllegalStateException(error);
+        }
+    }
+
+    private void compareCloud(String profile) {
+        Uri uri = cloudUri(profile);
+        if (uri == null) return;
+        cloudIo.execute(() -> {
+            comparedCloudKey = null;
+            try {
+                byte[] existing = readCloud(uri);
+                comparedCloudDigest = digest(existing);
+                comparedCloudKey = profile + ":" + uri;
+                notifyGame("journeyCloudCompared", new String(existing, StandardCharsets.UTF_8));
+            } catch (IOException | SecurityException error) {
+                notifyGame("journeyCloudStatus", "The linked file could not be read. Relink it if access changed.");
+            }
+        });
+    }
+
     @Override
     protected void onActivityResult(int request, int result, Intent returned) {
         super.onActivityResult(request, result, returned);
+        if (request == LINK_CLOUD) {
+            String profile = selectingCloudProfile;
+            selectingCloudProfile = null;
+            if (result != RESULT_OK || returned == null || returned.getData() == null || !validCloudProfile(profile)) return;
+            Uri uri = returned.getData();
+            int permission = returned.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            try {
+                getContentResolver().takePersistableUriPermission(uri, permission);
+                cloudFiles().edit().putString(profile, uri.toString()).apply();
+                compareCloud(profile);
+            } catch (SecurityException error) {
+                notifyGame("journeyCloudStatus", "This provider cannot keep a link to the file.");
+            }
+            return;
+        }
         if (request != SAVE_BACKUP && request != OPEN_BACKUP && request != SAVE_HIGHLIGHT) return;
         Uri location = returned == null ? null : returned.getData();
         if (result != RESULT_OK || location == null) {
@@ -479,6 +609,7 @@ public final class FruitRushActivity extends Activity {
     @Override
     protected void onDestroy() {
         releaseGameAudio();
+        cloudIo.shutdown();
         if (speech != null) speech.shutdown();
         game.destroy();
         super.onDestroy();

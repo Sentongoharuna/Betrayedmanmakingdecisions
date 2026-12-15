@@ -15,7 +15,7 @@ permissions:
 jobs:
   apk:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -63,7 +63,8 @@ jobs:
           log-accepted-android-sdk-licenses: 'false'
       - name: Build and verify the APK
         env:
-          FRUIT_RUSH_VERSION_NAME: '1.15'
+          FRUIT_RUSH_VERSION_NAME: '1.16'
+          FRUIT_RUSH_REQUIRE_STABLE_SIGNING: ${{ vars.FRUIT_RUSH_REQUIRE_STABLE_SIGNING }}
           FRUIT_RUSH_KEYSTORE_B64: ${{ secrets.FRUIT_RUSH_KEYSTORE_B64 }}
           FRUIT_RUSH_KEYSTORE_PASSWORD: ${{ secrets.FRUIT_RUSH_KEYSTORE_PASSWORD }}
           FRUIT_RUSH_KEY_ALIAS: ${{ secrets.FRUIT_RUSH_KEY_ALIAS }}
@@ -89,7 +90,7 @@ jobs:
           if [[ -n "$FRUIT_RUSH_KEYSTORE_B64" ]]; then
             printf '%s' "$FRUIT_RUSH_KEYSTORE_B64" | base64 --decode > "$keystore"
           else
-            if [[ -n "$FRUIT_RUSH_CERT_SHA256" ]]; then
+            if [[ -n "$FRUIT_RUSH_CERT_SHA256" || "$FRUIT_RUSH_REQUIRE_STABLE_SIGNING" == true ]]; then
               echo "::error::A release certificate is configured but the signing keystore secret is unavailable."
               exit 1
             fi
@@ -104,6 +105,10 @@ jobs:
           "$tools/apksigner" sign --ks "$keystore" --ks-key-alias "$FRUIT_RUSH_KEY_ALIAS" \
             --ks-pass env:FRUIT_RUSH_KEYSTORE_PASSWORD --key-pass env:FRUIT_RUSH_KEY_PASSWORD \
             --out "dist/Fruit-Rush-$FRUIT_RUSH_VERSION_NAME.apk" build/aligned.apk
+          if [[ "$FRUIT_RUSH_REQUIRE_STABLE_SIGNING" == true && -z "$FRUIT_RUSH_CERT_SHA256" ]]; then
+            echo "::error::Set FRUIT_RUSH_CERT_SHA256 to enforce the expected stable signing certificate."
+            exit 1
+          fi
           signature=$("$tools/apksigner" verify --verbose --print-certs "dist/Fruit-Rush-$FRUIT_RUSH_VERSION_NAME.apk")
           printf '%s\n' "$signature"
           if [[ -n "$FRUIT_RUSH_CERT_SHA256" ]]; then
@@ -116,6 +121,30 @@ jobs:
           fi
           unzip -tq "dist/Fruit-Rush-$FRUIT_RUSH_VERSION_NAME.apk"
           unzip -p "dist/Fruit-Rush-$FRUIT_RUSH_VERSION_NAME.apk" assets/index.html | cmp - build/assets/index.html
+          mkdir -p build/smoke/classes build/smoke/dex
+          "$tools/aapt2" link -I "$platform" --manifest "$android/smoke/AndroidManifest.xml" -o build/smoke/resources.apk
+          javac --release 8 -cp "$platform" -d build/smoke/classes "$android/smoke/UpgradeSmoke.java"
+          jar cf build/smoke/classes.jar -C build/smoke/classes .
+          "$tools/d8" --min-api 23 --lib "$platform" --output build/smoke/dex build/smoke/classes.jar
+          (cd build/smoke/dex && zip -q ../resources.apk classes.dex)
+          "$tools/zipalign" -f 4 build/smoke/resources.apk build/smoke/aligned.apk
+          "$tools/apksigner" sign --ks "$keystore" --ks-key-alias "$FRUIT_RUSH_KEY_ALIAS" \
+            --ks-pass env:FRUIT_RUSH_KEYSTORE_PASSWORD --key-pass env:FRUIT_RUSH_KEY_PASSWORD \
+            --out build/smoke/upgrade-smoke.apk build/smoke/aligned.apk
+          rm -f "$keystore"
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Verify the APK on Android
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: bash fruit-rush/android/smoke/run.sh
       - name: Upload Android APK
         uses: actions/upload-artifact@v4
         with:

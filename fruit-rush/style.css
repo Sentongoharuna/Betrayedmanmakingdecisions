@@ -1502,3 +1502,50 @@ body {
   65% { transform: translateY(-.25rem) scale(1.06); }
   to { transform: translateY(0) scale(1); }
 }
+
+.journey-cue { margin: .3rem 0; padding: .25rem .55rem; border: 1px solid #e8cc78; border-radius: .35rem; font-size: .82rem; }
+.journey-comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
+.journey-comparison h3 { font-size: .92rem; }
+.board.journey-mini { width: 100%; gap: 1px; min-height: 0; }
+.journey-mini .cell { min-width: 0; min-height: 0; }
+.cell:is([data-route-tile="pollinate"], [data-route-tile="valve"], [data-route-tile="valves"], [data-route-tile="lantern"], [data-route-tile="carry"], [data-route-tile="carry-power"], [data-route-tile="tide"]) {
+  outline: 2px solid #e6bf6a; outline-offset: -2px;
+}
+.cell:is([data-route-tile="pollinate"], [data-route-tile="valve"], [data-route-tile="valves"], [data-route-tile="lantern"], [data-route-tile="carry"], [data-route-tile="carry-power"], [data-route-tile="tide"]) .route-marker {
+  color: #fff5d1; background: #3d3427;
+}
+#journey-cloud { margin: .55rem 0; }
+#journey-cloud p { margin: .4rem 0; }
+body[data-pattern-gate="stripe"] [data-route-tile="gate"],
+body[data-pattern-vine="stripe"] [data-route-tile="vine"],
+body[data-pattern-frost="stripe"] .cell.frost,
+body[data-pattern-lock="stripe"] [data-route-tile="lock"] {
+  background-image: repeating-linear-gradient(115deg, #fff6bf21 0 2px, transparent 2px 7px);
+}
+body[data-pattern-gate="dot"] [data-route-tile="gate"],
+body[data-pattern-vine="dot"] [data-route-tile="vine"],
+body[data-pattern-frost="dot"] .cell.frost,
+body[data-pattern-lock="dot"] [data-route-tile="lock"] {
+  background-image: radial-gradient(#fff6bf85 1px, transparent 1.6px); background-size: 7px 7px;
+}
+body[data-pattern-gate="grid"] [data-route-tile="gate"],
+body[data-pattern-vine="grid"] [data-route-tile="vine"],
+body[data-pattern-frost="grid"] .cell.frost,
+body[data-pattern-lock="grid"] [data-route-tile="lock"] {
+  background-image: linear-gradient(#fff6bf45 1px, transparent 1px), linear-gradient(90deg, #fff6bf45 1px, transparent 1px);
+  background-size: 7px 7px;
+}
+body.journey-effects-lite :is(.orchard-spark, .forge-flare) { display: none; }
+body[data-journey-layout="tabletop"] .game-layout { grid-template-columns: minmax(0, 1fr); }
+body[data-journey-layout="tabletop"] .board-frame { width: min(100%, max(220px, calc(env(viewport-segment-height 0 0, 50dvh) - 100px))); margin-inline: auto; }
+body[data-journey-layout="tabletop"] .toolbelt { margin-top: .65rem; }
+body[data-journey-layout="tabletop"] .sidebar { grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); }
+@keyframes crosswinds-press {
+  0% { opacity: 1; transform: scale(1); }
+  30% { opacity: 1; transform: scale(1.12, .92) rotate(-4deg); filter: saturate(1.19) brightness(1.16); }
+  68% { opacity: .93; transform: translateY(-5%) scale(.87, 1.18) rotate(5deg); filter: saturate(1.06) brightness(1.3); }
+  100% { opacity: 0; transform: translateY(-14%) scale(.25); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.effects-off):not([data-graphics="economy"]) .cell.hit .fruit { animation-name: crosswinds-press; }
+}

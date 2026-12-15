@@ -12,13 +12,16 @@ function replace(tag, value) {
   html = html.replace(tag, () => value);
 }
 replace('<link rel="stylesheet" href="style.css">', '<style>\n' + read('style.css') + '</style>');
-const modules = ['fruit-guide.js', 'engine.js', 'scenery.js', 'journal.js', 'expedition.js', 'fruit-atlas.js', 'fruit-art.js', 'orchard-audio.js', 'game.js', 'expedition-ui.js', 'crossroads.js', 'jubilee.js', 'forge-core.js', 'forge.js', 'harvest.js'];
+const modules = ['fruit-guide.js', 'engine.js', 'scenery.js', 'journal.js', 'expedition.js', 'fruit-atlas.js', 'fruit-art.js', 'orchard-audio.js', 'game.js', 'expedition-ui.js', 'crossroads.js', 'jubilee.js', 'forge-core.js', 'forge.js', 'harvest.js', 'journey.js'];
 const scripts = modules.map(name => {
   replace('  <script defer src="' + name + '"></script>\n', '');
   return '<script>\n' + read(name) + '</script>\n';
 });
 const report = process.argv[3] ? JSON.parse(fs.readFileSync(process.argv[3], 'utf8')) : null;
-const difficulty = report?.narrow.map(({ id, strategies }) => [id, strategies.map(item => item.won ? item.remaining : -1)]) ?? [];
+const difficulty = report?.narrow.map(({ id, openings, strategies }) => [id, {
+  openings, outcomes: strategies.map(item => item.won ? item.remaining : -1),
+  bottlenecks: [...new Set(strategies.flatMap(item => item.unmet ?? []))]
+}]) ?? [];
 replace('</body>', '<script>window.harvestDifficultyRows = ' + JSON.stringify(difficulty) + ';</script>' + scripts.join('') + '</body>');
 fs.mkdirSync(path.dirname(output), { recursive: true });
 fs.writeFileSync(output, html);

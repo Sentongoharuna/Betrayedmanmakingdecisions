@@ -8,11 +8,11 @@ const OrchardForge = (() => {
     prism: { title: 'Prism · five in a line', power: engine.PRISM, to: 26, from: 34, marks: [24, 25, 27, 28] }
   };
 
-  function recipeBoard(fruit, kind) {
+  function recipeBoard(fruit, kind, variation = 0) {
     const recipe = recipes[kind];
     if (!recipe || !Number.isInteger(fruit) || fruit < 0 || fruit >= 9) return null;
     for (let seed = 0; seed < 120; seed++) {
-      const level = engine.generate(22 + 20 * seed);
+      const level = engine.generate(22 + 20 * ((seed + variation) % 400));
       const demo = { ...level, board: level.board.slice(), goals: [], crates: [], nectar: [], frost: [] };
       const { from, to, marks, power } = recipe;
       for (const index of [from, ...marks]) demo.board[index] = fruit;
@@ -53,7 +53,8 @@ const OrchardForge = (() => {
         }
         state = best.state;
       }
-      verdict.push({ bias, won: engine.complete(state), remaining: state.moves });
+      verdict.push({ bias, won: engine.complete(state), remaining: state.moves,
+        unmet: state.goals.filter(goal => engine.goalValue(state, goal) < goal.amount).map(goal => goal.type) });
     }
     return verdict;
   }

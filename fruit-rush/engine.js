@@ -123,7 +123,7 @@ const FruitEngine = (() => {
       pick: random(level.refill), goals: level.goals,
       route: level.route ? {
         ...level.route, blockers: new Map(level.route.blockers), pods: level.route.pods.slice(), delivered: 0,
-        stage: 0, pending: new Set(level.route.gates[0]), finaleShown: false, turns: 0, direction: 1, axes: 0, produced: 0, opened: 0
+        stage: 0, pending: new Set(level.route.gates[0]), finaleShown: false, turns: 0, direction: 1, axes: 0, produced: 0, opened: 0, lastRouteTurn: -1, lastValveTurn: -1, wet: false, valve: 0, carry: null
       } : null
     };
   }
@@ -134,7 +134,8 @@ const FruitEngine = (() => {
       if (['drops', 'delivery', 'nursery'].includes(route.kind)) return route.delivered;
       if (['bridge', 'lock'].includes(route.kind)) return route.opened;
       if (route.kind === 'crossgate') return Number(Boolean(route.axes & 1)) + Number(Boolean(route.axes & 2));
-      if (['sluice', 'switchlane', 'dispenser'].includes(route.kind)) return state.score;
+      if (['tide', 'storm', 'relay', 'sluice', 'switchlane', 'dispenser'].includes(route.kind)) return state.score;
+      if (journeyModes[route.kind]) return route.stage;
       if (route.gates.length > 2 || route.kind === 'gates' || route.finale) return route.stage;
       if (route.kind === 'islands' || route.kind === 'chutes' || route.kind === 'lanes') return state.score;
       if (route.kind === 'weeds') return Number(route.blockers.size === 0);
@@ -403,6 +404,8 @@ const FruitEngine = (() => {
     return route ? {
       kind: route.kind, track: route.track, podTags: route.podTags, exits: Object.values(route.exits ?? {}), blockers: [...route.blockers], pods: route.pods.slice(),
       pending: [...route.pending], holes: route.holes, transport: route.transport, turns: route.turns,
+      objective: route.steps?.[route.stage], nextObjective: route.steps?.[route.stage + 1],
+      total: route.total, valve: route.valve, wet: route.wet, carry: route.carry, players: route.players, pockets: route.pockets,
       growth: route.growth, direction: route.direction, axes: route.axes, opened: route.opened, produced: route.produced, trigger: route.trigger, recipe: route.recipe, switchCell: route.switchCell, cargo: route.cargo, stage: route.stage, delivered: route.delivered, finaleShown: route.finaleShown
     } : null;
   }
@@ -434,6 +437,17 @@ const FruitEngine = (() => {
     }
   }
 
+  const journeyModes = {
+    pollinate: { title: 'Pollinator Relay', help: 'Match the requested fruit on each blossom to guide the bee along its route.' },
+    valves: { title: 'Irrigation Valves', help: 'Clear the valve to direct water to the marked bed. Clear the bed while water points toward it.' },
+    packing: { title: 'Market Packing', help: 'Collect fruit for the current order. Each packed order unlocks the next one.' },
+    tide: { title: 'Tidal Orchard', help: 'Every second turn the tide covers or uncovers the marked pockets, changing where fruit can fall.' },
+    lantern: { title: 'Lantern Trail', help: 'Clear fruit near the marked lantern to light a clue and reveal the next part of the trail.' },
+    storm: { title: 'Storm Forecast', help: 'The wind moves the marked row after each swap. Check the forecast before the gust changes direction.' },
+    relay: { title: 'Cooperative Harvest', help: 'Take turns on one board. Each player earns a score bonus by matching their assigned fruit.' },
+    carry: { title: 'Carryover Finale', help: 'Clear either marked reward tile to advance. One grants an extra move on the next board, and one brings a Crossbeam.' }
+  };
+
   const routeModes = {
     waterway: { title: 'Irrigation', help: 'Clear the marked gates to carry water across the orchard.' },
     drops: { title: 'Seed Drop', help: 'Clear fruit on or below the seed pods to drop them through the bottom edge.' },
@@ -456,11 +470,13 @@ const FruitEngine = (() => {
     lock: { title: 'Recipe Lock', help: 'Create the indicated special fruit to open the recipe lock.' },
     dispenser: { title: 'Timed Fruit Dispenser', help: 'The marked dispenser releases its fruit every two moves. Every third release is a Crossbeam.' },
     crossgate: { title: 'Two-direction Blast Gate', help: 'Strike the marked tile horizontally and vertically with Crossbeams. Two indicators track the hits.' },
-    medley: { title: 'Harvest Finale', help: 'Open the first gates, then clear the two sets of harvest targets while the second board’s lane rotates.' }
+    medley: { title: 'Harvest Finale', help: 'Open the first gates, then clear the two sets of harvest targets while the second board’s lane rotates.' },
+    ...journeyModes
   };
 
   function routeLevel(level, kind) {
-    if (!routeModes[kind]) throw new RangeError('Unknown route');
+    if (!Object.hasOwn(routeModes, kind)) throw new RangeError('Unknown route');
+    if (Object.hasOwn(journeyModes, kind)) return journeyRoute(level, kind);
     if (['islands', 'chutes', 'lanes', 'weeds', 'shields'].includes(kind)) return featureRoute(level, kind);
     if (['bridge', 'sluice', 'switchlane', 'nursery', 'lock', 'dispenser', 'crossgate'].includes(kind)) return harvestRoute(level, kind);
     const base = createState({ ...level, goals: [] });
@@ -667,6 +683,107 @@ const FruitEngine = (() => {
     return { ...variant, solution, goals: [{ type: 'route', amount }] };
   }
 
+  function journeyRoute(level, kind) {
+    const index = level.number % WIDTH;
+    const route = { kind, track: [], blockers: [], pods: [], gates: [[], []], steps: [] };
+    const variant = { ...level, route, goals: [] };
+    const solution = [];
+    if (kind === 'carry') {
+      const boards = [level, generate((level.number + 241) % TOTAL + 1), generate((level.number + 997) % TOTAL + 1)];
+      for (const [stage, board] of boards.entries()) {
+        const opening = board.solution[0];
+        const sample = createState({ ...board, goals: [] });
+        const wave = play(sample, ...opening, true).frames.find(frame => frame.removed.length);
+        const first = (index + stage) % wave.removed.length;
+        const alternative = legalMoves(board.board).slice(0, 8).flatMap(pair => {
+          const probe = createState({ ...board, goals: [] });
+          const other = play(probe, ...pair, true).frames.find(frame => frame.removed.length);
+          return other.removed.filter(cell => !wave.removed.includes(cell));
+        })[0] ?? wave.removed[(first + 1) % wave.removed.length];
+        route.steps.push({ cell: wave.removed[first], alternative });
+        solution.push(opening);
+      }
+      route.boards = boards.slice(1).map(({ board, colors, refill }) => ({ board, colors, refill }));
+      route.total = 3;
+      return { ...variant, solution, goals: [{ type: 'route', amount: 3 }] };
+    }
+    if (kind === 'relay') route.players = [index % level.colors, (index + 1) % level.colors];
+    if (kind === 'storm') route.transport = Array.from({ length: WIDTH }, (_, col) => index * WIDTH + col);
+    if (kind === 'tide') route.pockets = [index, 56 + (index + 3) % WIDTH, 8 + index, 48 + (index + 3) % WIDTH];
+    const probe = createState(variant);
+    const rounds = kind === 'tide' ? 5 : kind === 'storm' ? 4 : 3;
+    for (let turn = 0; turn < rounds; turn++) {
+      const choices = legalMoves(probe.board);
+      const move = choices[(level.number + turn * 13) % choices.length];
+      const wave = play(probe, ...move, true).frames.find(frame => frame.removed.length);
+      const cell = wave.removed[(index + turn) % wave.removed.length];
+      const fruit = color(wave.board[cell]);
+      if (kind === 'pollinate') route.steps.push({ cell, fruit });
+      if (kind === 'valves') route.steps.push({ cell, valveCell: wave.removed.find(other => other !== cell), direction: (turn + 1) % 2 });
+      if (kind === 'packing') route.steps.push({ fruit, quantity: Math.min(3, wave.removed.filter(other => color(wave.board[other]) === fruit).length) });
+      if (kind === 'lantern') route.steps.push({ cell: neighbors[cell][(turn + index) % neighbors[cell].length] });
+      solution.push(move);
+    }
+    const amount = route.steps.length || probe.score;
+    route.total = amount;
+    return { ...variant, solution, goals: [{ type: 'route', amount }] };
+  }
+
+  function journeyHits(state, removed) {
+    const route = state.route;
+    if (!route) return 0;
+    if (route.kind === 'relay') {
+      const fruit = route.players[route.turns % 2];
+      return 15 * removed.filter(cell => color(state.board[cell]) === fruit).length;
+    }
+    const step = route.steps?.[route.stage];
+    if (!step || route.lastRouteTurn === route.turns) return 0;
+    const count = removed.filter(cell => color(state.board[cell]) === step.fruit).length;
+    const hit = removed.includes(step.cell);
+    let done = false;
+    if (route.kind === 'pollinate') done = hit && color(state.board[step.cell]) === step.fruit;
+    if (route.kind === 'valves') {
+      if (removed.includes(step.valveCell) && route.lastValveTurn !== route.turns) {
+        route.lastValveTurn = route.turns;
+        route.valve ^= 1;
+      }
+      done = hit && route.valve === step.direction;
+    }
+    if (route.kind === 'packing') {
+      route.produced += count;
+      done = route.produced >= step.quantity;
+      if (done) route.produced = 0;
+    }
+    if (route.kind === 'lantern') done = hit || neighbors[step.cell].some(cell => removed.includes(cell));
+    if (route.kind === 'carry') {
+      done = hit || removed.includes(step.alternative);
+      if (done) {
+        const crossbeam = removed.includes(step.alternative);
+        route.carry = crossbeam ? 'Crossbeam' : 'Extra move';
+      }
+    }
+    if (done) { route.stage++; route.lastRouteTurn = route.turns; }
+    return 0;
+  }
+
+  function carryBoard(state, route) {
+    const next = route.boards[route.stage - 1];
+    if (!next) return;
+    state.board.splice(0, CELLS, ...next.board);
+    state.colors = next.colors;
+    while (state.counts.length < state.colors) state.counts.push(0);
+    state.pick = random(next.refill);
+    state.crates.clear();
+    state.nectar.clear();
+    state.frost.clear();
+    if (route.carry === 'Crossbeam') {
+      const cell = state.board.findIndex((_, cell) => cell < WIDTH);
+      state.board[cell] |= LINE;
+    } else {
+      state.moves++;
+    }
+  }
+
   function harvestHits(state, removed, charged, fired) {
     const route = state.route;
     if (!route) return;
@@ -698,6 +815,10 @@ const FruitEngine = (() => {
     return false;
   }
 
+  function stormDirection(route) {
+    return route.transport[0] % 16 ? -1 : 1;
+  }
+
   function shiftTerrain(state) {
     const route = state.route;
     if (!route) return false;
@@ -713,6 +834,13 @@ const FruitEngine = (() => {
       return true;
     }
     if (route.kind === 'medley' && !route.finaleShown) return false;
+    if (route.kind === 'tide' && route.turns % 2 === 0) {
+      route.wet = !route.wet;
+      route.holes = route.wet ? route.pockets : [];
+      for (const cell of route.pockets) state.board[cell] = route.wet ? VOID : state.pick(state.colors);
+      return true;
+    }
+    if (route.kind === 'storm') route.direction = (Math.floor(route.turns / 2) % 2 ? -1 : 1) * stormDirection(route);
     const lane = route.transport;
     if (!lane?.length) return false;
     const tiles = lane.map(cell => state.board[cell]);
@@ -791,6 +919,8 @@ const FruitEngine = (() => {
       combo++;
       const removed = [...hits].filter(cell => !charged.has(cell));
       frame([...hits], [], [...fired], removed);
+      const previousStage = state.route?.stage;
+      const routeBonus = journeyHits(state, removed);
       harvestHits(state, removed, charged, fired);
       for (const index of hits) {
         const tileColor = color(board[index]);
@@ -816,11 +946,17 @@ const FruitEngine = (() => {
         board[index] = EMPTY;
       }
       advanceRoute(state.route, removed);
-      state.score += hits.size * 10 * combo;
+      state.score += hits.size * 10 * combo + routeBonus;
       const moved = [];
       for (let column = 0; column < WIDTH; column++) settleColumn(state, board, column, moved, animate);
       frame([], moved);
       const route = state.route;
+      if (route?.kind === 'carry' && route.stage !== previousStage && route.stage < route.total) {
+        carryBoard(state, route);
+        route.turns++;
+        frame();
+        break;
+      }
       if (route?.finale && route.stage === 1 && !route.finaleShown) {
         route.finaleShown = true;
         state.board.splice(0, CELLS, ...route.finale.board);

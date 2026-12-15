@@ -9,7 +9,7 @@
   const recipes = extras.recipes ?? {};
   const comebacks = new Map(extras.comebacks ?? []);
   const beta = new Map(extras.beta ?? []);
-  const newerRoutes = new Set(Object.keys(engine.routeModes).slice(-8));
+  const newerRoutes = new Set(Object.keys(engine.routeModes).slice(-16));
   let lastFailure;
   let outfit = extras.outfit ?? 'classic';
   let heat = window.OrchardDevice?.thermalStatus?.() ?? 0;
@@ -41,7 +41,16 @@
         ((route.produced + 1) % 3 === 0 ? ' · Crossbeam next' : ''),
       crossgate: 'Horizontal ' + (route.axes & 1 ? '✓' : '○') + ' · Vertical ' + (route.axes & 2 ? '✓' : '○'),
       weeds: 'Vines spread in ' + (route.growth - route.turns % route.growth) + ' moves',
-      medley: route.finaleShown ? 'Final orchard · stage ' + Math.min(route.stage + 1, goal?.amount ?? 3) + ' · moving lane' : 'First orchard · clear the entry gate'
+      medley: route.finaleShown ? 'Final orchard · stage ' + Math.min(route.stage + 1, goal?.amount ?? 3) + ' · moving lane' : 'First orchard · clear the entry gate',
+      pollinate: route.objective ? 'Blossom ' + (route.stage + 1) + ' · ' + nutrition.fruits[route.objective.fruit].name : 'Pollinators delivered',
+      valves: route.objective ? 'Bed ' + (route.stage + 1) + ' · valve ' + (route.valve === route.objective.direction ? 'open to bed' : 'turn the handle') : 'All beds watered',
+      packing: route.objective ? 'Pack ' + route.produced + '/' + route.objective.quantity + ' ' + nutrition.fruits[route.objective.fruit].name +
+        (route.nextObjective ? ' · Next ' + nutrition.fruits[route.nextObjective.fruit].name : '') : 'All orders packed',
+      tide: (route.wet ? 'High tide · pockets covered' : 'Low tide · pockets open') + ' · changes in ' + (2 - route.turns % 2),
+      lantern: route.objective ? 'Lantern ' + (route.stage + 1) + ' of ' + route.total + ' · clue at ' + expedition.coordinate(route.objective.cell) : 'Hidden trail lit',
+      storm: 'Next gust ' + ((Math.floor((route.turns + 1) / 2) % 2 ? -1 : 1) * (route.transport[0] % 16 ? -1 : 1) < 0 ? 'left' : 'right'),
+      relay: window.journeyPlayer?.(route.turns % 2) + '’s turn · bonus for ' + nutrition.fruits[route.players[route.turns % 2]].name,
+      carry: route.objective ? 'Board ' + (route.stage + 1) + '/' + route.total + ' · +1 move or Crossbeam' + (route.carry ? ' · Brought ' + route.carry : '') : 'All three boards cleared'
     };
     const detail = descriptors[route.kind] ?? (route.pending.length ? route.pending.length + ' gate markers left' :
       route.pods.length ? route.pods.length + ' pods left' : route.blockers.length ? route.blockers.length + ' obstacles left' : 'Route open');
@@ -99,8 +108,15 @@
     const id = pendingMission?.mission?.number;
     const entry = difficulty.get(id);
     forecast.hidden = !entry || !$('briefing').open;
-    if (entry) forecast.textContent = 'Difficulty flag · ' + entry.filter(value => value >= 0).length +
-      ' of 3 scripted strategies cleared in testing.';
+    if (entry) {
+      const wins = entry.outcomes.filter(value => value >= 0);
+      const detail = !wins.length ? 'None of the three strategies cleared' :
+        wins.length === 1 ? 'Only ' + ['first legal match', 'largest cascade', 'goal-first'][entry.outcomes.findIndex(value => value >= 0)] + ' cleared' :
+        'Best scripted clear had ' + Math.max(...wins) + ' moves left';
+      const openings = entry.openings === undefined ? '' : ' · ' + entry.openings + ' legal opening swaps';
+      const gaps = entry.bottlenecks.length ? ' · Unfinished goals in probes ' + entry.bottlenecks.join(', ') : '';
+      forecast.textContent = 'Difficulty flag · ' + detail + ' · ' + wins.length + '/3 strategies cleared' + openings + gaps + '.';
+    }
   }).observe($('briefing'), { attributes: true, attributeFilter: ['open'] });
 
   const outfits = [
@@ -250,7 +266,7 @@
   $('harvest-outfit').addEventListener('change', event => { outfit = event.target.value; save(); });
   $('harvest-beta-reset').addEventListener('click', () => { beta.clear(); save(); showOptions(); });
   $('harvest-beta-export').addEventListener('click', () => {
-    const payload = JSON.stringify({ build: '1.15', boards: Object.fromEntries(beta) }, null, 2);
+    const payload = JSON.stringify({ build: '1.16', boards: Object.fromEntries(beta) }, null, 2);
     const url = URL.createObjectURL(new Blob([payload], { type: 'application/json' }));
     const link = document.createElement('a');
     link.href = url;

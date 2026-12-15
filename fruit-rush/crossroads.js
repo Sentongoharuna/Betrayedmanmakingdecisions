@@ -236,6 +236,7 @@ function tickClock() {
   const remaining = Math.max(0, Math.ceil((activeRun.deadline - Date.now()) / 1000));
   $('time-left').textContent = timeText(remaining);
   $('level-clock').classList.toggle('urgent', remaining <= 15);
+  if (remaining === 30 || remaining === 10 || remaining === 0) window.journeyCue?.(remaining ? remaining + ' seconds remaining' : 'Countdown ended');
   if ([30, 10].includes(remaining) && !announced.has(remaining) && supplies.options.alerts !== 'off') {
     announced.add(remaining);
     $('clock-alert').textContent = supplies.options.language === 'lg' ? 'Sekonda ' + remaining + ' zisigadde.' :

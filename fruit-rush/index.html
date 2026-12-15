@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#102728">
-  <title>Fruit Rush — Harvest Trails</title>
+  <title>Fruit Rush — Orchard Crosswinds</title>
   <link rel="stylesheet" href="style.css">
   <script defer src="fruit-guide.js"></script>
   <script defer src="engine.js"></script>
@@ -21,12 +21,13 @@
   <script defer src="forge-core.js"></script>
   <script defer src="forge.js"></script>
   <script defer src="harvest.js"></script>
+  <script defer src="journey.js"></script>
 </head>
 <body>
   <canvas id="landscape" aria-hidden="true"></canvas>
   <main class="shell">
     <header class="top">
-      <div class="brand"><span class="brand-mark" aria-hidden="true"><span class="fruit" data-color="0"></span></span><div><h1>Fruit Rush</h1><p>Harvest Trails</p></div></div>
+      <div class="brand"><span class="brand-mark" aria-hidden="true"><span class="fruit" data-color="0"></span></span><div><h1>Fruit Rush</h1><p>Orchard Crosswinds</p></div></div>
       <div class="navigation"><button class="coin-total" id="coin-total" aria-label="Gold shop">◉ <b id="gold-total">0</b></button><button id="sound" aria-pressed="false">Sound off</button><button class="map-button" id="map-open">▦ <span>Adventure map</span></button></div>
     </header>
     <nav class="journey" aria-label="Play sequence">
@@ -57,6 +58,7 @@
         </header>
         <div id="jubilee-meter" aria-label="Score milestones"><progress id="jubilee-score" value="0" max="100" aria-label="Score milestones"></progress><span id="jubilee-stars" aria-hidden="true">☆ ☆ ☆</span><span id="jubilee-bonus" hidden></span></div>
         <p id="ghost-live" role="status" hidden></p><p id="weekly-split" role="status" hidden></p><span id="play-praise" class="sr-status" aria-live="polite"></span>
+        <p id="journey-cue" class="journey-cue" hidden role="status"></p>
         <div class="mobile-status"><div class="mobile-goals" id="mobile-goals"></div><div class="live-score">Score <strong id="live-score">0</strong></div></div>
         <p id="board-access-help" class="sr-status">Use arrow keys to move focus. Select a fruit, then select a neighbouring fruit to swap. Select the same fruit again to cancel.</p>
         <div class="board-frame">
@@ -67,6 +69,9 @@
           <button id="hint">✦ Hint</button>
           <p id="message" role="status"></p>
           <button id="practice-plan" type="button" hidden>Compare moves</button>
+          <button id="journey-step-mode" type="button" hidden aria-pressed="false">Step through cascades</button>
+          <button id="journey-step-next" type="button" hidden>Next cascade</button>
+          <button id="journey-step-rest" type="button" hidden>Play remaining cascades</button>
           <button id="practice-undo" type="button" hidden>Undo move</button>
           <button id="retry">↻ Restart</button>
         </div>
@@ -98,7 +103,7 @@
   </main>
 
   <dialog id="home" aria-labelledby="home-title">
-    <div class="dialog-head"><h2 id="home-title">Harvest Trails</h2><button id="home-close" aria-label="Close Home">×</button></div>
+    <div class="dialog-head"><h2 id="home-title">Orchard Crosswinds</h2><button id="home-close" aria-label="Close Home">×</button></div>
     <p id="home-next"></p>
     <div class="home-expedition"><button id="home-expedition">Expedition board</button><button id="home-backup">Save and transfer</button><button id="home-routes">Orchard routes</button><button id="home-fusion">Fruit fusion lab</button><button id="home-jubilee">Gold and celebrations</button><button id="home-shareboard">Challenge codes</button><button id="home-recipes">Recipe book</button></div>
     <button class="rank-entry" id="home-rank"></button>
@@ -329,6 +334,7 @@
     <section class="trial-card" id="review-trial" aria-label="Level trials" hidden></section>
     <button id="result-rescue" hidden>Use +3 moves</button>
     <div class="result-actions">
+      <button id="journey-review" type="button" hidden>Replay comparison and coach</button>
       <button id="result-home">Home</button>
       <button id="result-map">Level map</button>
       <button id="result-play"></button>
@@ -362,6 +368,17 @@
   <dialog id="backup" aria-labelledby="backup-title">
     <div class="dialog-head"><h2 id="backup-title">Save and transfer</h2><button id="backup-close" aria-label="Close save and transfer">×</button></div>
     <p>Choose a device folder for an offline backup or a cloud folder in Android’s file picker to transfer progress across devices.</p>
+    <details id="journey-cloud">
+      <summary>Linked cloud save for this profile</summary>
+      <p>Choose a cloud folder in the Android picker. Compare the two saves before applying or publishing a copy.</p>
+      <div class="expedition-actions">
+        <button id="journey-cloud-create" type="button">Create linked save</button>
+        <button id="journey-cloud-link" type="button">Link existing save</button>
+        <button id="journey-cloud-read" type="button">Compare linked save</button>
+      </div>
+      <p id="journey-cloud-status" role="status"></p>
+      <button id="journey-cloud-write" type="button" hidden>Keep device save in linked file</button>
+    </details>
     <div class="expedition-actions"><button id="backup-save">Export backup</button><button id="backup-load">Choose backup</button></div>
     <input id="backup-file" type="file" accept=".json,application/json" hidden>
     <p id="backup-status" role="status"></p>
@@ -428,6 +445,7 @@
     <div class="dialog-head"><h2 id="forge-recipes-title">Fruit recipe book</h2><button id="forge-recipes-close" aria-label="Close recipe book">×</button></div>
     <div class="talent-selects"><label>Fruit <select id="forge-recipe-fruit"></select></label><label>Pattern <select id="forge-recipe-kind"></select></label></div>
     <div id="forge-recipe-grid" class="board workshop-board" aria-label="Recipe practice board"></div>
+    <div class="expedition-actions"><button id="journey-ladder" type="button">Start mastery ladder</button><span id="journey-ladder-progress" role="status"></span></div>
     <p id="forge-recipe-status" role="status"></p>
     <div class="expedition-actions"><label><input id="harvest-recipe-blind" type="checkbox"> Hide marked swap</label><p id="harvest-recipe-record"></p>
     <button id="forge-recipe-test">Try marked swap</button><button id="forge-recipe-reset">Reset recipe</button></div>
@@ -455,6 +473,13 @@
       <h3>Mascot outfits</h3>
       <label>Victory outfit <select id="harvest-outfit"></select></label>
       <p id="harvest-outfit-status"></p>
+      <h3>Board display</h3>
+      <label>Control placement <select id="journey-layout"><option value="standard">Standard</option><option value="tabletop">Tabletop</option></select></label>
+      <label><input type="checkbox" id="journey-captions"> Caption board cues</label>
+      <label><input type="checkbox" id="journey-adaptive"> Adjust effects to frame time</label>
+      <label>Obstacle <select id="journey-obstacle"><option value="gate">Gates</option><option value="vine">Vines</option><option value="frost">Frost</option><option value="lock">Recipe locks</option></select></label>
+      <label>Obstacle pattern <select id="journey-pattern"><option value="plain">Plain</option><option value="stripe">Diagonal lines</option><option value="dot">Dots</option><option value="grid">Grid</option></select></label>
+      <label>Second co-op profile <select id="journey-partner"></select></label>
       <h3>Device performance</h3>
       <label><input type="checkbox" id="harvest-thermal"> Reduce effects when Android reports high heat</label>
       <output id="harvest-thermal-status"></output>
@@ -474,6 +499,16 @@
     <p id="harvest-preview-copy"></p>
     <p id="harvest-preview-goal"></p>
     <div class="expedition-actions"><button id="harvest-preview-play">Start route</button><button id="harvest-preview-practice">Try in practice</button></div>
+  </dialog>
+  <dialog id="journey-compare" aria-labelledby="journey-compare-title">
+    <div class="dialog-head"><h2 id="journey-compare-title">Compare attempts</h2><button id="journey-compare-close" aria-label="Close comparison">×</button></div>
+    <label>Action <input type="range" id="journey-compare-turn" min="0" max="0" value="0"></label>
+    <output id="journey-compare-index"></output>
+    <div class="journey-comparison">
+      <section><h3>Previous miss</h3><div id="journey-previous-board" class="board journey-mini"></div><p id="journey-previous-score"></p></section>
+      <section><h3>This attempt</h3><div id="journey-current-board" class="board journey-mini"></div><p id="journey-current-score"></p></section>
+    </div>
+    <h3>Goal coach</h3><p id="journey-coach"></p>
   </dialog>
 </body>
 </html>

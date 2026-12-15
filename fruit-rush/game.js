@@ -95,7 +95,7 @@ try {
   if (Array.isArray(saved.cosmetics)) supplies.cosmetics = skins.filter(item => item === 'orchard' || saved.cosmetics.includes(item));
   if (supplies.cosmetics.includes(saved.cosmetic)) supplies.cosmetic = saved.cosmetic;
   supplies.timeRecords = Object.fromEntries(Object.entries(saved.timeRecords ?? {}).filter(([id, entry]) =>
-    /^(campaign|waterway|vines|drops|gates|fork|delivery|finale|islands|chutes|lanes|weeds|shields|shortcut|detour|bridge|sluice|switchlane|nursery|lock|dispenser|crossgate|medley|fork|delivery|finale):[1-9]\d{0,4}:(standard|sprint|relaxed)$/.test(id) &&
+    /^(campaign|waterway|vines|drops|gates|fork|delivery|finale|islands|chutes|lanes|weeds|shields|shortcut|detour|bridge|sluice|switchlane|nursery|lock|dispenser|crossgate|medley|pollinate|valves|packing|tide|lantern|storm|relay|carry|fork|delivery|finale):[1-9]\d{0,4}:(standard|sprint|relaxed)$/.test(id) &&
     Number.isInteger(entry) && entry > 0 && entry <= 1800));
   if (saved.race && saved.race.day === null && saved.race.week === null && Array.isArray(saved.race.actions) &&
     saved.race.actions.length <= 64) supplies.race = saved.race;
@@ -127,7 +127,7 @@ function readExpedition(raw = {}) {
         .map((score, index) => ({ ...score, player: score.player === 1 || score.player === 2 ? score.player : index % 2 + 1 }))
     } : null,
     routes: [...new Set((Array.isArray(raw.routes) ? raw.routes : []).filter(id =>
-      typeof id === 'string' && /^(waterway|vines|drops|gates|fork|delivery|finale|islands|chutes|lanes|weeds|shields|shortcut|detour|bridge|sluice|switchlane|nursery|lock|dispenser|crossgate|medley):[1-9]\d{0,4}$/.test(id)))],
+      typeof id === 'string' && /^(waterway|vines|drops|gates|fork|delivery|finale|islands|chutes|lanes|weeds|shields|shortcut|detour|bridge|sluice|switchlane|nursery|lock|dispenser|crossgate|medley|pollinate|valves|packing|tide|lantern|storm|relay|carry):[1-9]\d{0,4}$/.test(id)))],
     medalOrchards: Object.fromEntries(Object.entries(raw.medalOrchards ?? {}).filter(([key, medals]) =>
       /^\d+$/.test(key) && Number(key) >= 1 && Number(key) <= 100 && Array.isArray(medals))
       .map(([key, medals]) => [key, ids(medals).filter(id => id < nutrition.fruits.length * 2)])),
@@ -229,16 +229,19 @@ function renderBoard(values = state.board, crates = state.crates, hits = [], mov
     cell.className = 'cell';
     cell.classList.toggle('alt', (row + col) % 2 === 1);
     const layers = routeBlocks.get(index);
-    const routeTile = route?.trigger === index ? (route.kind === 'switchlane' ? 'switch' : route.kind) :
+    const milestone = route?.objective;
+    const trailMark = milestone?.cell === index ? route.kind : milestone?.valveCell === index ? 'valve' :
+      milestone?.alternative === index ? 'carry-power' : route?.pockets?.includes(index) ? 'tide' : '';
+    const routeTile = trailMark || (route?.trigger === index ? (route.kind === 'switchlane' ? 'switch' : route.kind) :
       route?.pending.includes(index) ? 'gate' :
-      route?.transport?.includes(index) ? (['lanes', 'switchlane', 'medley'].includes(route.kind) ? 'lane' : route.kind === 'sluice' ? 'sluice' : 'chute') : route?.pods.includes(index) ? 'pod' :
+      route?.transport?.includes(index) ? (['lanes', 'switchlane', 'medley', 'storm'].includes(route.kind) ? 'lane' : route.kind === 'sluice' ? 'sluice' : 'chute') : route?.pods.includes(index) ? 'pod' :
       layers ? (['vines', 'weeds'].includes(route.kind) ? 'vine' : route.kind === 'shields' ? 'shield' : 'dam') : route?.track.includes(index) ? 'water' :
       ['drops', 'delivery'].includes(route?.kind) && (route.kind !== 'delivery' || route.podTags?.[col]) &&
-      (row === engine.WIDTH - 1 || route.exits.includes(index)) ? 'exit' : '';
+      (row === engine.WIDTH - 1 || route.exits.includes(index)) ? 'exit' : '');
     cell.dataset.routeTile = routeTile;
     const podTag = route?.podTags?.[col];
     cell.dataset.podTag = podTag ?? '';
-    cell.children[3].textContent = routeTile === 'vine' ? layers : podTag && ['pod', 'exit'].includes(routeTile) ? podTag : ({ gate: '▦', pod: '❧', dam: '▤', water: '≈', exit: '⇣', lane: route?.kind === 'lanes' ? '↻' : route?.direction < 0 ? '←' : '→', chute: '⇄', shield: '◈', bridge: route?.opened ? '✓' : '⊕', sluice: index === route?.transport?.[0] ? '⇢' : '⇥', switch: '↶', nursery: route?.delivered ? '✓' : route?.produced ? '❧' : '♧', lock: route?.opened ? '✓' : '◇', dispenser: '◉', crossgate: '✚' }[routeTile] ?? '');
+    cell.children[3].textContent = routeTile === 'vine' ? layers : podTag && ['pod', 'exit'].includes(routeTile) ? podTag : ({ gate: '▦', pod: '❧', dam: '▤', water: '≈', exit: '⇣', lane: route?.kind === 'lanes' ? '↻' : route?.direction < 0 ? '←' : '→', chute: '⇄', shield: '◈', bridge: route?.opened ? '✓' : '⊕', sluice: index === route?.transport?.[0] ? '⇢' : '⇥', switch: '↶', nursery: route?.delivered ? '✓' : route?.produced ? '❧' : '♧', lock: route?.opened ? '✓' : '◇', dispenser: '◉', crossgate: '✚', pollinate: '✿', valves: '≋', valve: '↶', lantern: '◈', tide: '≈', carry: '+1', 'carry-power': '✦' }[routeTile] ?? '');
     cell.classList.toggle('crate', boxed.has(index));
     cell.classList.toggle('charged', power !== 0);
     cell.classList.toggle('burst', power === engine.BURST);
@@ -421,6 +424,7 @@ function start(id, isPractice = false, day = null, withSeed = false, giant = nul
   renderTools();
   renderEvents();
   window.orchardClock?.sync(!restored && !mode.run);
+  window.journeyPractice?.();
   window.jubileeRound?.();
   window.forgeWeeklyStart?.();
   if (!restored || mode.run) persistSupplies();
@@ -501,6 +505,7 @@ function activate(index) {
 
 function lock(locked) {
   busy = locked;
+  window.journeyPractice?.();
   $('hint').disabled = locked || finished || !supplies.settings.hints;
   for (const id of ['home', 'map', 'workshop', 'brief', 'play']) $('step-' + id).disabled = locked;
   $('step-review').disabled = locked || !finished;
@@ -571,8 +576,13 @@ async function showMove(result) {
   let beat = 0;
   let priorScore = result.frames[0]?.score ?? state.score;
   let hadFinale = Boolean(result.frames[0]?.route?.finaleShown);
+  let carryStage = result.frames[0]?.route?.stage ?? 0;
   for (const [index, frame] of result.frames.entries()) {
     renderBoard(frame.board, frame.crates, frame.hits, frame.moved, frame.frost, frame.blasts, frame.nectar, frame.route);
+    if (frame.route?.kind === 'carry' && frame.route.stage > carryStage) {
+      carryStage = frame.route.stage;
+      if (carryStage < frame.route.total) showBoardEffect('combo-toast', 'Carried ' + frame.route.carry);
+    }
     if (!hadFinale && frame.route?.finaleShown) {
       hadFinale = true;
       showBoardEffect('combo-toast', 'Finale board open!');
@@ -587,6 +597,8 @@ async function showMove(result) {
     updateProgress(frame.score, frame.goals);
     if (frame.hits.length) {
       beat++;
+      window.journeyCue?.(frame.blasts.length ? 'Fruit power activated' : beat > 1 ? 'Cascade ' + beat : 'Fruit matched');
+      if (window.journeyStep) await window.journeyStep(frame, beat);
       OrchardAudio.play(beat === 1 && result.fusion ? 'fusion' : frame.blasts.length && !frame.blasts.some(cell =>
         engine.TALENTS.includes(engine.power(frame.board[cell])) && supplies.options.talentSound !== 'classic') ? 'power' :
         frame.blasts.length ? 'quiet' : 'match', { beat });
@@ -614,6 +626,7 @@ async function showMove(result) {
   }
   renderBoard();
   renderStats();
+  window.journeyBoardCue?.();
   window.jubileeGhost?.();
   window.forgeWeeklySplit?.();
   lock(false);
@@ -648,7 +661,7 @@ const juiceColors = ['#ff727f', '#ffd65a', '#c9ef79', '#cda8f9', '#8ee8ff',
   '#ffb29a', '#ff839b', '#d2f08a', '#ffd486'];
 
 function particlesOn() {
-  return !motionOff() && supplies.settings.particles && document.body.dataset.graphics !== 'economy';
+  return !motionOff() && supplies.settings.particles && document.body.dataset.graphics !== 'economy' && window.journeyParticles?.() !== false;
 }
 
 function addSparks(layer, count, centerX, centerY, color, size) {
@@ -1338,6 +1351,7 @@ function finish(won) {
   window.forgeReview?.(won);
   window.harvestReview?.(won);
   $('review-time').hidden = !activeRun.deadline;
+  window.journeyReview?.(won);
   if (activeRun.deadline) $('review-time').textContent = activeRun.expired ? 'Countdown ended. This attempt is closed.' :
     Math.max(0, Math.ceil((activeRun.deadline - Date.now()) / 1000)) + ' seconds remaining';
   window.orchardLocalizeRound?.();

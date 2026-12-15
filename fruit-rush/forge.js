@@ -2,6 +2,7 @@
 
 const forge = OrchardForge;
 let recipe;
+let recipeStage = -1;
 let planMoves = [];
 let pendingRollback = null;
 let weeklyProof = null;
@@ -42,7 +43,7 @@ function renderRecipe(level, marked = []) {
     cell.setAttribute('aria-pressed', String(recipe.selected === index));
     cell.addEventListener('click', () => {
       if (recipe.selected !== undefined && engine.adjacent(recipe.selected, index)) {
-        tryRecipe(recipe.selected, index, !$('harvest-recipe-blind').checked);
+        tryRecipe(recipe.selected, index, recipeStage >= 0 ? recipeStage === 0 : !$('harvest-recipe-blind').checked);
         return;
       }
       recipe.selected = recipe.selected === index ? undefined : index;
@@ -59,10 +60,13 @@ function renderRecipe(level, marked = []) {
 function resetRecipe() {
   const color = Number($('forge-recipe-fruit').value);
   const kind = $('forge-recipe-kind').value;
-  recipe = { template: forge.recipeBoard(color, kind), guide: forge.recipes[kind], attempts: 0, started: performance.now() };
+  recipe = { template: forge.recipeBoard(color, kind, recipeStage === 2 ? 53 : 0), guide: forge.recipes[kind], attempts: 0, started: performance.now() };
   if (!recipe.template) return;
   const { guide } = recipe;
-  const blind = $('harvest-recipe-blind').checked;
+  const blind = recipeStage >= 0 ? recipeStage > 0 : $('harvest-recipe-blind').checked;
+  $('journey-ladder').textContent = recipeStage < 0 ? 'Start mastery ladder' : 'Leave mastery ladder';
+  if (recipeStage >= 0) $('journey-ladder-progress').textContent = 'Step ' + (recipeStage + 1) + ' of 3 · ' +
+    ['Guided', 'Find the swap', 'New board'][recipeStage];
   renderRecipe(recipe.template, blind ? [] : [guide.from, guide.to, ...guide.marks]);
   $('forge-recipe-test').disabled = blind;
   window.harvestRecipeLabel?.();
@@ -96,7 +100,21 @@ function tryRecipe(from, to, assisted) {
   $('forge-recipe-status').textContent = 'Created ' + guide.title.split(' · ')[0] + ' · ' + number(sample.score) + ' points.';
   window.harvestRecipeRecord?.(Math.round(performance.now() - recipe.started), recipe.attempts, assisted);
   OrchardAudio.play('power');
+  if (recipeStage >= 0) {
+    $('journey-ladder-progress').textContent = recipeStage === 2 ? 'Mastery ladder complete' : 'Step ' + (recipeStage + 1) + ' cleared';
+    $('journey-ladder').textContent = recipeStage === 2 ? 'Finish ladder' : 'Next ladder board';
+  }
 }
+$('journey-ladder').addEventListener('click', () => {
+  if (recipeStage < 0) recipeStage = 0;
+  else if (recipe.done && recipeStage < 2) recipeStage++;
+  else {
+    if (recipe.done && recipeStage === 2) window.journeyMastery?.($('forge-recipe-kind').value, $('forge-recipe-fruit').value);
+    recipeStage = -1;
+    $('journey-ladder-progress').textContent = '';
+  }
+  resetRecipe();
+});
 $('home-recipes').addEventListener('click', () => {
   $('home').close();
   resetRecipe();

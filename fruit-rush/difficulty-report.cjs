@@ -11,7 +11,7 @@ for (let id = 1; id <= engine.TOTAL; id++) {
   for (const item of strategies) if (item.won) summary.clearCounts[item.bias]++;
   const clears = strategies.filter(item => item.won);
   if (clears.length <= 1 || clears.every(item => item.remaining <= 2)) {
-    summary.narrow.push({ id, strategies });
+    summary.narrow.push({ id, openings: engine.legalMoves(engine.generate(id).board).length, strategies });
   }
 }
 const header = 'Difficulty probe: ' + summary.levels + ' campaign boards, three fixed strategies, ' +

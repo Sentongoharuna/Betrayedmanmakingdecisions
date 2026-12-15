@@ -1,0 +1,111 @@
+package com.haruna.fruitrush.smoke;
+
+import android.app.Activity;
+import android.app.Instrumentation;
+import android.content.Intent;
+import android.os.Bundle;
+import android.os.SystemClock;
+import android.view.View;
+import android.view.ViewGroup;
+import android.webkit.WebView;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+public final class UpgradeSmoke extends Instrumentation {
+    private WebView game;
+
+    @Override
+    public void onCreate(Bundle arguments) {
+        super.onCreate(arguments);
+        start();
+    }
+
+    @Override
+    public void onStart() {
+        Bundle result = new Bundle();
+        try {
+            testUpgrade();
+            result.putString("stream", "Fruit Rush smoke passed: v1.14 save restore, profile isolation and timed clear.\n");
+            finish(Activity.RESULT_OK, result);
+        } catch (Exception | AssertionError error) {
+            result.putString("stream", "Fruit Rush smoke failed: " + error + "\n");
+            finish(Activity.RESULT_CANCELED, result);
+        }
+    }
+
+    private void testUpgrade() throws Exception {
+        Intent launch = new Intent().setClassName("com.haruna.fruitrush", "com.haruna.fruitrush.FruitRushActivity")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        Activity activity = startActivitySync(launch);
+        runOnMainSync(() -> game = locateWebView(activity.getWindow().getDecorView()));
+        if (game == null) throw new AssertionError("Game WebView missing");
+
+        await("initial Home", "document.getElementById('home')?.open");
+        click("home-backup");
+        String fixture = "{\"format\":\"Fruit Rush\",\"version\":1,\"savedAt\":\"2026-12-14T12:00:00.000Z\"," +
+                "\"progress\":{\"1\":3},\"supplies\":{\"water\":2,\"settings\":{\"timed\":true,\"effects\":false}," +
+                "\"journal\":{\"coins\":29,\"scores\":{\"1\":310},\"coinClaims\":[\"campaign:1\"]}},\"run\":null}";
+        evaluate("window.fruitBackupReceived(" + JSONObject.quote(fixture) + ")");
+        await("save comparison", "!document.getElementById('backup-comparison').hidden");
+        click("backup-confirm");
+        await("v1.14 progress restored", "typeof progress !== 'undefined' && progress[1] === 3 && journal.coins === 29 && document.getElementById('home').open");
+
+        click("home-harvest");
+        click("harvest-profile-new");
+        await("new profile clean", "typeof profileBook !== 'undefined' && profileBook.active !== 'main' && " +
+                "Object.keys(progress).length === 0 && journal.coins === 0 && document.getElementById('home').open");
+        click("home-harvest");
+        evaluate("document.getElementById('harvest-profile').value = 'main'; document.getElementById('harvest-profile').dispatchEvent(new Event('change'))");
+        await("original profile kept", "typeof profileBook !== 'undefined' && profileBook.active === 'main' && progress[1] === 3 && document.getElementById('home').open");
+        click("home-play");
+        await("timed board", "!document.getElementById('level-clock').hidden && activeRun.deadline > Date.now()");
+        JSONArray moves = new JSONArray(evaluate("engine.generate(2).solution"));
+        for (int index = 0; index < moves.length(); index++) {
+            if ("true".equals(evaluate("document.getElementById('result').open"))) break;
+            JSONArray pair = moves.getJSONArray(index);
+            evaluate("document.querySelectorAll('#board .cell')[" + pair.getInt(0) + "].click(); " +
+                    "document.querySelectorAll('#board .cell')[" + pair.getInt(1) + "].click()");
+            await("animated move settled", "!busy");
+        }
+        await("timed Review", "document.getElementById('result').open && progress[2] > 0 && !document.getElementById('review-time').hidden");
+    }
+
+    private static WebView locateWebView(View view) {
+        if (view instanceof WebView) return (WebView) view;
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int index = 0; index < group.getChildCount(); index++) {
+                WebView child = locateWebView(group.getChildAt(index));
+                if (child != null) return child;
+            }
+        }
+        return null;
+    }
+
+    private void click(String id) throws InterruptedException {
+        evaluate("document.getElementById(" + JSONObject.quote(id) + ").click()");
+    }
+
+    private String evaluate(String script) throws InterruptedException {
+        CountDownLatch done = new CountDownLatch(1);
+        AtomicReference<String> value = new AtomicReference<>();
+        game.post(() -> game.evaluateJavascript(script, response -> {
+            value.set(response);
+            done.countDown();
+        }));
+        if (!done.await(15, TimeUnit.SECONDS)) throw new AssertionError("WebView callback timed out");
+        return value.get();
+    }
+
+    private void await(String description, String condition) throws InterruptedException {
+        long deadline = SystemClock.uptimeMillis() + 20000;
+        while (SystemClock.uptimeMillis() < deadline) {
+            if ("true".equals(evaluate(condition))) return;
+            SystemClock.sleep(200);
+        }
+        throw new AssertionError(description);
+    }
+}

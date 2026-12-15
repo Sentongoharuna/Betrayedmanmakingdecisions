@@ -122,6 +122,25 @@ async function run() {
         await page.locator('#home[open]').waitFor();
         await page.locator('#home-harvest').click();
         assert.equal(await page.locator('#harvest-profile-name').inputValue(), 'Player 2');
+        await page.locator('#journey-layout').selectOption('tabletop');
+        assert.equal(await page.locator('body').getAttribute('data-journey-layout'), 'tabletop');
+        await page.locator('#journey-partner').selectOption('main');
+        await page.locator('#journey-captions').check();
+        await page.locator('#harvest-back').click();
+        await page.locator('#home-routes').click();
+        await page.locator('#route-kind').selectOption('pollinate');
+        await page.locator('#route-practice').click();
+        await page.locator('#harvest-preview-practice').click();
+        await page.locator('#journey-step-mode').click();
+        const [first, second] = game.routeLevel(game.generate(1), 'pollinate').solution[0];
+        await cells.nth(first).click();
+        await cells.nth(second).click();
+        await page.locator('#journey-step-next').waitFor();
+        assert.match(await page.locator('#journey-cue').textContent(), /Fruit matched|Fruit power/);
+        await page.locator('#journey-step-rest').click();
+        await page.waitForFunction(() => !document.getElementById('retry').disabled);
+        assert.match(await page.locator('.harvest-timeline').textContent(), /Blossom 2/);
+
       }
       assert.deepEqual(errors, [], name + ' browser errors');
       await page.close();
