@@ -147,7 +147,7 @@ jobs:
           api-level: 34
           arch: x86_64
           target: google_apis
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -feature -Vulkan
+          emulator-options: -no-window -gpu lavapipe -no-snapshot -noaudio -no-boot-anim -skin 720x1280 -dpi-device 320
           disable-animations: true
           script: bash fruit-rush/android/smoke/run.sh
       - name: Upload Android APK

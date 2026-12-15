@@ -62,7 +62,10 @@ final class PearlDevice implements SensorEventListener {
             if(best==null||m.getRefreshRate()>best.getRefreshRate())best=m;
         }
         WindowManager.LayoutParams p=w.getAttributes();
-        int target=best==null?0:best.getModeId();
+        // Leave the display alone if the OS has already selected the best
+        // native mode, including devices with a single 60 Hz configuration.
+        int target=best==null || (best.getModeId()==current.getModeId() && p.preferredDisplayModeId==0)
+                ? 0 : best.getModeId();
         if(p.preferredDisplayModeId!=target){
             p.preferredDisplayModeId=target;w.setAttributes(p);
         }
