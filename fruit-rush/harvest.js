@@ -9,7 +9,9 @@
   const recipes = extras.recipes ?? {};
   const comebacks = new Map(extras.comebacks ?? []);
   const beta = new Map(extras.beta ?? []);
-  const newerRoutes = new Set(Object.keys(engine.routeModes).slice(-37));
+  // Keep first-play teaching screens for every route introduced since Bridge.
+  const routeList = Object.keys(engine.routeModes);
+  const newerRoutes = new Set(routeList.slice(routeList.indexOf('bridge')));
   let lastFailure;
   let outfit = extras.outfit ?? 'classic';
   let heat = window.OrchardDevice?.thermalStatus?.() ?? 0;
