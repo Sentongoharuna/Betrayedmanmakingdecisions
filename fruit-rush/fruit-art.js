@@ -57,6 +57,24 @@ const FruitArt = (() => {
     ctx.stroke(new Path2D(path));
   }
 
+  function dew(ctx, x, y, size) {
+    const highlight = ctx.createRadialGradient(x - size * .32, y - size * .4, 0, x, y, size);
+    highlight.addColorStop(0, '#fffde8e5');
+    highlight.addColorStop(.27, '#fff7db83');
+    highlight.addColorStop(.64, '#e8ffd01a');
+    highlight.addColorStop(1, '#342b5b75');
+    oval(ctx, x, y, size, size * 1.18, -.18, highlight);
+    oval(ctx, x - size * .22, y + size * .44, size * .32, size * .12, -.35, '#fffee2aa');
+  }
+
+  const dewPoints = [
+    [[31,37,1.6],[70,42,1.7],[56,74,1.8]], [[32,56,2.3],[65,33,1.8],[68,52,1.55]],
+    [[36,52,1.95],[62,39,2.4],[58,73,1.4]], [[35,48,2.3],[70,49,1.7],[37,66,1.1]],
+    [[27,61,1.9],[61,52,2.1],[61,72,1.5]], [[31,54,2.05],[67,38,1.75],[65,62,1.3]],
+    [[36,59,1.7],[55,37,1.65],[59,58,2.1]], [[31,46,1.4],[61,33,1.7],[54,69,1.4]],
+    [[36,58,1.7],[56,49,1.25],[63,71,2.2]]
+  ];
+
   function normalFruit(ctx, id) {
     shape(ctx, fruitPaths[id], shade(ctx, colors[id]));
     if (id === 0) {
@@ -86,6 +104,9 @@ const FruitArt = (() => {
   function watermelon(ctx) {
     shape(ctx, 'M47 19Q50 15 53 19L90 69Q93 75 87 80Q50 100 13 80Q7 75 10 69Z',
       shade(ctx, ['#baf49d', '#5bad59', '#206946'], 30, 58, 62));
+    for (const x of [25, 39, 59, 74]) {
+      line(ctx, 'M' + x + ' 76q1 4 4 7', '#145747a3', 1.7);
+    }
     shape(ctx, 'M48 22Q50 19 52 22L85 69Q50 89 15 69Z', '#ffefab');
     shape(ctx, 'M49 24H51L81 68Q50 83 19 68Z', shade(ctx, colors[6], 36, 48, 55));
     for (const [x, y, rotation] of [[49,36,0],[42,49,-.3],[58,48,.3],[32,62,-.45],[48,63,-.12],[65,61,.43],[56,69,.2]]) {
@@ -126,10 +147,10 @@ const FruitArt = (() => {
 
   function render(id) {
     const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 240;
+    canvas.width = canvas.height = 360;
     const ctx = canvas.getContext('2d');
     if (!ctx || typeof Path2D === 'undefined') return null;
-    ctx.scale(2.4, 2.4);
+    ctx.scale(3.6, 3.6);
     ctx.shadowColor = '#1a101e6e';
     ctx.shadowBlur = 3;
     ctx.shadowOffsetY = 2;
@@ -137,6 +158,9 @@ const FruitArt = (() => {
     else if (id === 6) watermelon(ctx);
     else if (id === 7) grapeCluster(ctx);
     else pineapple(ctx);
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
+    for (const [x, y, size] of dewPoints[id]) dew(ctx, x, y, size);
     return canvas.toDataURL('image/png');
   }
 

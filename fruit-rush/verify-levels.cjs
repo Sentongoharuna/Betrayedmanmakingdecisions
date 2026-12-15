@@ -23,11 +23,17 @@ for (let id = 1; id <= engine.TOTAL; id++) {
     if (engine.complete(state)) break;
   }
   assert.ok(engine.complete(state), 'Unmet objectives at level ' + id);
+  assert.ok(engine.trialValue(state, level.field.trial) >= level.field.trial.target, 'Field trial unreachable at level ' + id);
+  const assisted = engine.createState(level);
+  engine.applyAdvantage(assisted, level.field.advantage);
+  assert.deepEqual(assisted.board.map(engine.color), level.board.map(engine.color));
+  if (level.field.advantage.type === 'moves') assert.equal(assisted.moves, level.moves + 1);
+  else assert.equal(engine.power(assisted.board[level.field.advantage.cell]), engine.LINE);
   assert.ok(state.moves >= 0, 'Move limit exceeded at level ' + id);
 }
 assert.throws(() => engine.generate(0), RangeError);
 assert.throws(() => engine.generate(10001), RangeError);
-console.log('Verified 10,000 distinct starting boards and winning routes within the move limits.');
+console.log('Verified 10,000 distinct starting boards with achievable field trials and valid optional advantages.');
 
 const powerLevel = engine.generate(19);
 const powerState = engine.createState(powerLevel);
@@ -255,3 +261,29 @@ for (const [color, expected] of [[engine.PINEAPPLE, 24], [engine.MELON, 24], [2,
 }
 assert.equal(engine.seedGiant(engine.createState(giantLevel), engine.GRAPE), false);
 console.log('Verified rank thresholds, one-time rewards across reloads, and all three Giant Fruit blasts.');
+
+const demoLevels = [1, 1, 1, 1, 1, 13, 16, 18, 22];
+for (const [fruit, id] of demoLevels.entries()) {
+  const level = engine.generate(id);
+  const patterns = [];
+  for (const [mode, talent] of engine.TALENTS.entries()) {
+    const state = engine.createState(level);
+    assert.equal(engine.seedGiant(state, fruit, mode), true);
+    const seed = state.board.findIndex(tile => engine.power(tile) === talent);
+    assert.ok(seed >= 0);
+    const match = engine.legalMoves(state.board).find(pair => pair.includes(seed));
+    const destination = match.find(cell => cell !== seed);
+    const outcome = engine.play(state, ...match, true);
+    assert.ok(outcome.frames[1].blasts.includes(destination));
+    assert.ok(outcome.frames[1].hits.length > 1);
+    patterns.push(outcome.frames[1].hits.sort((a, b) => a - b));
+  }
+  assert.notDeepEqual(patterns[0], patterns[1], guide.fruits[fruit].name + ' needs distinct talents');
+}
+assert.equal(engine.generateDaily(20000).field, undefined);
+const trialSave = { journal: journalEngine.read(), giants: 0 };
+assert.equal(journalEngine.awardTrial(trialSave, 5000), true);
+trialSave.journal = journalEngine.read(JSON.parse(JSON.stringify(trialSave.journal)));
+assert.equal(journalEngine.awardTrial(trialSave, 5000), false);
+assert.equal(trialSave.giants, 1);
+console.log('Verified all 18 talent patterns, saved trial rewards, and unchanged Daily Orchard rules.');

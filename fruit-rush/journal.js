@@ -47,6 +47,8 @@ const FruitJournal = (() => {
     }
     return {
       scores: wins,
+      trials: [...new Set((Array.isArray(raw.trials) ? raw.trials : []).filter(id => Number.isInteger(id) && id >= 1 && id <= 10000))],
+      talentDrills: [...new Set((Array.isArray(raw.talentDrills) ? raw.talentDrills : []).filter(id => Number.isInteger(id) && id >= 0 && id < guide.fruits.length * 2))],
       cascade: valid(raw.cascade) ? raw.cascade : 0,
       fusions: valid(raw.fusions) ? raw.fusions : 0,
       cleanLevels: Array.isArray(raw.cleanLevels) ? [...new Set(raw.cleanLevels.filter(id => Number.isInteger(id) && id >= 1 && id <= 10000))] : [],
@@ -135,7 +137,14 @@ const FruitJournal = (() => {
     return earned;
   }
 
-  return { recordPerformance, skillTrack, awardSkill, milestones, fruitTarget, read, dayNumber, recordDaily, recordFruit, stats, claim };
+  function awardTrial(supplies, level) {
+    if (supplies.journal.trials.includes(level)) return false;
+    supplies.journal.trials.push(level);
+    supplies.giants++;
+    return true;
+  }
+
+  return { awardTrial, recordPerformance, skillTrack, awardSkill, milestones, fruitTarget, read, dayNumber, recordDaily, recordFruit, stats, claim };
 })();
 
 if (typeof module !== 'undefined') module.exports = FruitJournal;

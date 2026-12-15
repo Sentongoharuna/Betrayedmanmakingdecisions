@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#102728">
-  <title>Fruit Rush — Orchard Champions</title>
+  <title>Fruit Rush — Orchard Field Trials</title>
   <link rel="stylesheet" href="style.css">
   <script defer src="fruit-guide.js"></script>
   <script defer src="engine.js"></script>
@@ -18,7 +18,7 @@
   <canvas id="landscape" aria-hidden="true"></canvas>
   <main class="shell">
     <header class="top">
-      <div class="brand"><span class="brand-mark" aria-hidden="true"><span class="fruit" data-color="0"></span></span><div><h1>Fruit Rush</h1><p>Orchard Champions</p></div></div>
+      <div class="brand"><span class="brand-mark" aria-hidden="true"><span class="fruit" data-color="0"></span></span><div><h1>Fruit Rush</h1><p>Orchard Field Trials</p></div></div>
       <div class="navigation"><button id="sound" aria-pressed="false">Sound off</button><button class="map-button" id="map-open">▦ <span>Adventure map</span></button></div>
     </header>
     <nav class="journey" aria-label="Play sequence">
@@ -37,7 +37,7 @@
     <nav class="events" aria-label="Game modes and rewards">
       <button id="daily-open"><span aria-hidden="true">☀</span><strong>Daily Orchard</strong><small id="daily-pill"></small></button>
       <button id="journal-open"><span aria-hidden="true">★</span><strong>Harvest Journal</strong><small id="journal-pill"></small></button>
-      <button id="guide-open"><span aria-hidden="true">❋</span><strong>Fruit Guide</strong><small>Nutrition</small></button>
+      <button id="guide-open"><span aria-hidden="true">❋</span><strong>Fruit Guide</strong><small>Talents and nutrition</small></button>
     </nav>
     <section class="game-layout">
       <div class="play-area">
@@ -56,6 +56,7 @@
           <p id="message" role="status"></p>
           <button id="retry">↻ Restart</button>
         </div>
+        <div class="trial-card" id="live-trial" hidden><span id="live-trial-title"></span><strong id="live-trial-value"></strong><progress id="live-trial-meter" aria-label="Field trial progress"></progress></div>
         <div class="toolbelt" aria-label="Boosters">
           <button id="harvest" aria-pressed="false"><span aria-hidden="true">✹</span> Harvest <b id="harvest-count">0</b></button>
           <button id="replant"><span aria-hidden="true">⟳</span> Replant <b id="replant-count">0</b></button>
@@ -83,7 +84,7 @@
   </main>
 
   <dialog id="home" aria-labelledby="home-title">
-    <div class="dialog-head"><h2 id="home-title">Orchard Champions</h2><button id="home-close" aria-label="Close Home">×</button></div>
+    <div class="dialog-head"><h2 id="home-title">Orchard Field Trials</h2><button id="home-close" aria-label="Close Home">×</button></div>
     <p id="home-next"></p>
     <button class="rank-entry" id="home-rank"></button>
     <div class="journey-settings" aria-label="Play settings">
@@ -93,9 +94,18 @@
       <button type="button" data-setting="particles" aria-pressed="true">Sparkles and confetti <b>On</b></button>
       <button type="button" data-setting="sound" aria-pressed="false">Sound effects <b>Off</b></button>
       <button type="button" data-setting="music" aria-pressed="false">Orchard music <b>Off</b></button>
+      <button type="button" data-setting="symbols" aria-pressed="false">Fruit symbols <b>Off</b></button>
+      <button type="button" data-setting="trials" aria-pressed="true">Live field trial tracker <b>On</b></button>
       <button type="button" data-setting="haptics" aria-pressed="false">Vibration <b>Off</b></button>
     </div>
-    <div class="result-actions"><button id="home-workshop">Fusion Workshop</button><button id="home-map">Adventure map</button><button id="home-play">Continue</button></div>
+    <details class="play-options">
+      <summary>More play settings</summary>
+      <label>Swap controls <select data-option="input"><option value="both">Swipe and tap</option><option value="tap">Tap only</option><option value="swipe">Swipe or keyboard</option></select></label>
+      <label>Animation pace <select data-option="pace"><option value="normal">Standard</option><option value="slow">Relaxed</option><option value="fast">Quick</option></select></label>
+      <label>Effects volume <input data-option="effectsVolume" type="range" min="0" max="100" step="5"></label>
+      <label>Music volume <input data-option="musicVolume" type="range" min="0" max="100" step="5"></label>
+    </details>
+    <div class="result-actions home-links"><button id="home-guide">Fruit talents</button><button id="home-daily">Daily Orchard</button><button id="home-basket">Booster basket</button><button id="home-brief">Plan current level</button><button id="home-workshop">Fusion Workshop</button><button id="home-map">Adventure map</button><button id="home-play">Continue</button></div>
   </dialog>
 
   <dialog id="workshop" aria-labelledby="workshop-title">
@@ -166,6 +176,22 @@
     <div class="dialog-head"><h2 id="guide-title">Fruit Guide</h2><button id="guide-close" aria-label="Close Fruit Guide">×</button></div>
     <p>Nutrition amounts are per 100 g of raw fruit. Each grade measures the listed nutrient or water content within its group.</p>
     <p>On nutrition levels, clear fruit from the target group to score points. A earns 3, B earns 2, and C earns 1.</p>
+    <section class="talent-panel" aria-labelledby="talent-title">
+      <h3 id="talent-title">Fruit talents and practice</h3>
+      <div class="talent-selects">
+        <label>Fruit <select id="talent-fruit"></select></label>
+        <label>Preferred talent <select id="talent-mode"></select></label>
+      </div>
+      <div class="talent-detail">
+        <div id="talent-portrait" aria-hidden="true"></div>
+        <div><strong id="talent-name"></strong><p id="talent-help"></p><p id="talent-achievement"></p></div>
+      </div>
+      <button id="talent-practice" type="button">Practise selected talent</button>
+      <div id="talent-drill-wrap" hidden>
+        <p id="talent-status" role="status"></p>
+        <div id="talent-drill" role="group" aria-label="Talent practice board"></div>
+      </div>
+    </section>
     <div id="fruit-guide-list"></div>
     <p><a href="https://www.ars.usda.gov/ARSUserFiles/80400535/Data/SR/SR28/reports/sr28fg09.pdf" target="_blank" rel="noopener noreferrer">USDA fruit nutrient data</a></p>
   </dialog>
@@ -174,6 +200,12 @@
     <div class="dialog-head"><h2 id="brief-title"></h2><button id="brief-close" aria-label="Close mission briefing">×</button></div>
     <p id="brief-info"></p>
     <div id="brief-goals" class="brief-goals"></div>
+    <section class="trial-card brief-trial" id="brief-trial" aria-labelledby="brief-trial-title">
+      <strong id="brief-trial-title">Field trial</strong>
+      <p id="brief-terrain"></p>
+      <p id="brief-trial-task"></p>
+      <label><input id="brief-advantage" type="checkbox"><span id="brief-advantage-name"></span></label>
+    </section>
     <label class="brief-booster" id="brief-booster">
       <input id="brief-seed" type="checkbox">
       <span><strong>Seed a Crossbeam</strong><small>Start with a powered fruit. Costs 1 Harvest booster.</small></span>
@@ -183,6 +215,7 @@
       <div>
         <label for="brief-giant"><strong>Plant Giant Fruit</strong> <small id="giant-balance"></small></label>
         <select id="brief-giant"></select>
+        <label id="brief-style-label" hidden>Attack style <select id="brief-style"></select></label>
         <small id="giant-help"></small>
       </div>
     </div>
@@ -204,8 +237,10 @@
       <div><dt>Power fusions</dt><dd id="review-fusions"></dd></div>
     </dl>
     <div id="review-goals" class="brief-goals"></div>
+    <p class="trial-card" id="review-trial" hidden></p>
     <button id="result-rescue" hidden>Use +3 moves</button>
     <div class="result-actions">
+      <button id="result-home">Home</button>
       <button id="result-map">Level map</button>
       <button id="result-play"></button>
     </div>

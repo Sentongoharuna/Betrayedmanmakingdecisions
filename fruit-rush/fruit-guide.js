@@ -24,12 +24,33 @@ const FruitGuide = (() => {
     return { ...fruit, grade, points: { A: 3, B: 2, C: 1 }[grade] };
   });
 
+  const talents = [
+    ['✿', ['Petal Cross', 'Clear the full row and column', (x, y) => x === 0 || y === 0],
+      ['Petal Ring', 'Clear a ring two tiles from the fruit', (x, y) => Math.max(x, y) === 2]],
+    ['◒', ['Sun Columns', 'Clear three adjacent columns', x => x <= 1],
+      ['Sun Rays', 'Clear both diagonals across the board', (x, y) => x === y]],
+    ['⬡', ['Guava Grove', 'Clear a 5 × 5 area', (x, y) => x <= 2 && y <= 2],
+      ['Guava Roots', 'Clear a diamond reaching three tiles', (x, y) => x + y <= 3]],
+    ['◐', ['Plum Tide', 'Clear two outer rows and the centre row', (_, y) => y === 0 || y === 2],
+      ['Plum Banks', 'Clear two outer columns and the centre column', x => x === 0 || x === 2]],
+    ['✦', ['Berry Stars', 'Clear every blueberry and the landing tile', (x, y, same) => same || x + y === 0],
+      ['Berry Orbit', 'Clear eight spokes within two tiles', (x, y) => Math.max(x, y) <= 2 && (x === y || x === 0 || y === 0)]],
+    ['♥', ['Peach Grove', 'Clear a wide 7 × 3 patch', (x, y) => x <= 3 && y <= 1],
+      ['Peach Rise', 'Clear a tall 3 × 7 patch', (x, y) => x <= 1 && y <= 3]],
+    ['▲', ['Melon Wave', 'Clear three adjacent rows', (_, y) => y <= 1],
+      ['Melon Rind', 'Clear the outside edge of a 7 × 7 area', (x, y) => Math.max(x, y) === 3]],
+    ['✤', ['Grape Clusters', 'Clear grapes and the tiles beside each grape', (_, __, same, nearby) => same || nearby],
+      ['Grape Trellis', 'Clear alternate tiles in a 5 × 5 area', (x, y) => x <= 2 && y <= 2 && (x + y) % 2 === 0]],
+    ['♛', ['Crown Points', 'Clear the centre and four 2 × 2 corner patches nearby', (x, y) => x + y === 0 || x >= 1 && x <= 2 && y >= 1 && y <= 2],
+      ['Crown Sweep', 'Clear an upright and both diagonals across the board', (x, y) => x === 0 || x === y]]
+  ].map(([symbol, first, second]) => ({ symbol, modes: [first, second].map(([name, help, hit]) => ({ name, help, hit })) }));
+
   function points(counts, group) {
     return fruits.reduce((sum, fruit, index) =>
       fruit.group === group ? sum + (counts[index] || 0) * fruit.points : sum, 0);
   }
 
-  return { groups, fruits, points };
+  return { groups, fruits, talents, points };
 })();
 
 if (typeof module !== 'undefined') module.exports = FruitGuide;

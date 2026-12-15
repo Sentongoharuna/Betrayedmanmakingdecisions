@@ -18,6 +18,8 @@ const OrchardAudio = (() => {
   let beat = 0;
   let effectsOn = false;
   let musicOn = false;
+  let effectsVolume = 1;
+  let musicVolume = 1;
 
   function init() {
     const Audio = window.AudioContext || window.webkitAudioContext;
@@ -40,8 +42,8 @@ const OrchardAudio = (() => {
 
   function applyGains() {
     if (!ctx) return;
-    effects.gain.setTargetAtTime(effectsOn ? .63 : 0, ctx.currentTime, .022);
-    music.gain.setTargetAtTime(musicOn && !document.hidden ? .34 : 0, ctx.currentTime, .045);
+    effects.gain.setTargetAtTime(effectsOn ? .63 * effectsVolume : 0, ctx.currentTime, .022);
+    music.gain.setTargetAtTime(musicOn && !document.hidden ? .34 * musicVolume : 0, ctx.currentTime, .045);
   }
 
   function tone(bus, frequency, start, length, volume, wave = 'sine', end = frequency) {
@@ -110,6 +112,8 @@ const OrchardAudio = (() => {
   function configure(settings) {
     effectsOn = settings.effects;
     musicOn = settings.music;
+    effectsVolume = settings.effectsVolume;
+    musicVolume = settings.musicVolume;
     if (!musicOn || document.hidden) stopMusic();
     applyGains();
     trackMusic();
