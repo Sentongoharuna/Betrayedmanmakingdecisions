@@ -140,6 +140,84 @@ async function verifyRoundLimits(browser,url) {
   } finally {await p.close();}
 }
 
+async function verifyDashboard(browser,url) {
+  const p=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'});
+  const errors=[];
+  p.on('pageerror',e=>{errors.push(e.message);console.error(e.stack);});
+  const shot=name=>p.screenshot({path:path.join(target,'dashboard-'+name+'.png')});
+  const settled=()=>p.waitForFunction(()=>!busy && document.getElementById('dash-gauge').textContent!=='…',null,{timeout:8000});
+  try {
+    await p.goto(url);
+    await p.locator('#home-how').click();
+    await p.locator('#dash-lesson').waitFor();
+    assert.equal(await p.evaluate(()=>!activeRun.deadline && !state.swaps),true);
+    await shot('lesson');
+    const tile=n=>p.locator('#demo-grid button').nth(n);
+    await tile(1).click(); await tile(5).click();
+    assert.equal(await p.locator('#demo-grid .demo-match').count(),3);
+    await shot('match');
+    await p.locator('#demo-next').click();
+    await p.locator('#demo-replay').click();
+    assert.deepEqual(await p.locator('#demo-grid .demo-match .fruit').evaluateAll(els=>els.map(e=>e.dataset.color)),['4','4','4']);
+    await p.locator('#demo-next').click();
+    const from=await tile(2).boundingBox(),to=await tile(6).boundingBox();
+    await p.mouse.move(from.x+from.width/2,from.y+from.height/2);
+    await p.mouse.down();await p.mouse.move(to.x+to.width/2,to.y+to.height/2);await p.mouse.up();
+    assert.equal(await p.locator('#demo-grid .demo-match').count(),4);
+    await p.locator('#dash-close').click();
+    await p.locator('#home-play').click();await settled();
+    assert.equal(await p.locator('#dash-percent').textContent(),'0%');
+    assert.match(await p.locator('#dash-win').textContent(),/24 trials/);
+    await p.locator('#dash-show').click();
+    await p.locator('#dash-arrow').waitFor();
+    const pair=await p.evaluate(()=>hinted.slice());
+    assert.equal(await p.evaluate(()=>state.swaps===0 && !!engine.play(engine.cloneState(state),...hinted)),true);
+    await shot('arrow');
+    for(const i of pair) await p.locator('#board .cell').nth(i).click();
+    await p.waitForFunction(()=>!busy && state.swaps===1);await settled();
+    assert.equal(await p.evaluate(()=>document.getElementById('dash-arrow').hidden && state.moves===19 &&
+      parseInt(document.getElementById('dash-percent').textContent)>0),true);
+    await shot('after-swap');
+    const snapshot=await p.evaluate(()=>[state.board,state.moves,state.score,state.swaps,activeRun.deadline]);
+    await p.locator('#dash-estimate').click();
+    await p.locator('#dash-stats').waitFor();
+    await shot('performance');
+    await p.locator('#dash-lesson-tab').click();
+    await p.locator('#demo-replay').click();
+    await p.waitForTimeout(350);
+    await p.locator('#dash-back').click();
+    await p.waitForFunction(prev=>activeRun.deadline>prev+250,snapshot[4]);
+    assert.deepEqual(await p.evaluate(()=>[state.board,state.moves,state.score,state.swaps]),snapshot.slice(0,4));
+    await p.evaluate(()=>{toggleSetting('hints');});
+    assert.equal(await p.locator('#dash-show').isVisible(),false);
+    await p.evaluate(()=>{toggleSetting('hints');start(4);});
+    await settled();
+    await shot('targets');
+    await p.evaluate(()=>{start(1);activeRun.deadline=Date.now()+14000;window.orchardClock.check();});
+    await settled();
+    assert.equal(await p.locator('#dash-win').textContent(),'0/24 trials');
+    await shot('pressure');
+    await p.evaluate(async()=>{
+      start(1);
+      for(const pair of level.solution.slice(0,-1))await trySwap(...pair);
+    });
+    await settled();
+    assert.equal(await p.locator('#dash-win-label').textContent(),'Win now');
+    await p.locator('#dash-show').click();
+    await shot('winning-swap');
+    assert.equal(await p.evaluate(()=>{const s=engine.cloneState(state);return !!engine.play(s,...hinted)&&engine.complete(s);}),true);
+    await p.evaluate(()=>{start(9900);supplies.options.language='lg';window.updateOrchardLanguage();});
+    await settled();await shot('luganda');
+    assert.equal(await p.locator('#dash-how').textContent(),'Enzannya');
+    await p.evaluate(()=>{supplies.options.language='en';window.updateOrchardLanguage();start(10000);});
+    await settled();
+    assert.equal(await p.locator('#flow-next').textContent(),'Review');
+    await shot('final');
+    assert.deepEqual(errors,[]);
+    console.log('Dashboard interaction verified: tap and swipe lessons, pause and resume, hint arrow, live progress, time-aware trials, winning move, Luganda and last level.');
+  } finally { await p.close(); }
+}
+
 async function run() {
   fs.mkdirSync(target, { recursive: true });
   const html = fs.readFileSync(file);
@@ -158,6 +236,7 @@ async function run() {
     browser = await chromium.launch({ executablePath: process.env.CHROME_BIN ?? '/usr/bin/chromium',
       headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
     const url = 'http://127.0.0.1:' + server.address().port;
+    await verifyDashboard(browser,url);
     await verifyRoundLimits(browser,url);
     for (const { name, width, height } of layout) {
       const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' });
@@ -173,6 +252,7 @@ async function run() {
       assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width + 1, name + ' board fits viewport');
       assert.ok(await page.evaluate(() => !document.getElementById('level-clock').hidden &&
         activeRun.deadline - activeRun.startedAt === 120000 && state.moves === 20));
+      await page.waitForFunction(()=>document.getElementById('dash-gauge').textContent!=='…');
       await capture(page, name + '-board');
       if(name==='phone'){
         for(const w of [320,344,360,390]){
@@ -181,10 +261,15 @@ async function run() {
             .filter(el=>el.scrollWidth>el.clientWidth+1).map(el=>el.textContent));
           assert.deepEqual(clipped,[],w+'px phone menus fit');
           assert.ok(await page.evaluate(() => {
-            const boxes = ['.round-title','#level-clock','.moves'].map(q=>document.querySelector(q).getBoundingClientRect());
+            const boxes = ['.round-title','.live-score','#level-clock','.moves'].map(q=>document.querySelector(q).getBoundingClientRect());
             return boxes.every((r,i)=>r.width>0 && r.left>=0 && r.right<=innerWidth && (!i||r.left>=boxes[i-1].right))
               && ['time-caption','moves-caption'].every(id=>document.getElementById(id).offsetWidth>0);
           }), w+'px dual counters fit');
+          assert.ok(await page.evaluate(()=>['round-panel','dash-estimate','dash-progress','dash-flow','mobile-goals','dash-how','dash-show'].every(id=>{
+            const el=document.getElementById(id),r=el.getBoundingClientRect();
+            return r.left>=0 && r.right<=innerWidth+1 && el.scrollWidth<=el.clientWidth+2;
+          })),w+'px dashboard fits');
+          if(w===320)await page.screenshot({path:path.join(target,'dashboard-small.png')});
           if(w===344)await page.screenshot({path:path.join(target,'narrow-board.png')});
         }
       }

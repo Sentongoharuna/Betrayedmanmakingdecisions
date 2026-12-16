@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="style.css">
   <script defer src="fruit-guide.js"></script>
   <script defer src="engine.js"></script>
+  <script defer src="forecast.js"></script>
   <script defer src="crown-core.js"></script>
   <script defer src="grove-core.js"></script>
   <script defer src="scenery.js"></script>
@@ -48,6 +49,7 @@
   <script defer src="world.js"></script>
   <script defer src="crown.js"></script>
   <script defer src="showtime.js"></script>
+  <script defer src="dashboard.js"></script>
 </head>
 <body>
   <canvas id="landscape" aria-hidden="true"></canvas>
@@ -64,34 +66,46 @@
       <button id="step-play" type="button">Play</button>
       <button id="step-review" type="button" disabled>Review</button>
     </nav>
-    <section class="campaign" aria-label="Campaign progress">
-      <div><strong id="world">Orchard 1</strong> <span> / 100</span></div>
-      <div><strong id="progress">0</strong> <span>/ 10,000 cleared</span></div>
-      <progress id="orchard-progress" max="100" value="0" aria-label="Current orchard progress"></progress>
-    </section>
-    <nav class="events" aria-label="Game modes and rewards">
-      <button id="daily-open"><span aria-hidden="true">☀</span><strong>Daily Orchard</strong><small id="daily-pill"></small></button>
-      <button id="journal-open"><span aria-hidden="true">★</span><strong>Harvest Journal</strong><small id="journal-pill"></small></button>
-      <button id="guide-open"><span aria-hidden="true">❋</span><strong>Fruit Guide</strong><small>Talents and nutrition</small></button>
-    </nav>
     <section class="game-layout">
       <div class="play-area">
+        <section id="round-panel" aria-label="Level dashboard">
         <header class="level-header">
           <div class="round-title"><p id="region">SUNRISE GROVE</p><h2 id="level-title">Level 1</h2>
           <div class="level-tags"><span id="difficulty"></span><span id="practice-badge" hidden>Practice</span></div></div>
+          <div class="live-score"><span id="dash-score-caption">Score</span><strong id="live-score">0</strong></div>
           <div class="level-clock" id="level-clock" role="timer" hidden><span id="time-caption">Time</span> <strong id="time-left"></strong></div><span class="sr-status" id="clock-alert" aria-live="polite"></span>
           <div class="moves"><span id="moves-caption">Moves</span><strong id="moves">--</strong></div>
         </header>
-        <div id="jubilee-meter" aria-label="Score milestones"><progress id="jubilee-score" value="0" max="100" aria-label="Score milestones"></progress><span id="jubilee-stars" aria-hidden="true">☆ ☆ ☆</span><span id="jubilee-bonus" hidden></span></div>
+          <div class="dash-summary">
+            <button id="dash-progress" type="button" aria-haspopup="dialog">
+              <span><b id="dash-progress-label">Goal progress</b><strong id="dash-percent">0%</strong></span>
+              <span class="dash-rail"><i id="dash-fill"></i></span>
+            </button>
+            <button id="dash-estimate" type="button" aria-haspopup="dialog">
+              <span id="dash-gauge" aria-hidden="true"></span>
+              <span><b id="dash-win-label">Win estimate</b><strong id="dash-win">…</strong></span>
+              <span class="dash-chevron" aria-hidden="true">›</span>
+            </button>
+          </div>
+          <div class="mobile-status"><div class="mobile-goals" id="mobile-goals"></div></div>
+          <div id="dash-flow" aria-label="Level steps">
+            <span id="flow-match">Swap</span><i>›</i><span id="flow-goals">Goals</span><i>›</i><span id="flow-stars">Stars</span><i>›</i><span id="flow-next"></span>
+          </div>
+          <div class="dash-guide">
+            <div><b id="dash-kicker">Next goal</b><span id="dash-tip"></span></div>
+            <button id="dash-show" type="button">Show move</button>
+            <button id="dash-how" type="button" aria-haspopup="dialog">How to play</button>
+          </div>
+        </section>
         <p id="ghost-live" role="status" hidden></p><p id="weekly-split" role="status" hidden></p><span id="play-praise" class="sr-status" aria-live="polite"></span>
         <p id="journey-cue" class="journey-cue" hidden role="status"></p>
-        <div class="mobile-status"><div class="mobile-goals" id="mobile-goals"></div><div class="live-score">Score <strong id="live-score">0</strong></div></div>
         <p id="board-access-help" class="sr-status">Use arrow keys to move focus. Select a fruit, then select a neighbouring fruit to swap. Select the same fruit again to cancel.</p>
         <div hidden id="pearl-track" role="status"></div><div hidden id="market-live" role="status"></div>
         <section id="lost-board" hidden></section>
         <section id="garden-controls" class="garden-controls" hidden aria-label="Route choices"></section>
         <div class="board-frame">
           <div id="board" class="board" role="group" aria-describedby="board-access-help" aria-label="Fruit board, 8 by 8"></div>
+          <div id="dash-arrow" aria-hidden="true" hidden><span>➜</span></div>
           <div class="effects" id="effects" aria-hidden="true"></div>
         </div>
         <p id="valley-ghost-live" hidden role="status"></p>
@@ -139,11 +153,57 @@
         </details>
       </aside>
     </section>
+    <section class="campaign" aria-label="Campaign progress">
+      <div><strong id="world">Orchard 1</strong> <span> / 100</span></div>
+      <div><strong id="progress">0</strong> <span>/ 10,000 cleared</span></div>
+      <progress id="orchard-progress" max="100" value="0" aria-label="Current orchard progress"></progress>
+    </section>
+    <nav class="events" aria-label="Game modes and rewards">
+      <button id="daily-open"><span aria-hidden="true">☀</span><strong>Daily Orchard</strong><small id="daily-pill"></small></button>
+      <button id="journal-open"><span aria-hidden="true">★</span><strong>Harvest Journal</strong><small id="journal-pill"></small></button>
+      <button id="guide-open"><span aria-hidden="true">❋</span><strong>Fruit Guide</strong><small>Talents and nutrition</small></button>
+    </nav>
   </main>
+
+  <dialog id="dash-dialog" aria-labelledby="dash-dialog-title">
+    <div class="dialog-head"><h2 id="dash-dialog-title">How to play</h2><button id="dash-close" type="button" aria-label="Close">×</button></div>
+    <p id="dash-clock-note"></p>
+    <div class="dash-tabs">
+      <button id="dash-lesson-tab" type="button" aria-controls="dash-lesson">How to play</button>
+      <button id="dash-stats-tab" type="button" aria-controls="dash-stats">Performance</button>
+    </div>
+    <section id="dash-lesson">
+      <small id="demo-step"></small>
+      <h3 id="demo-title"></h3>
+      <p id="demo-instructions"></p>
+      <div id="demo-grid" role="group" aria-label="Try a swap"></div>
+      <p id="demo-feedback" role="status"></p>
+      <div class="dash-demo-controls">
+        <button id="demo-replay" type="button">Show me</button>
+        <button id="demo-next" type="button">Next lesson</button>
+      </div>
+      <div id="dash-rules"></div>
+    </section>
+    <section id="dash-stats" hidden>
+      <h3 id="dash-stats-level"></h3>
+      <div id="dash-metrics"></div>
+      <h3 id="dash-forecast-title"></h3>
+      <p id="dash-explain"></p>
+      <p id="dash-pace"></p>
+      <p id="dash-stars"></p>
+      <h3 id="dash-milestone-label">Score milestones</h3>
+        <div id="jubilee-meter" aria-label="Points milestones"><progress id="jubilee-score" value="0" max="100" aria-label="Points milestones"></progress><span id="jubilee-stars" aria-hidden="true">☆ ☆ ☆</span><span id="jubilee-bonus" hidden></span></div>
+      <p id="dash-milestone-note"></p>
+      <h3 id="dash-tasks-label">Remaining goals</h3>
+      <div id="dash-tasks"></div>
+    </section>
+    <button id="dash-back" type="button">Return to game</button>
+  </dialog>
 
   <dialog id="home" aria-labelledby="home-title">
     <div class="dialog-head"><h2 id="home-title">Fruit Rush</h2><button id="home-close" aria-label="Close Home">×</button></div>
     <p id="home-next"></p>
+    <button class="dash-learn" id="home-how" type="button">How to play · Try a swap</button>
     <button id="summit-open"><span aria-hidden="true">✦</span><span>Cloud Forest<small>Guardians · 3D fruit · Team Cup</small></span><b>›</b></button>
     <button id="pearl-open"><span id="pearl-icon"></span><span>Pearl Cup<small id="pearl-home">Four cities · Seasonal cards</small></span><b>›</b></button>
     <button id="market-open"><span id="market-cover"></span><span>Uganda Market Trail<small id="market-next">Four cities · collector cards · friends</small></span><span>›</span></button>
@@ -412,6 +472,7 @@
     <div class="dialog-head"><h2 id="brief-title"></h2><button id="brief-close" aria-label="Close mission briefing">×</button></div>
     <p id="brief-info"></p>
     <p id="brief-time"></p>
+    <button class="dash-learn" id="brief-how" type="button">How to play</button>
     <p id="brief-records"></p>
     <button id="brief-difficulty" type="button">Run board difficulty report</button><p id="brief-difficulty-status" role="status"></p><p id="brief-tutorial-caption"></p>
     <div class="expedition-actions"><button id="brief-race" type="button" hidden>Race saved run</button><button id="brief-shareboard" type="button">Challenge code</button></div>

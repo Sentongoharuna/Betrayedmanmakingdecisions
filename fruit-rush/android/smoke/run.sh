@@ -4,7 +4,7 @@ set -euo pipefail
 free -m
 adb shell wm size
 adb shell wm density
-adb install --no-incremental dist/Fruit-Rush-1.26.1.apk
+adb install --no-incremental dist/Fruit-Rush-1.26.2.apk
 adb install --no-incremental build/smoke/upgrade-smoke.apk
 adb logcat -v brief -s FruitRushTest:I AndroidRuntime:E chromium:E &
 log_pid=$!

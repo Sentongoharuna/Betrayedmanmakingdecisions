@@ -200,6 +200,7 @@ window.updateOrchardLanguage = () => {
     else button.querySelector('b').textContent = button.getAttribute('aria-pressed') === 'true' ? 'On' : 'Off';
   }
   window.orchardLocalizeRound?.();
+  window.playDashboard?.translate();
 };
 window.orchardLocalizeRound = () => {
   if (supplies.options.language !== 'lg') {
@@ -222,6 +223,7 @@ window.orchardLocalizeRound = () => {
 window.updateOrchardLanguage();
 
 let clockPoll;
+let lessonPause;
 let announced = new Set();
 function timeText(seconds) {
   return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
@@ -243,9 +245,10 @@ function paintTime(remaining, total) {
   clock.style.setProperty('--left', Math.min(100, 100 * remaining / Math.max(1, total)) + '%');
 }
 function tickClock() {
-  if (!activeRun?.deadline || finished || practice) return;
+  if (!activeRun?.deadline || finished || practice || lessonPause?.run === activeRun) return;
   const remaining = Math.max(0, Math.ceil((activeRun.deadline - (activeRun.endedAt ?? Date.now())) / 1000));
   paintTime(remaining, (activeRun.deadline - activeRun.startedAt) / 1000);
+  window.playDashboard?.time(remaining);
   if ([30, 10, 0].includes(remaining) && !announced.has(remaining)) {
     announced.add(remaining);
     window.journeyCue?.(remaining ? remaining + ' seconds remaining' : 'Countdown ended');
@@ -292,8 +295,26 @@ window.orchardClock = {
   sync: syncClock, stop: stopClock,
   allowance: (mission, ranked) => timeText(timeLimit(mission, ranked)),
   check: tickClock,
+  pauseLesson() {
+    if (!campaignRound() || !activeRun.deadline || busy || finished || lessonPause) return false;
+    tickClock();
+    if (finished) return false;
+    lessonPause = {run:activeRun, at:Date.now()};
+    stopClock();
+    return true;
+  },
+  resumeLesson() {
+    const pause = lessonPause;
+    lessonPause = null;
+    if (!pause || pause.run !== activeRun || finished) return;
+    const duration = Math.max(0, Date.now() - pause.at);
+    activeRun.startedAt += duration;
+    activeRun.deadline += duration;
+    persistSupplies();
+    syncClock(false);
+  },
   beforeMove() {
-    if (busy || finished) return false;
+    if (busy || finished || lessonPause?.run === activeRun) return false;
     if (!activeRun.deadline) syncClock(true);
     else tickClock();
     return !finished && state.moves > 0;
@@ -399,7 +420,7 @@ function enterNextLevel() {
   cancelQuickNext();
   $('result').close();
   start(next);
-  const header = $('level-title').closest('header');
+  const header = $('round-panel');
   if (header.getBoundingClientRect().top < 0 || board.getBoundingClientRect().bottom > innerHeight)
     header.scrollIntoView({block:'start',behavior:'instant'});
   if (!motionOff()) {

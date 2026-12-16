@@ -12,6 +12,14 @@ A profile saves the highest level reached separately from stars and clears. Only
 
 Match four in a line to create a Crossbeam, make a T or L for a Sunburst, or match five in a line for a Prism. Swapping a powered fruit activates it. Blasts can trigger other powered fruit. Prism clears the color of the fruit it swaps with. Harvest removes a tile and Replant refreshes the fruit layout. Both preserve your move count, and the daily basket replenishes supplies. Practice allows booster use without spending supplies.
 
+## Level dashboard
+
+The top panel shows the current score, time, moves, goals and the next action. Goal progress averages the fraction of each goal finished, with each capped at its target. Tap that percentage or the win estimate for score history, cascade, fusion and pace details. The star row shows the most stars still available from the move budget. A win awards three with six moves left, two with three through five, and one otherwise. Diamonds track score milestones separately.
+
+The estimate counts wins on 24 local copies of the current board. Twelve trials prefer goal gains and twelve try varied legal swaps. They use the same upcoming fruit and no additional boosters. The time budget starts at five seconds per swap and adapts to played moves. It describes those trials, without guaranteeing a result. Where a winning move exists or only one swap fits, the panel checks every legal pair instead. Show move points to one option without playing it. Home → Goal-aware hints controls this button.
+
+How to play is available in Home, Brief and Play. Practise with taps or swipes on three independent sample boards. Campaign time pauses while the dashboard dialog is open. Timed challenges continue. The Adventure map and Home navigation stay above the board. Orchard progress, the daily puzzle, journal and fruit guide are below the play area.
+
 ## Verify the campaign
 
 Run with Node.js:

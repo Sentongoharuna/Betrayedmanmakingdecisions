@@ -337,6 +337,7 @@ function renderBoard(values = state.board, crates = state.crates, hits = [], mov
   window.valleyTools?.();
   window.designsBoard?.();
   window.gardenBoard?.();
+  window.playDashboard?.point();
 }
 
 function aimedTalent(values) {
@@ -383,6 +384,7 @@ function drawGoals(container) {
 function updateProgress(score = state.score, values = state.goals.map(goal => engine.goalValue(state, goal))) {
   $('score').textContent = number(score);
   $('live-score').textContent = number(score);
+  window.playDashboard?.progress(values);
   for (const container of [$('goals'), $('mobile-goals')]) {
     [...container.children].forEach((row, index) => {
       const current = values[index];
@@ -509,6 +511,7 @@ function start(id, isPractice = false, day = null, withSeed = false, giant = nul
   window.pearlRound?.();
   window.summitRound?.();
   window.groveStart?.();window.sunStart?.();
+  window.playDashboard?.start();
   window.jubileeRound?.();
   window.forgeWeeklyStart?.();
   window.orchardClock?.sync(!restored && !mode.run);
@@ -595,6 +598,7 @@ function activate(index) {
 
 function lock(locked) {
   busy = locked;
+  window.playDashboard?.lock(locked);
   window.journeyPractice?.();
   window.valleyTools?.();
   window.designsBoard?.();
@@ -649,6 +653,7 @@ async function trySwap(a, b) {
     if (!state.moves || engine.complete(state)) activeRun.endedAt = playedAt;
     renderMoves();
     review.moves++;
+    window.playDashboard?.move(playedAt);
     window.sunMove?.(result,a,b);
     logMove(choice == null ? ['swap', a, b] : ['swap', a, b, choice]);
     persistSupplies();
@@ -942,6 +947,7 @@ $('replant').addEventListener('click', () => {
   spend('replant');
   clearSelection();
   renderBoard();
+  window.playDashboard?.refresh();
   setMessage('Fresh fruit planted. Your moves and goals stay in place.');
   note([370, 554]);
 });
@@ -1320,11 +1326,12 @@ function finish(won) {
   const nextBoard = campaignRound() && level.number < engine.TOTAL;
   if (nextBoard) supplies.reached = Math.max(supplies.reached, level.number + 1);
   window.orchardClock?.stop();
+  window.playDashboard?.end(won);
   $('hint').disabled = true;
   renderTools();
   OrchardAudio.play(won ? 'win' : 'miss');
   if (won) buzz([25, 45, 38], 'rewardPulse');
-  const stars = state.moves >= 6 ? 3 : state.moves >= 3 ? 2 : 1;
+  const stars = FruitForecast.stars(state.moves);
   let dailyReward = false;
   let mysteryReward = false;
   let earned = [];
@@ -1608,7 +1615,7 @@ $('hint').addEventListener('click', () => {
   selected = -1;
   tool = '';
   renderTools();
-  const hint = engine.findHint(state);
+  const hint = window.playDashboard?.hint() ?? engine.findHint(state);
   hinted = hint?.move ?? [];
   renderBoard();
   const goal = state.goals.find((_, index) => hint?.gain[index] > 0);
@@ -1976,6 +1983,7 @@ function toggleSetting(key) {
   refreshSettings();
   if (key === 'symbols' || key === 'aim') renderBoard();
   if (key === 'timed') window.orchardClock?.change();
+  if (key === 'hints') window.playDashboard?.point();
   renderTools();
   persistSupplies();
   if (key === 'sound' || key === 'music') {

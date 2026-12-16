@@ -33,7 +33,7 @@ public final class UpgradeSmoke extends Instrumentation {
             verifyMontage(512,512,12);
             android.util.Log.i("FruitRushTest","Testing Full HD video");
             verifyMontage(1920,1080,6);
-            result.putString("stream", "Fruit Rush smoke passed: v1.14 save restore, profile isolation, timed clear, next briefing, timeout and move exhaustion with automatic advance, voice track, compact and 1920x1080 H.264 + AAC montage.\n");
+            result.putString("stream", "Fruit Rush smoke passed: v1.14 save restore, profile isolation, dashboard trials, hint arrow, playable lesson, timed clear, next briefing, timeout and move exhaustion with automatic advance, voice track, compact and 1920x1080 H.264 + AAC montage.\n");
             finish(Activity.RESULT_OK, result);
         } catch (Exception | AssertionError error) {
             result.putString("stream", "Fruit Rush smoke failed: " + error + "\n");
@@ -72,6 +72,16 @@ public final class UpgradeSmoke extends Instrumentation {
         await("original profile kept", "typeof profileBook !== 'undefined' && profileBook.active === 'main' && progress[1] === 3 && document.getElementById('home').open");
         click("home-play");
         await("timed board", "!document.getElementById('level-clock').hidden && activeRun.deadline > Date.now()");
+        await("live win trials", "document.getElementById('dash-win').textContent.includes('24 trials') && " +
+                "document.getElementById('dash-percent').textContent==='0%'");
+        click("dash-show");
+        await("direction arrow", "!document.getElementById('dash-arrow').hidden && hinted.length===2 && state.swaps===0");
+        click("dash-how");
+        await("playable lesson", "document.getElementById('dash-dialog').open && !document.getElementById('dash-lesson').hidden");
+        evaluate("document.querySelectorAll('#demo-grid button')[1].click();document.querySelectorAll('#demo-grid button')[5].click()");
+        await("lesson preserved moves", "document.querySelectorAll('#demo-grid .demo-match').length===3 && state.swaps===0 && state.moves===27");
+        click("dash-back");
+        await("resume dashboard", "!document.getElementById('dash-dialog').open && activeRun.deadline>Date.now()");
         JSONArray moves = new JSONArray(evaluate("level.solution"));
         for (int index = 0; index < moves.length(); index++) {
             if ("true".equals(evaluate("document.getElementById('result').open"))) break;

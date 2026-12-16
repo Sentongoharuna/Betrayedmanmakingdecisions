@@ -58,7 +58,7 @@
   $('su-cluster').replaceChildren(fruit(0),fruit(8),fruit(1));
   const meter=newEl('div','su-meter');
   meter.innerHTML='<span id="su-glass-icon"><i></i></span><div><strong id="su-juice"></strong><small id="su-live"></small></div><progress max="1"></progress>';
-  $('s-meter').after(meter);
+  $('live-trial').before(meter);
   const recap=newEl('div','su-recap'),lesson=newEl('section','su-review-advice');
   $('result-detail').after(recap);$('harvest-highlight-tools').before(lesson);
   const tabs=[...win.querySelectorAll('.su-nav button')],panels=[...win.querySelectorAll(':scope > section')];

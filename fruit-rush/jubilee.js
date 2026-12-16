@@ -78,7 +78,7 @@ window.jubileeScore = score => {
   meter.max = target;
   meter.value = Math.min(score, target);
   const stars = [0.33, 0.65, 1].filter(threshold => score / target >= threshold).length;
-  $('jubilee-stars').textContent = '★ '.repeat(stars) + '☆ '.repeat(3 - stars);
+  $('jubilee-stars').textContent = '◆ '.repeat(stars) + '◇ '.repeat(3 - stars);
 };
 
 window.jubileeGhost = () => {
@@ -259,7 +259,7 @@ window.jubileeReview = (won, gold, moveGold, stars, firstWin) => {
   $('review-first').hidden = !firstWin;
   $('review-first').textContent = firstWin ? '✦ First-attempt medal earned' : '';
   $('review-gold-breakdown').hidden = !gold;
-  $('review-gold-breakdown').textContent = gold ? 'Clear +10 · ' + stars + ' stars +' + stars * 5 +
+  $('review-gold-breakdown').textContent = gold ? 'Clear +10 · ' + stars + (stars === 1 ? ' star +' : ' stars +') + stars * 5 +
     ' · Spare moves +' + moveGold + ' · Base +' + gold : '';
   $('review-mascot-caption').textContent = won
     ? supplies.options.language === 'lg' ? 'Okoze bulungi!' : (firstWin ? 'First try! Splendid work.' :
