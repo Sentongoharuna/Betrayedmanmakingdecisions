@@ -80,15 +80,15 @@ public final class UpgradeSmoke extends Instrumentation {
         await("playable lesson", "document.getElementById('dash-dialog').open && !document.getElementById('dash-lesson').hidden");
         evaluate("document.querySelectorAll('#demo-grid button')[1].click();document.querySelectorAll('#demo-grid button')[5].click()");
         await("lesson preserved moves", "document.querySelectorAll('#demo-grid .demo-match').length===3 && state.swaps===0 && state.moves===27");
-        click("dash-back");
-        await("resume dashboard", "!document.getElementById('dash-dialog').open && activeRun.deadline>Date.now()");
+        evaluate("window.beforeReturn=activeRun.deadline;document.getElementById('dash-back').click();");
+        await("resume dashboard", "!document.getElementById('dash-dialog').open && activeRun.deadline>window.beforeReturn && activeRun.deadline>Date.now()");
         JSONArray moves = new JSONArray(evaluate("level.solution"));
         for (int index = 0; index < moves.length(); index++) {
             if ("true".equals(evaluate("document.getElementById('result').open"))) break;
             JSONArray pair = moves.getJSONArray(index);
             evaluate("document.querySelectorAll('#board .cell')[" + pair.getInt(0) + "].click(); " +
                     "document.querySelectorAll('#board .cell')[" + pair.getInt(1) + "].click()");
-            await("animated move settled", "!busy");
+            await("animated move " + (index+1) + " settled", "!busy && state.swaps===" + (index+1));
         }
         await("timed Review", "document.getElementById('result').open && progress[2] > 0 && !document.getElementById('review-time').hidden");
         await("full campaign move floor", "level.full && state.swaps >= 10 && finished");
@@ -205,6 +205,7 @@ public final class UpgradeSmoke extends Instrumentation {
         }
         String diagnostics = evaluate("JSON.stringify({ready:document.readyState, home:document.getElementById('home')?.open, " +
                 "timerReady:typeof window.orchardClock, hidden:document.getElementById('level-clock')?.hidden, " +
+                "swaps:typeof state==='undefined'?null:state.swaps, dialogs:Array.from(document.querySelectorAll('dialog[open]'),el=>el.id), " +
                 "deadline:typeof activeRun === 'undefined' ? null : activeRun?.deadline, now:Date.now(), " +
                 "timed:typeof supplies === 'undefined' ? null : supplies.settings.timed})");
         throw new AssertionError(description + " " + diagnostics);

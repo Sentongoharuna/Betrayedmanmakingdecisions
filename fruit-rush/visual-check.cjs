@@ -188,6 +188,14 @@ async function verifyDashboard(browser,url) {
     await p.locator('#dash-back').click();
     await p.waitForFunction(prev=>activeRun.deadline>prev+250,snapshot[4]);
     assert.deepEqual(await p.evaluate(()=>[state.board,state.moves,state.score,state.swaps]),snapshot.slice(0,4));
+    assert.equal(await p.evaluate(()=>{
+      const pair=engine.legalMoves(state.board)[0],before=state.swaps;
+      $('dash-how').click();
+      $('dash-back').click();
+      for(const n of pair) cells[n].click();
+      return state.swaps===before+1;
+    }),true,'First swap on the same frame as Return is accepted');
+    await settled();
     await p.evaluate(()=>{toggleSetting('hints');});
     assert.equal(await p.locator('#dash-show').isVisible(),false);
     await p.evaluate(()=>{toggleSetting('hints');start(4);});
@@ -250,6 +258,8 @@ async function run() {
       await page.locator('#board .cell').first().waitFor();
       const bounds = await page.locator('#board').boundingBox();
       assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width + 1, name + ' board fits viewport');
+      if (name==='fold' || name==='phone')
+        assert.ok(bounds.y + bounds.height <= height + 1, name + ' last row fits under dashboard');
       assert.ok(await page.evaluate(() => !document.getElementById('level-clock').hidden &&
         activeRun.deadline - activeRun.startedAt === 120000 && state.moves === 20));
       await page.waitForFunction(()=>document.getElementById('dash-gauge').textContent!=='…');

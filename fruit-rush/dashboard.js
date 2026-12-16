@@ -407,6 +407,7 @@
     put('dash-dialog-title',training?tr('How to play','Yiga okuzannya'):tr('Performance','Omutindo'));
     if(training){demoDraw();rules();}else stats();
     dlg.scrollTop=0;
+    $(training?'dash-lesson':'dash-stats').scrollTop=0;
   }
   let returnTo;
   function open(training,from) {
@@ -429,11 +430,19 @@
   $('dash-progress').onclick=$('dash-estimate').onclick=()=>open(false,'board');
   $('dash-lesson-tab').onclick=()=>tab(true);
   $('dash-stats-tab').onclick=()=>tab(false);
-  $('dash-close').onclick=$('dash-back').onclick=()=>dlg.close();
-  dlg.addEventListener('close',()=>{
+  // The native close event is queued until a later animation frame. Release
+  // the input lock now so a tap immediately after Return is a real first tap.
+  function resumeBoard() {
+    if (dlg.open || !returnTo) return;
+    const from=returnTo;
+    returnTo=null;
     window.orchardClock.resumeLesson();
-    if (returnTo==='board' && !finished)positionArrow();
-  });
+    if (from==='board' && !finished)positionArrow();
+  }
+  function dismiss() { dlg.close();resumeBoard(); }
+  $('dash-close').onclick=$('dash-back').onclick=dismiss;
+  dlg.addEventListener('cancel',e=>{e.preventDefault();dismiss();});
+  dlg.addEventListener('close',resumeBoard);
   window.playDashboard={start,progress,lock,refresh,point,move,end,time,translate,hint:()=>model?.hint};
   translate();start();
 })();

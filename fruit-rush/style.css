@@ -2309,7 +2309,13 @@ body:not(.effects-off,.valley-lowflash) #dash-arrow span {animation:dash-guide-n
 #dash-metrics>div {border-radius:.8rem;padding:.48rem .32rem;text-align:center;font-size:.77rem;background:#0a2423;color:#bde7d3;overflow-wrap:anywhere}
 #dash-metrics strong {display:block;font-size:1.08rem;color:#ffde84}
 #dash-dialog #dash-stars {background:#304a36;padding:.63rem;border-radius:.64rem;color:#fff5c7}
-#dash-back {position:sticky;bottom:0;margin-top:.45rem;width:100%}
+#dash-back {margin-top:.55rem;width:100%}
+@media(min-height:490px){
+  #dash-dialog[open] {display:flex;flex-direction:column;overflow:hidden}
+  #dash-dialog > :not(section) {flex:none}
+  #dash-dialog > section {min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;margin-top:.15rem}
+  #dash-rules {padding-bottom:.65rem}
+}
 #home-how,#brief-how {width:100%;margin-bottom:.55rem;color:#f5ffa6;border-color:#8baf73;background:#254737}
 @container (min-width:351px) {
   #round-panel #mobile-goals .goal:not(:nth-last-child(3)):not(:nth-last-child(3)~*){grid-template-columns:minmax(0,1fr) auto;align-items:center}
@@ -2340,7 +2346,7 @@ body:not(.effects-off,.valley-lowflash) #dash-arrow span {animation:dash-guide-n
   .shell .top #sound{max-width:3.35rem}
   .play-area #round-panel {margin:-.12rem -.15rem .43rem}
   #round-panel .level-header .round-title {margin:0}
-  .play-area .board-frame{max-width:min(100%,max(260px,calc(100dvh - 19.8rem)));margin-inline:auto}
+  .play-area .board-frame{max-width:min(100%,max(260px,calc(100dvh - 26rem)));margin-inline:auto}
 }
 @media(max-width:355px){
   .shell .top .brand-mark{display:none}
