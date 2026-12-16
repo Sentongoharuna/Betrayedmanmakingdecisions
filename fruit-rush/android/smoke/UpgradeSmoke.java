@@ -33,7 +33,7 @@ public final class UpgradeSmoke extends Instrumentation {
             verifyMontage(512,512,12);
             android.util.Log.i("FruitRushTest","Testing Full HD video");
             verifyMontage(1920,1080,6);
-            result.putString("stream", "Fruit Rush smoke passed: v1.14 save restore, profile isolation, dashboard trials, hint arrow, playable lesson, timed clear, next briefing, timeout and move exhaustion with automatic advance, voice track, compact and 1920x1080 H.264 + AAC montage.\n");
+            result.putString("stream", "Fruit Rush smoke passed: v1.14 save restore, profile isolation, dashboard trials, hint arrow, playable lesson, reward vault, automatic demo, four rewards, timed clear, next briefing, timeout and move exhaustion with automatic advance, voice track, compact and 1920x1080 H.264 + AAC montage.\n");
             finish(Activity.RESULT_OK, result);
         } catch (Exception | AssertionError error) {
             result.putString("stream", "Fruit Rush smoke failed: " + error + "\n");
@@ -70,6 +70,14 @@ public final class UpgradeSmoke extends Instrumentation {
         click("home-harvest");
         evaluate("document.getElementById('harvest-profile').value = 'main'; document.getElementById('harvest-profile').dispatchEvent(new Event('change'))");
         await("original profile kept", "typeof profileBook !== 'undefined' && profileBook.active === 'main' && progress[1] === 3 && document.getElementById('home').open");
+        click("prize-open");
+        await("empty reward vault", "document.getElementById('prize-vault').open && " +
+                "document.getElementById('prize-trades').children.length===4 && Object.values(journal.treasure).every(n=>n===0)");
+        click("prize-demo");
+        await("bonus demonstration", "document.getElementById('prize-stage').open && document.getElementById('prize-stage').dataset.total==='6'");
+        click("prize-skip");
+        await("preview leaves wallet unchanged", "!document.getElementById('prize-stage').open && Object.values(journal.treasure).every(n=>n===0)");
+        click("prize-close");
         click("home-play");
         await("timed board", "!document.getElementById('level-clock').hidden && activeRun.deadline > Date.now()");
         await("live win trials", "document.getElementById('dash-win').textContent.includes('24 trials') && " +
@@ -91,6 +99,8 @@ public final class UpgradeSmoke extends Instrumentation {
             await("animated move " + (index+1) + " settled", "!busy && state.swaps===" + (index+1));
         }
         await("timed Review", "document.getElementById('result').open && progress[2] > 0 && !document.getElementById('review-time').hidden");
+        await("four saved rewards and finished receipt", "Object.values(journal.treasure).every(n=>n>0) && activeRun.bonusPaid && " +
+                "!document.getElementById('prize-receipt').hidden && document.getElementById('prize-review').children.length===4");
         await("full campaign move floor", "level.full && state.swaps >= 10 && finished");
         click("result-play");
         await("next level waits at preview", "finished && level.number===2 && pendingMission.id===3 && document.getElementById('briefing').open");

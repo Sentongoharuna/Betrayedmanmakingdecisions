@@ -512,6 +512,7 @@ function start(id, isPractice = false, day = null, withSeed = false, giant = nul
   window.summitRound?.();
   window.groveStart?.();window.sunStart?.();
   window.playDashboard?.start();
+  window.prizeShow?.start();
   window.jubileeRound?.();
   window.forgeWeeklyStart?.();
   window.orchardClock?.sync(!restored && !mode.run);
@@ -653,6 +654,7 @@ async function trySwap(a, b) {
     if (!state.moves || engine.complete(state)) activeRun.endedAt = playedAt;
     renderMoves();
     review.moves++;
+    FruitRewards.earn(journal,activeRun,state.swaps,result);
     window.playDashboard?.move(playedAt);
     window.sunMove?.(result,a,b);
     logMove(choice == null ? ['swap', a, b] : ['swap', a, b, choice]);
@@ -711,6 +713,8 @@ async function showMove(result) {
     updateProgress(frame.score, frame.goals);
     if (frame.hits.length) {
       beat++;
+      if (!practice && !activeRun.coached && !activeRun.duel && !tool && activeRun.actions.at(-1)?.[0]==='swap')
+        window.prizeShow?.burst(frame,beat,result.fusion);
       window.journeyCue?.(frame.blasts.length ? 'Fruit power activated' : beat > 1 ? 'Cascade ' + beat : 'Fruit matched');
       if (window.journeyStep) await window.journeyStep(frame, beat);
       window.forgeBurst?.(frame, beat - 1);
@@ -761,7 +765,7 @@ async function showMove(result) {
   if (activeRun.variant) persistSupplies();
   window.designsProgress?.();
   lock(false);
-  if (engine.complete(state)) finish(true);
+  if (engine.complete(state)) return finish(true);
   else if (!state.moves) finish(false);
   else window.orchardClock?.check();
 }
@@ -1344,6 +1348,7 @@ function finish(won) {
   let talentRewards = [];
   const expeditionNotes = [];
   const previousGold = journal.coins;
+  const prizeBonus = FruitRewards.bank(journal,activeRun,won,state.moves);
   const payment=activeRun.full&&!practice&&!level.route&&weeklyWeek===null&&dailyDay===null&&!activeRun.coached?
     Grove25.award(supplies.grove,{id:level.number,won,stars,clean:!review.boosted&&!state.extended,assisted:!!activeRun.assist,juice:state.counts.reduce((a,b)=>a+b,0)>=30+level.number%5*5,left:state.moves}):null;
   if(payment){
@@ -1521,7 +1526,9 @@ function finish(won) {
   $('review-fusions').textContent = number(review.fusions);
   fillMissionGoals($('review-goals'), state.goals, state);
   $('step-review').disabled = false;
+  const presentReview = () => {
   $('result-sparks').replaceChildren();
+  window.prizeShow?.receipt(prizeBonus);
   $('result').showModal();
   $('result').scrollTop=0;
   $('review-gold').hidden = !won;
@@ -1554,6 +1561,14 @@ function finish(won) {
   window.orchardQuickNext?.(nextBoard);
   if (won && particlesOn() && supplies.options.ceremony === 'full' && supplies.options.winFx !== 'off') addSparks($('result-sparks'),
     supplies.options.winFx === 'soft' ? 10 : 32, '50%', '33%', null, 137);
+  };
+  // Score, stars, the saved wallet and the next unlock are final before playback.
+  if (prizeBonus && campaignWin && window.prizeShow) {
+    const run = activeRun;
+    return window.prizeShow.finale(state).catch(error => console.warn('Bonus playback',error))
+      .then(() => { if (run===activeRun && finished) presentReview(); });
+  }
+  presentReview();
 }
 
 function cellFrom(event) {

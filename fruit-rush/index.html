@@ -9,6 +9,7 @@
   <script defer src="fruit-guide.js"></script>
   <script defer src="engine.js"></script>
   <script defer src="forecast.js"></script>
+  <script defer src="rewards-core.js"></script>
   <script defer src="crown-core.js"></script>
   <script defer src="grove-core.js"></script>
   <script defer src="scenery.js"></script>
@@ -50,6 +51,7 @@
   <script defer src="crown.js"></script>
   <script defer src="showtime.js"></script>
   <script defer src="dashboard.js"></script>
+  <script defer src="rewards.js"></script>
 </head>
 <body>
   <canvas id="landscape" aria-hidden="true"></canvas>
@@ -96,6 +98,7 @@
             <button id="dash-show" type="button">Show move</button>
             <button id="dash-how" type="button" aria-haspopup="dialog">How to play</button>
           </div>
+          <div id="prize-strip" class="prize-line" role="group" aria-label="Rewards earned this round"></div>
         </section>
         <p id="ghost-live" role="status" hidden></p><p id="weekly-split" role="status" hidden></p><span id="play-praise" class="sr-status" aria-live="polite"></span>
         <p id="journey-cue" class="journey-cue" hidden role="status"></p>
@@ -165,6 +168,26 @@
     </nav>
   </main>
 
+  <dialog id="prize-vault" aria-labelledby="prize-heading">
+    <div class="dialog-head"><h2 id="prize-heading">Reward vault</h2><button id="prize-close" aria-label="Close">×</button></div>
+    <p id="prize-explain"></p>
+    <div id="prize-trades"></div>
+    <p id="prize-note" role="status"></p>
+    <label><span id="prize-density-title">Reward showers</span>
+      <select id="prize-density"><option value="full">Full</option><option value="soft">Light</option><option value="off">Totals only</option></select></label>
+    <label><span id="prize-speed-title">Automatic bonus moves</span>
+      <select id="prize-speed"><option value="normal">Normal</option><option value="fast">Fast</option><option value="instant">Instant tally</option></select></label>
+    <button id="prize-demo" type="button">Preview bonus moves</button>
+    <p id="prize-help"></p>
+  </dialog>
+  <dialog id="prize-stage" aria-labelledby="prize-stage-title">
+    <div id="prize-ribbon"></div><h2 id="prize-stage-title"></h2>
+    <div class="prize-line" id="prize-auto"></div>
+    <div id="prize-wrap"><canvas id="prize-game" width="720" height="720" aria-label="Automatic fruit swaps"></canvas></div>
+    <div id="prize-bottom"><strong id="prize-left"></strong><button id="prize-skip" type="button">Skip</button></div>
+    <progress id="prize-progress" aria-label="Automatic moves played" value="0" max="1"></progress>
+    <p id="prize-safe"></p>
+  </dialog>
   <dialog id="dash-dialog" aria-labelledby="dash-dialog-title">
     <div class="dialog-head"><h2 id="dash-dialog-title">How to play</h2><button id="dash-close" type="button" aria-label="Close">×</button></div>
     <p id="dash-clock-note"></p>
@@ -204,6 +227,7 @@
     <div class="dialog-head"><h2 id="home-title">Fruit Rush</h2><button id="home-close" aria-label="Close Home">×</button></div>
     <p id="home-next"></p>
     <button class="dash-learn" id="home-how" type="button">How to play · Try a swap</button>
+    <button id="prize-open" type="button" aria-haspopup="dialog"><span id="prize-title">Reward vault</span><span id="prize-home" class="prize-line"></span></button>
     <button id="summit-open"><span aria-hidden="true">✦</span><span>Cloud Forest<small>Guardians · 3D fruit · Team Cup</small></span><b>›</b></button>
     <button id="pearl-open"><span id="pearl-icon"></span><span>Pearl Cup<small id="pearl-home">Four cities · Seasonal cards</small></span><b>›</b></button>
     <button id="market-open"><span id="market-cover"></span><span>Uganda Market Trail<small id="market-next">Four cities · collector cards · friends</small></span><span>›</span></button>
@@ -516,6 +540,7 @@
     <div class="result-mark" id="result-mark" aria-hidden="true"></div>
     <h2 id="result-title"></h2>
     <p id="result-detail"></p>
+    <div id="prize-receipt" hidden><strong id="prize-label"></strong><div id="prize-review" class="prize-line"></div></div>
     <div id="round-next" hidden>
       <button type="button" id="next-now"></button>
       <button type="button" id="keep-review" hidden>Stay on Review</button>

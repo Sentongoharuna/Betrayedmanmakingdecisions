@@ -226,6 +226,82 @@ async function verifyDashboard(browser,url) {
   } finally { await p.close(); }
 }
 
+async function verifyPrizes(browser,url){
+  const p=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'no-preference'});
+  const errors=[];
+  p.on('pageerror',e=>{errors.push(e.message);console.error(e.stack);});
+  const capture=name=>p.screenshot({path:path.join(target,'prize-'+name+'.png')});
+  try{
+    await p.goto(url);
+    await p.locator('#home-play').click();
+    await p.evaluate(()=>{
+      window.prizeMove=trySwap(...level.solution[0]);return true;
+    });
+    await p.waitForFunction(()=>document.querySelector('.prize-air') && document.getElementById('prize-strip').children.length===4);
+    await p.waitForTimeout(340);
+    await capture('flight');
+    await p.evaluate(()=>window.prizeMove);
+    assert.equal(await p.evaluate(()=>Object.values(journal.treasure).every(v=>v>0)
+      && FruitRewards.keys.every((k,i)=>+document.getElementById('prize-strip').children[i].dataset.value===journal.treasure[k])),true);
+    const earned=await p.evaluate(()=>journal.treasure);
+    await p.reload();await p.locator('#home-play').click();
+    assert.deepEqual(await p.evaluate(()=>journal.treasure),earned);
+    assert.equal(await p.evaluate(()=>state.swaps),1);
+    await p.emulateMedia({reducedMotion:'reduce'});
+    await p.evaluate(async()=>{
+      for(const pair of level.solution.slice(1,-1))await trySwap(...pair);
+      supplies.settings.autoNext=true;
+    });
+    await p.emulateMedia({reducedMotion:'no-preference'});
+    await p.evaluate(()=>{window.lastSwap=trySwap(...level.solution.at(-1));return true;});
+    await p.waitForFunction(()=>document.getElementById('prize-stage').open && +document.getElementById('prize-stage').dataset.played>=1);
+    const snapshot=()=>p.evaluate(()=>JSON.stringify([state.board,state.moves,state.score,review.moves,activeRun.actions,progress,journal.treasure]));
+    const before=await snapshot();
+    assert.equal(await p.evaluate(()=>finished && !document.getElementById('result').open && state.moves===10 && progress[1]===3),true);
+    await p.waitForTimeout(340);await capture('bonus');
+    await p.waitForFunction(()=>+document.getElementById('prize-stage').dataset.played>=5);
+    await p.waitForTimeout(240);await capture('midway');
+    await p.evaluate(()=>window.lastSwap);
+    assert.equal(await snapshot(),before);
+    assert.equal(await p.evaluate(()=>document.getElementById('result').open &&
+      !document.getElementById('prize-receipt').hidden && document.getElementById('prize-stage').dataset.played==='10'),true);
+    await p.waitForTimeout(650);await capture('receipt');
+    await p.waitForFunction(()=>!finished && level.number===2 && !document.querySelector('dialog[open]'),null,{timeout:10000});
+    assert.equal(await p.evaluate(()=>state.swaps===0 && state.moves===27 && activeRun.deadline>Date.now() &&
+      Array.from(document.getElementById('prize-strip').children).every(el=>el.dataset.value==='0')),true);
+    await p.emulateMedia({reducedMotion:'reduce'});
+    await p.evaluate(async()=>{for(const pair of level.solution.slice(0,-1))await trySwap(...pair);});
+    await p.emulateMedia({reducedMotion:'no-preference'});
+    await p.evaluate(()=>{window.skipTest=trySwap(...level.solution.at(-1));return true;});
+    await p.locator('#prize-stage[open]').waitFor();
+    const saved=await snapshot();
+    await p.locator('#prize-skip').click();await p.evaluate(()=>window.skipTest);
+    assert.equal(await snapshot(),saved);
+    await p.locator('#keep-review').click();
+    await p.locator('#result-home').click();
+    await p.locator('#prize-open').click();
+    await capture('vault');
+    const balance=await snapshot();
+    await p.locator('#prize-demo').click();await p.locator('#prize-stage[open]').waitFor();
+    await p.locator('#prize-skip').click();await p.locator('#prize-vault[open]').waitFor();
+    assert.equal(await snapshot(),balance);
+    await p.locator('#prize-density').selectOption('soft');
+    await p.locator('#prize-speed').selectOption('fast');
+    assert.equal(await p.evaluate(()=>{
+      const before=supplies.water;
+      journal.treasure.smiles=65;
+      document.getElementById('prize-close').click();document.getElementById('prize-open').click();
+      document.querySelector('[data-pay="smiles"]').click();
+      document.querySelector('[data-pay="smiles"]').click();
+      return journal.treasure.smiles===0&&supplies.water===before+1;
+    }),true);
+    await p.reload();await p.locator('#home[open]').waitFor();
+    assert.equal(await p.evaluate(()=>journal.treasure.smiles===0&&journal.bonusSpeed==='fast'&&journal.shower==='soft'),true);
+    assert.deepEqual(errors,[]);
+    console.log('Rewards browser passed: bulk flight, reload, 10 auto moves, original score and replay, skip, next level, preview, trade and options.');
+  }finally{await p.close();}
+}
+
 async function run() {
   fs.mkdirSync(target, { recursive: true });
   const html = fs.readFileSync(file);
@@ -244,6 +320,7 @@ async function run() {
     browser = await chromium.launch({ executablePath: process.env.CHROME_BIN ?? '/usr/bin/chromium',
       headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
     const url = 'http://127.0.0.1:' + server.address().port;
+    await verifyPrizes(browser,url);
     await verifyDashboard(browser,url);
     await verifyRoundLimits(browser,url);
     for (const { name, width, height } of layout) {

@@ -43,3 +43,11 @@ Golden grape clusters debut in Level 18 and return every fourth level after that
 ## Fruit Guide and nutrition levels
 
 The Fruit Guide grades the featured nutrient or water content of each fruit on a per-100-g basis using USDA raw-fruit data. These are game grades for the specific categories, with A worth 3 points, B worth 2, and C worth 1. Level 24 introduces Vitamin C points, Level 30 introduces Fiber points, and Level 36 introduces Hydration points. Every sixth campaign level from Level 24 features a rotating nutrition goal. Collect fruit from the indicated group by matching or clearing it with powers.
+
+## Reward vault and automatic harvest · 1.26.3
+
+Every successful swap outside practice, coaching and duels banks four rewards. A match gives two silver coins per hit plus two, one gold bar, one diamond and one smile. Matching at least four adds a bar. Activating a power adds a diamond. A fusion adds a bar and a diamond. Cascades pay each wave with up to five smiles on later waves. The four counters above the board track this round. The vault in Home shows all rounds, including rewards from unfinished attempts. Existing shop gold stays separate.
+
+Each win adds 12 silver, four bars, three diamonds and four smiles. Every remaining move adds four silver, a bar and a smile. Every pair adds a diamond. During a full campaign celebration, a copy of the winning fruit plays those swaps before Review. The timer stops first. Skipping never costs the player any reward. The original score, stars and replay stay unchanged. Practice, coaching and duels pay nothing. Expired attempts keep the regular match rewards and advance as before.
+
+Home → Reward vault offers a demonstration, shower density, playback speed and four booster exchanges. A Replant costs 650 silver, a Harvest costs 65 bars, a Giant Fruit costs 60 diamonds and a +3 moves booster costs 65 smiles. Reduced motion and Instant Review show totals directly. Full backups preserve the wallet and settings. Merging achievements keeps the local balances.
