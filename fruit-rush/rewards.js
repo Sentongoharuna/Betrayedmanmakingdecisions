@@ -135,11 +135,12 @@
       }
       p.lastX=x;p.lastY=y;
       ctx.rotate(p.turn*Math.sin(u*Math.PI)*.65+(p.type===5?u*4:0));
-      if(p.type<2)ctx.scale(.29+.71*Math.abs(Math.cos(u*tau*1.48+p.turn*.65)),1);
-      // Cards fly to the same gold counter as bars. They never generate a second payout.
-      const width=p.card?size*1.38:size;
-      ctx.drawImage(dies[p.card?6:p.type],-width/2,-width/2,width,width);
-      if(p.type<3 && Math.sin(u*tau*2+p.angle)>.62)star(ctx,size*.23,-size*.27,size*.22,'white');
+      // Cards and bars fly to the same counter and share a single payout.
+      if(p.type===0||p.card){
+        const angle=p.turn*.53+tau*u*(p.card ? .91 : 1.19)*(1+.13*p.turn);
+        mint.spin(ctx,p.card,size,angle);
+      }else ctx.drawImage(dies[p.type],-size/2,-size/2,size,size);
+      if(p.type<3 && Math.sin(u*tau*2+p.angle)>.79)star(ctx,size*.22,-size*.21,size*.13,'white');
       ctx.restore();
     }
     flying=active;
@@ -155,7 +156,7 @@
     const range=Math.min(w*.41,192);
     for(let i=0;i<n;i++){
       const j=i+serial*13,a=(j*2.399963),type=sequence[i%sequence.length];
-      const tw=type===5?14:Math.min(44,Math.max(23,w*.091));
+      const tw=type===5?14:Math.min(52,Math.max(25,w*(finish ? .118 : .103)));
       const target=targets[type<4?type:3],rad=range*(.37+((j*37)%61)/100);
       const dx=Math.min(innerWidth-22-x,Math.max(22-x,Math.cos(a)*rad));
       const dy=Math.min(innerHeight-y-68,Math.max(-y+24,Math.sin(a)*rad-77));

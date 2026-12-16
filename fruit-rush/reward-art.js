@@ -5,11 +5,11 @@
 const FruitMint=(()=>{
   const editions=['royal','fruit','pearl'];
   const engraving='SENTONGO HARUNA';
-  const coin=[[0,39,466,478],[0,517,466,481],[0,999,466,489]];
-  const card=[[466,101,554,349],[466,578,554,365],[466,1065,554,379]];
-  const bars=[[8,47,414,323],[6,439,416,333],[6,854,416,354]];
-  const jewel=[[425,53,419,316],[424,451,416,317],[423,853,416,349]];
-  const smile=[[853,27,362,350],[844,408,374,386],[846,795,371,440]];
+  const coin=[[4,40,459,477],[4,517,459,483],[4,1000,459,491]];
+  const card=[[463,97,557,362],[463,573,557,390],[463,1052,557,399]];
+  const bars=[[7,35,416,355],[7,444,416,340],[7,845,416,370]];
+  const jewel=[[424,60,418,322],[424,453,418,316],[424,852,418,352]];
+  const smile=[[851,39,358,357],[852,406,364,399],[850,806,369,446]];
   const box=[coin,bars,jewel,smile,null,null,card];
   const load=(file,width,height)=>new Promise((resolve,reject)=>{
     const img=new Image();
@@ -51,6 +51,49 @@ const FruitMint=(()=>{
       const el=document.createElement('canvas');el.width=el.height=96;
       el.dataset.mintIcon=n;el.setAttribute('aria-hidden','true');draw(el);return el;
     }
+    // Project a cylindrical, reeded edge or a bevelled ingot edge as the piece turns.
+    // The depth is largest at 90 degrees, when the face disappears completely.
+    const rims=[false,true].map(gold=>{
+      const rim=document.createElement('canvas');rim.width=32;rim.height=160;
+      const c=rim.getContext('2d'),g=c.createLinearGradient(0,0,0,160);
+      const colours=gold?['#844810','#fff2a3','#c68c3b','#7f400f','#f9cd61','#fff9cf','#92551d']
+        :['#485461','#fffdf6','#9c978f','#454951','#c4cbd0','#fffff9','#6d717a'];
+      colours.forEach((v,i)=>g.addColorStop(i/(colours.length-1),v));
+      c.fillStyle=g;c.fillRect(0,0,32,160);
+      if(!gold)for(let j=0;j<160;j+=6){
+        c.fillStyle='#17202d75';c.fillRect(0,j,32,2);
+        c.fillStyle='#fff8';c.fillRect(0,j+2,32,1);
+      }
+      c.fillStyle='#ffffff8f';c.fillRect(1,0,4,160);
+      c.fillStyle='#240c0066';c.fillRect(29,0,3,160);
+      return rim;
+    });
+    function spin(c,gold,size,phase){
+      const depth=Math.sin(phase)*size*(gold ? .092 : .121);
+      const width=Math.abs(Math.cos(phase))*size*(gold?1.43:1);
+      const h=size*(gold ? .93 : .96);
+      if(Math.abs(depth)>.45){
+        c.save();
+        const d=Math.abs(depth);
+        if(depth<0)c.scale(-1,1);
+        if(gold){
+          const side=width*.47;
+          c.drawImage(rims[1],side-d/2,-h*.47,d,h*.94);
+        }else{
+          const r=width*.454;
+          c.beginPath();
+          c.moveTo(-d/2,-h/2);c.lineTo(d/2,-h/2);
+          c.ellipse(d/2,0,r,h/2,0,-Math.PI/2,Math.PI/2);
+          c.lineTo(-d/2,h/2);c.closePath();c.clip();
+          c.drawImage(rims[0],-d/2,-h/2,r+d,h);
+        }
+        c.restore();
+      }
+      if(width>.28){
+        const side=gold?size*1.43:size;
+        c.drawImage(dies[gold?6:0],-(width+depth)/2,-side/2,width,side);
+      }
+    }
     function points(host,label){
       const value=document.createElement('b'),name=document.createElement('small');
       value.textContent=label;name.textContent=engraving;
@@ -67,7 +110,7 @@ const FruitMint=(()=>{
     Promise.all([load('mint-coins.webp',1024,1536),load('mint-prizes.webp',1254,1254)]).then(images=>{
       sheets=images;refresh();panel.dataset.loaded='yes';
     }).catch(e=>{panel.dataset.loaded='error';console.warn('Reward art unavailable',e);});
-    return {icon,points,get ready(){return !!sheets;},get card(){return sheets?dies[6]:null;}};
+    return {icon,points,spin,get ready(){return !!sheets;},get card(){return sheets?dies[6]:null;}};
   }
   return {install};
 })();

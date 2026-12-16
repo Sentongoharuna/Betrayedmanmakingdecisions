@@ -91,8 +91,7 @@
     const b=Math.abs(Math.cos(t*13.6)),q=r*Math.max(.09,b),d=r*.28*Math.sqrt(1-b*b);
     const card=window.prizeShow?.mint.card;
     if(card){
-      const width=3.1*Math.max(q,r*.22);
-      p.drawImage(card,-width/2,-1.55*r,width,3.1*r);p.restore();return;
+      window.prizeShow.mint.spin(p,true,r*2.32,t*9.3);p.restore();return;
     }
     for(let i=5;i>0;i--)oval(p,i/5*d,0,q,r,0,i%2?'#ffbd25':'#9e4800');
     const shade=p.createLinearGradient(-q,-r,q,r);

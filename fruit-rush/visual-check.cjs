@@ -251,6 +251,13 @@ async function verifyPrizes(browser,url){
       await p.locator('#mint-close').click();
     }
     assert.equal(pieces.size,15);
+    // At a quarter turn, the thin edge must remain visible even with the face hidden.
+    assert.ok(await p.evaluate(()=>[false,true].every(gold=>{
+      const tile=document.createElement('canvas');tile.width=tile.height=128;
+      const c=tile.getContext('2d');c.translate(64,64);
+      window.prizeShow.mint.spin(c,gold,80,Math.PI/2);
+      return c.getImageData(64,64,1,1).data[3]>180 && c.getImageData(44,64,1,1).data[3]===0;
+    })));
     await p.reload();await p.waitForFunction(()=>window.prizeShow?.mint.ready);
     assert.equal(await p.evaluate(()=>journal.mint),'fruit');
     assert.equal(await p.evaluate(()=>Object.values(journal.treasure).every(n=>n===0)),true);
@@ -269,6 +276,7 @@ async function verifyPrizes(browser,url){
     await p.waitForFunction(()=>document.querySelector('.prize-air') && document.getElementById('prize-strip').children.length===4);
     await p.waitForTimeout(340);
     await capture('flight');
+    await p.waitForTimeout(235);await capture('points');
     await p.evaluate(()=>window.prizeMove);
     assert.ok(await p.evaluate(()=>window.sawSignedScore));
     assert.equal(await p.evaluate(()=>Object.values(journal.treasure).every(v=>v>0)
