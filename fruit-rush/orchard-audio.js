@@ -46,11 +46,24 @@ const OrchardAudio = (() => {
     return ctx;
   }
 
+  let speech=1;
+  function duck(on){speech=on ? .24 : 1;applyGains();}
+  function starTheme(chapter,step,last){
+    if(!effectsOn||!focusGain||!ctx||ctx.state!=='running')return;
+    const roots=[60,62,57,65,59,63,56,64,58,67];
+    const patterns=[[0,4,7],[0,5,9],[0,3,7],[4,7,12],[0,3,10],[2,7,9],[0,7,12],[4,9,12],[3,7,10],[7,12,16]];
+    const i=Math.max(0,Math.min(9,chapter)),at=ctx.currentTime+.004;
+    const f=n=>440*2**((roots[i]+n-69)/12);
+    const n=patterns[i][step];
+    tone(effects,f(n+12),at,.44,.12,'sine');
+    tone(effects,f(n),at,.57,.085,'triangle');
+    if(last)for(const k of [0,patterns[i].includes(3)?3:4,7,12])tone(effects,f(k-12),at,.93,.075,'triangle');
+  }
   function applyGains() {
     if (!ctx) return;
-    effects.gain.setTargetAtTime(effectsOn ? .63 * effectsVolume * focusGain : 0, ctx.currentTime, .022);
-    ambienceBus.gain.setTargetAtTime(!document.hidden ? .24 * ambienceVolume * focusGain : 0, ctx.currentTime, .055);
-    music.gain.setTargetAtTime(musicOn && !document.hidden ? .34 * musicVolume * focusGain : 0, ctx.currentTime, .045);
+    effects.gain.setTargetAtTime(effectsOn ? .63 * effectsVolume * focusGain * speech : 0, ctx.currentTime, .022);
+    ambienceBus.gain.setTargetAtTime(!document.hidden ? .24 * ambienceVolume * focusGain * speech : 0, ctx.currentTime, .055);
+    music.gain.setTargetAtTime(musicOn && !document.hidden ? .34 * musicVolume * focusGain * speech : 0, ctx.currentTime, .045);
   }
 
   function tone(bus, frequency, start, length, volume, wave = 'sine', end = frequency) {
@@ -243,5 +256,5 @@ const OrchardAudio = (() => {
     [392,493.88,587.33,783.99].forEach((f,j)=>tone(musicBus,f,at+j*.16,.275,.115,'triangle'));
     return Math.min(360,Math.max(0,1000*(at-ctx.currentTime)));
   }
-  return { layer, downbeat, drive, configure, unlock, play, setLandscape: value => { landscape = value; } };
+  return { duck, starTheme, layer, downbeat, drive, configure, unlock, play, setLandscape: value => { landscape = value; } };
 })();

@@ -90,6 +90,13 @@ public final class UpgradeSmoke extends Instrumentation {
         click("prize-skip");
         await("preview leaves wallet unchanged", "!document.getElementById('prize-stage').open && Object.values(journal.treasure).every(n=>n===0)");
         click("prize-close");
+        click("h27-open");
+        await("fruit studio", "document.getElementById('h27').open && document.querySelectorAll('#h27-picker button').length===15");
+        click("h27-pick-14");
+        await("citrus lighting", "document.getElementById('h27-art').getContext('2d').getImageData(450,280,1,1).data[3]>0");
+        click("h27-fx");
+        await("star pulse controls", "document.getElementById('h27-pulse').options.length===4");
+        click("h27-close");
         click("home-play");
         await("timed board", "!document.getElementById('level-clock').hidden && activeRun.deadline > Date.now()");
         await("live win trials", "document.getElementById('dash-win').textContent.includes('24 trials') && " +

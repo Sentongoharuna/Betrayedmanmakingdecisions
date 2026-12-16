@@ -36,6 +36,20 @@ const VoiceMix=(()=>{
     return samples;
   }
   function key(base,take){return take?base+'-take'+take:base;}
-  return {mix,key};
+  function snap(data,hz,cut){
+    const n=data.length,r=Math.floor(.004*hz);
+    const nearest=point=>{
+      if(point===0||point===1)return point;
+      const centre=Math.round(point*n);let best=centre,score=Infinity;
+      for(let i=Math.max(1,centre-r);i<=Math.min(n-1,centre+r);i++){
+        if(data[i-1]*data[i]>0)continue;
+        const rank=Math.abs(i-centre)/Math.max(r,1)*.02+Math.abs(data[i])+Math.abs(data[i-1]);
+        if(rank<score){best=i;score=rank;}
+      }
+      return best/n;
+    };
+    const a=nearest(cut[0]),b=nearest(cut[1]);return b>a?[a,b]:cut.slice();
+  }
+  return {mix,key,snap};
 })();
 if(typeof module!=='undefined')module.exports=VoiceMix;

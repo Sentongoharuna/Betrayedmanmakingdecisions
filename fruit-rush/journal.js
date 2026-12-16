@@ -50,6 +50,7 @@ const FruitJournal = (() => {
       if (String(id) === key && Number.isInteger(id) && id >= 1 && id <= 10000 && valid(points)) wins[id] = points;
     }
     return {
+      album27: (typeof module==='undefined'?Collection27:require('./collection-core.js')).read(raw.album27),
       scores: wins,
       coins: valid(raw.coins) ? raw.coins : 0,
       treasure: Object.fromEntries(['silver','bars','diamonds','smiles'].map(k =>

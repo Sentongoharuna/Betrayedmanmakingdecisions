@@ -29,7 +29,7 @@
     ctx.restore();
     const face=Math.min(1,t*4),size=w*.81;
     ctx.scale(.08+face*.66,1);
-    ctx.drawImage(flesh,-size/2,-size/2,size,size);
+    if(window.harvest27)window.harvest27.flesh(ctx,id,flesh,size,t);else ctx.drawImage(flesh,-size/2,-size/2,size,size);
     ctx.restore();
   }
   function burst(parent,id,x,y,w,obstacles,speed,preview=false){

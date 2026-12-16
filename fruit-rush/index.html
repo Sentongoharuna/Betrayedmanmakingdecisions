@@ -13,6 +13,7 @@
   <script defer src="crown-core.js"></script>
   <script defer src="grove-core.js"></script>
   <script defer src="scenery.js"></script>
+  <script defer src="collection-core.js"></script>
   <script defer src="journal.js"></script>
   <script defer src="expedition.js"></script>
   <script defer src="fruit-atlas.js"></script>
@@ -53,6 +54,7 @@
   <script defer src="dashboard.js"></script>
   <script defer src="reward-art.js"></script>
   <script defer src="rewards.js"></script>
+  <script defer src="harvest27.js"></script>
 </head>
 <body>
   <canvas id="landscape" aria-hidden="true"></canvas>
@@ -256,6 +258,7 @@
     <div class="dialog-head"><h2 id="home-title">Fruit Rush</h2><button id="home-close" aria-label="Close Home">×</button></div>
     <p id="home-next"></p>
     <button class="dash-learn" id="home-how" type="button">How to play · Try a swap</button>
+    <button type="button" id="h27-open" aria-haspopup="dialog"><span class="fruit" data-color="1"></span><span>Orchard studio<small>Fruit detail · Trophies · Victory film</small></span><b>›</b></button>
     <button id="prize-open" type="button" aria-haspopup="dialog"><span id="prize-title">Reward vault</span><span id="prize-home" class="prize-line"></span></button>
     <button id="summit-open"><span aria-hidden="true">✦</span><span>Cloud Forest<small>Guardians · 3D fruit · Team Cup</small></span><b>›</b></button>
     <button id="pearl-open"><span id="pearl-icon"></span><span>Pearl Cup<small id="pearl-home">Four cities · Seasonal cards</small></span><b>›</b></button>
@@ -569,6 +572,7 @@
     <div class="result-mark" id="result-mark" aria-hidden="true"></div>
     <h2 id="result-title"></h2>
     <p id="result-detail"></p>
+    <div id="h27-recap" hidden><div id="h27-quiet"></div><p id="h27-message"></p><button id="h27-review">View trophy and winning moves</button></div>
     <div id="prize-receipt" hidden><strong id="prize-label"></strong><div id="prize-review" class="prize-line"></div></div>
     <div id="round-next" hidden>
       <button type="button" id="next-now"></button>

@@ -447,7 +447,7 @@ window.orchardQuickNext = eligible => {
   if (!eligible) return;
   const won = engine.complete(state);
   const milestone = won && level.number % 1000 === 0 && !motionOff();
-  let remaining = (supplies.settings.autoNext ? 3 : 5) + (milestone ? 2 : 0);
+  let remaining = (supplies.settings.autoNext ? 3 : 5) + (milestone ? 2 : 0) + ($('result').querySelector('.sb-film[data-replay="yes"]')?3:0);
   $('keep-review').hidden = false;
   const paint = () => { $('next-now').textContent = nextLabel() + ' · ' + remaining + 's'; };
   paint();

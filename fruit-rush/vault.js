@@ -27,7 +27,7 @@ const Vault26=(()=>{
   }
   async function pack(pass,rows){
     if(!rows.length)throw Error('There are no recordings to export.');
-    const records=rows.map(({id,clip,cut})=>({id,cut,size:clip.size,type:clip.type.slice(0,100)}));
+    const records=rows.map(({id,clip,cut,date})=>({id,cut,date,size:clip.size,type:clip.type.slice(0,100)}));
     const json=encoder.encode(JSON.stringify(records));
     const length=new Uint8Array(4);new DataView(length.buffer).setUint32(0,json.length);
     const payload=new Blob([length,json,...rows.map(r=>r.clip)]);
@@ -46,12 +46,12 @@ const Vault26=(()=>{
     const list=JSON.parse(new TextDecoder().decode(new Uint8Array(raw,4,size)));
     if(!Array.isArray(list)||!list.length||list.length>84)throw Error();
     const seen=new Set();let start=4+size;
-    const entries=list.map(({id,cut,type,size:n})=>{
+    const entries=list.map(({id,cut,type,size:n,date})=>{
       if(typeof id!=='string'||! /^(en|lg)-(\d|1[0-3])(-take[12])?$/.test(id)||seen.has(id)||!valid(cut)||
         !Number.isInteger(n)||n<150||n>4500000||typeof type!=='string'||type.length>100)throw Error();
       seen.add(id);
       const clip=new Blob([new Uint8Array(raw,start,n)],{type:type.startsWith('audio/')?type:'audio/webm'});
-      start+=n;return {id,cut,clip};
+      start+=n;return {id,cut,clip,date:Number.isSafeInteger(date)&&date>0&&date<=Date.now()?date:0};
     });
     if(start!==raw.byteLength)throw Error();
     return entries;

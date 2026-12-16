@@ -7,7 +7,7 @@
     <div class="dialog-head"><h2 id="sb-title">Sunburst</h2><button aria-label="Return home" id="sb-back">×</button></div>
     <div id="sb-banner"><small id="sb-grade"></small><strong id="sb-streak"></strong><span id="sb-halo"></span></div>
     <nav id="sb-tabs"><button>Museum</button><button>Legends</button><button>Showtime</button></nav>
-    <section><h3>Trophy museum</h3><div id="sb-medals"></div>
+    <section><h3>Trophy museum</h3><div id="sb-medals"></div><button id="h27-museum">Play chapter trophies ›</button>
       <div id="sb-earned"><strong></strong><p></p><button id="sb-more">See more</button></div>
       <button id="sb-world">Country championship ›</button>
       <button id="sb-coach">Move coach ›</button>
@@ -20,7 +20,7 @@
       <small>Earn one shard per guardian victory at a new checkpoint. No use in practice, side missions, Five unbeaten or competitions. A powered win cannot earn a perfect bonus.</small>
     </section>
     <section hidden><h3>Victory celebrations</h3>
-      <div id="sb-settings"></div>
+      <button id="h27-stage">Replay, sound and star pulses ›</button><div id="sb-settings"></div>
       <label>Preview fruit<select id="sb-hero"></select></label>
       <label>Milestone<select id="sb-milestone"></select></label>
       <button id="sb-watch">Preview a milestone</button>
@@ -114,7 +114,7 @@
     density=k.heat(c.thermal,temp,forecast);
     $('sb-heat').textContent=(window.OrchardDevice?.thermalStatus?'Heat stage '+temp:'No temperature reading')+' · '+Math.round(density*100)+'% splash budget. Motion and power-saving settings still apply.';
   }
-  window.sunDensity=()=>density;heat();setInterval(heat,11000);
+  window.sunDensity=()=>density*(window.harvest27?.budget()??1);heat();setInterval(heat,11000);
   let practiceSteps=[],cue=null,winning=[],milestone=false;
   window.sunPractice=steps=>{practiceSteps=steps||[];};
   window.sunStart=()=>{practiceSteps=[];cue=null;winning=[];milestone=false;};

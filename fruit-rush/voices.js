@@ -47,6 +47,12 @@
   const key=()=>VoiceMix.key(baseKey(select.value),take(select.value));
   const rotation=new Map();
   $('v-status').insertAdjacentHTML('afterend',`
+    <section id="v-care"><strong>Keep my voice</strong><p id="v-date"></p>
+      <div class="s-duo"><button id="v-protect">Protect take</button><button id="v-pin">Use for final film</button>
+      <button id="v-compare">Play previous</button><button id="v-undo">Undo retake</button></div>
+      <button id="v-unpin" hidden>Clear final voice</button>
+      <label>Snap cuts and fade edges<input type="checkbox" id="v-smooth"></label>
+      <label>Lower music during my voice<input type="checkbox" id="v-duck"></label></section>
     <div id="va-meter"><meter min="0" max="1" high=".85" optimum=".5" value="0"></meter><small>Record a line to check the level</small></div>
     <details id="va-edit"><summary>Waveform and trim</summary>
       <canvas width="740" height="152" id="va-wave"></canvas>
@@ -59,6 +65,9 @@
     </details>
     <details id="va-vault"><summary>Encrypted voice backup</summary>
       <p>Export this profile’s original recordings and trim ranges. Keep the file outside the app and remember your passphrase. There is no password recovery.</p>
+      <p>For two copies, export twice to different locations. Choose A or B and use Check file only for each file. Checking the same file twice counts once.</p>
+      <label>Copy to check<select id="va-place"><option>A</option><option>B</option></select></label>
+      <p id="va-history"></p>
       <label>Export<select id="va-scope"><option value="all">Both languages</option><option value="language">This language</option><option value="phrase">This phrase</option></select></label>
       <input type="password" autocomplete="new-password" id="va-pass" maxlength="160" aria-label="Voice backup passphrase" placeholder="Passphrase · 10 or more characters">
       <label>Restore<select id="va-conflict"><option value="keep">Fill empty takes</option><option value="check">Check file only</option><option value="replace">Replace matching takes</option></select></label>
@@ -133,21 +142,105 @@
   window.voiceFile26=info;
   function lockVault(v){
     locked=v;
-    for(const id of ['va-export','va-import','va-pass','va-conflict','va-scope','v-rec','v-import','v-delete','va-save'])$(id).disabled=v;
+    for(const id of ['v-protect','v-undo','v-compare','v-pin','va-export','va-import','va-pass','va-conflict','va-scope','v-rec','v-import','v-delete','va-save'])$(id).disabled=v;
     if(!v)show();
   }
+  // Keep protection, metadata and the one-step undo in the same transaction as the clip.
+  const protectedKey=k=>k+'-protected',undoKey=k=>k+'-undo',dateKey=k=>k+'-date';
+  function editTake(k,op,row,replace=true,store){
+    const q=store.get(k),guard=store.get(protectedKey(k)),cut=store.get(k+'-cut'),date=store.get(dateKey(k)),old=store.get(undoKey(k));
+    old.onsuccess=()=>{
+      const current=q.result;
+      if(op==='lock'){if(current)store.put(true,protectedKey(k));return;}
+      if(op==='unlock'){store.delete(protectedKey(k));return;}
+      if(guard.result || current&&!replace)return;
+      if(op==='delete'){
+        for(const id of [k,k+'-cut',undoKey(k),dateKey(k)])store.delete(id);
+        return;
+      }
+      if(op==='undo'){
+        if(!old.result)return;
+        row=old.result;store.delete(undoKey(k));
+      }else if(current)store.put({clip:current,cut:cut.result||[0,1],date:date.result||0},undoKey(k));
+      store.put(row.clip,k);store.put(row.cut,k+'-cut');store.put(row.date??Date.now(),dateKey(k));row.applied=true;
+    };
+  }
+  async function edit(op,k){
+    if(locked||rec)return;
+    stop();await recording(k);
+    await new Promise((yes,no)=>{
+      const t=db.transaction('clips','readwrite');t.oncomplete=yes;t.onabort=t.onerror=no;
+      editTake(k,op,null,true,t.objectStore('clips'));
+    });
+    await show();
+  }
+  let unlockKey='',unlockTime=0;
+  $('v-protect').onclick=async()=>{
+    const k=key(),held=await recording(protectedKey(k));if(k!==key())return;
+    if(held&&(unlockKey!==k||Date.now()>unlockTime)){
+      unlockKey=k;unlockTime=Date.now()+5000;notice('Tap Unlock again within five seconds to allow changes.');return;
+    }
+    unlockKey='';await edit(held?'unlock':'lock',k);
+  };
+  $('v-undo').onclick=()=>edit('undo',key());
+  $('v-compare').onclick=async()=>{
+    const k=key(),saved=await recording(undoKey(k));
+    if(saved&&k===key())say(line(),true,true,saved.cut,saved.clip);
+  };
+  $('v-pin').onclick=()=>{prefs.ending=key().slice(slot.length+1);save();show();};
+  $('v-unpin').onclick=()=>{delete prefs.ending;save();show();};
+  window.voiceEnding27=async()=>{
+    if(!supplies.sound||!supplies.settings.praise||!prefs.ending||document.hidden)return;
+    const [l,ix]=prefs.ending.split('-');if(prefs['mode'+ix]==='off')return;
+    const k=slot+'-'+prefs.ending,token=request,blob=await recording(k);
+    if(!blob)return;
+    const cut=await cutFor(k);
+    if(token===request&&supplies.sound&&supplies.settings.praise&&!document.hidden)await say(phrases[+ix],false,true,cut,blob);
+  };
+  for(const id of ['smooth','duck']){
+    $('v-'+id).checked=prefs[id]!==false;
+    $('v-'+id).onchange=e=>{prefs[id]=e.target.checked;save();if(id==='duck'&&!prefs.duck)OrchardAudio.duck(false);};
+  }
+  const stampDate=v=>v?new Date(v).toLocaleString():'Earlier take · date unavailable';
+  async function digest(blob){
+    const bytes=await crypto.subtle.digest('SHA-256',await blob.arrayBuffer());
+    return Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');
+  }
+  const fingerprint=async(blob,cut)=>(await digest(blob))+'-'+cut.join('/');
+  async function verifyHistory(rows,file){
+    const name=$('va-place').value,code=await digest(file),when=Date.now(),clips={};
+    for(const row of rows)clips[row.id]=await fingerprint(row.clip,row.cut);
+    prefs.copies??={};prefs.copies[name]={when,clips,code};save();
+    await history();
+  }
+  let historyId=0;
+  async function history(){
+    if(!$('va-vault').open)return;
+    const token=++historyId,lines=[],copies=prefs.copies||{};
+    for(const place of ['A','B']){
+      const r=copies[place];
+      lines.push('Copy '+place+' · '+(r?'Checked '+stampDate(r.when):'No file checked'));
+    }
+    for(const l of ['en','lg']){
+      let count=0,missing=0,single=0;
+      for(let i=0;i<phrases.length;i++)for(let n=0;n<3;n++){
+        const id=VoiceMix.key(l+'-'+i,n),k=slot+'-'+id,blob=await recording(k);
+        if(token!==historyId)return;if(!blob)continue;
+        count++;
+        const print=await fingerprint(blob,await cutFor(k));
+        const found=new Set(Object.values(copies).filter(v=>v.clips[id]===print).map(v=>v.code));
+        if(!found.size)missing++;else if(found.size===1)single++;
+      }
+      lines.push((l==='en'?'English':'Luganda')+' · '+count+' takes · '+missing+' new or changed · '+single+' need a second copy');
+    }
+    if(token===historyId)$('va-history').textContent=lines.join('\n');
+  }
+  $('va-vault').ontoggle=()=>history().catch(()=>{$('va-history').textContent='Unable to check local takes.';});
   function transaction(rows,replace){
     return new Promise((resolve,reject)=>{
-      const t=db.transaction('clips','readwrite'),store=t.objectStore('clips');let count=0;
-      t.oncomplete=()=>resolve(count);t.onerror=t.onabort=()=>reject(Error('Voice storage failed.'));
-      for(const row of rows){
-        const k=slot+'-'+row.id;
-        const q=store.getKey(k);
-        q.onsuccess=()=>{
-          if(q.result!==undefined&&!replace) return;
-          store.put(row.clip,k);store.put(row.cut,k+'-cut');count++;
-        };
-      }
+      const t=db.transaction('clips','readwrite'),store=t.objectStore('clips');
+      t.oncomplete=()=>resolve(rows.filter(row=>row.applied).length);t.onerror=t.onabort=()=>reject(Error('Voice storage failed.'));
+      for(const row of rows)editTake(slot+'-'+row.id,'put',row,replace,store);
     });
   }
   async function writeFile(file){
@@ -174,7 +267,7 @@
       for(const l of scope==='all'?['en','lg']:[lang()])for(let i=0;i<phrases.length;i++)for(let j=0;j<3;j++){
         if(scope==='phrase'&&index!==i)continue;
         const id=VoiceMix.key(l+'-'+i,j),k=slot+'-'+id,clip=await recording(k);
-        if(clip)rows.push({id,clip,cut:await cutFor(k)});
+        if(clip)rows.push({id,clip,cut:await cutFor(k),date:await recording(dateKey(k))||0});
       }
       const file=await va.pack(pass,rows);
       info('Encrypted '+rows.length+' takes. Choose a safe location.');await writeFile(file);
@@ -196,6 +289,7 @@
       }
       if(mode==='check'){
         const en=rows.filter(row=>row.id.startsWith('en-')).length;
+        await verifyHistory(rows,file);
         info('Backup verified · '+en+' English · '+(rows.length-en)+' Luganda. All takes playable. Saved recordings unchanged.');
         return;
       }
@@ -228,7 +322,7 @@
     d.onerror=reject;d.onsuccess=()=>{db=d.result;use();};
   });
   function stop(){
-    request++;native?.stopCheer?.();window.speechSynthesis?.cancel();
+    request++;OrchardAudio.duck(false);native?.stopCheer?.();window.speechSynthesis?.cancel();
     if(source){try{source.stop();}catch{}source=null;}
     if(playing){playing.pause();playing=null;}
     if(url){URL.revokeObjectURL(url);url='';}
@@ -248,11 +342,20 @@
     $('v-take').value=take(select.value);
     const copies=await Promise.all([0,1,2].map(j=>recording(VoiceMix.key(baseKey(select.value),j)).catch(()=>null)));
     const blob=copies[take(select.value)];
+    const [held,prior,when]=await Promise.all([protectedKey(name),undoKey(name),dateKey(name)].map(k=>recording(k).catch(()=>null)));
     if(name!==key())return;
     if(!rec)void inspect(name,blob);
     $('v-takes').textContent=copies.map((v,j)=>'Take '+(j+1)+(v?' ✓':' —')).join('     ');
-    $('v-delete').disabled=$('v-listen').disabled=!blob||!!rec||locked;
-    if(!rec)notice(blob?'Saved on this phone. Record again to replace this take.':'Empty take. Select a saved take or record a new one.');
+    const busy=!!rec||locked;
+    $('v-listen').disabled=$('v-protect').disabled=$('v-pin').disabled=!blob||busy;
+    $('v-compare').disabled=!prior||busy;$('v-undo').disabled=!prior||busy||!!held;
+    $('v-protect').textContent=held?'Unlock take':'Protect take';
+    $('v-date').textContent=(blob?stampDate(when):'Empty take')+(held?' · Protected':'')+(prefs.ending===name.slice(slot.length+1)?' · Final film':'');
+    $('v-unpin').hidden=!prefs.ending;
+    $('v-delete').disabled=!blob||busy||!!held;
+    if(!rec)$('v-rec').disabled=$('v-import').disabled=locked||!!held;
+    history().catch(()=>{});
+    if(!rec)notice(held?'Protected against retakes, deletion and bulk replacement.':blob?'Saved on this phone. Record again to replace this take.':'Empty take. Select a saved take or record a new one.');
   }
   function master(on){
     if(on&&!supplies.sound)toggleSetting('sound');
@@ -277,7 +380,7 @@
   choose.onchange=()=>{prefs['mode'+select.value]=choose.value;save();stop();};
   select.onchange=()=>{stop();show();};
   $('v-next').onclick=()=>{select.value=(+select.value+1)%phrases.length;select.onchange();};
-  async function say(phrase,preview=false,clip=false,selection=null){
+  async function say(phrase,preview=false,clip=false,selection=null,override=null){
     const i=phrases.indexOf(phrase);if(i<0)return;
     const name=prefs['mode'+i]||prefs.voice||'auto';
     if(!clip&&name==='off'){if(preview)notice('This phrase is muted.');return;}
@@ -289,7 +392,7 @@
       if(audio){try{context??=new audio();context.resume().catch(()=>{});}catch{}}
       const copies=await Promise.all([0,1,2].map(j=>recording(VoiceMix.key(base,j)).catch(()=>null)));
       const usable=copies.filter(Boolean),pos=rotation.get(base)||0;
-      let blob=copies[take(i)];
+      let blob=override||copies[take(i)];
       if(!clip&&usable.length){
         if(prefs.order==='cycle'){blob=usable[pos%usable.length];rotation.set(base,pos+1);}
         else if(prefs.order==='random')blob=usable[Math.floor(Math.random()*usable.length)];
@@ -305,11 +408,21 @@
           for(let j=0;j<pcm.numberOfChannels;j++)pcm.copyToChannel(VoiceMix.mix(decoded.getChannelData(j),decoded.sampleRate,prefs.clean,prefs.balance),j);
           const gain=context.createGain();gain.gain.value=volume;
           source=context.createBufferSource();source.buffer=pcm;source.connect(gain).connect(context.destination);
-          source.start(0,chosen[0]*decoded.duration,(chosen[1]-chosen[0])*decoded.duration);return;
+          const [start,end]=prefs.smooth===false?chosen:VoiceMix.snap(pcm.getChannelData(0),pcm.sampleRate,chosen);
+          const duration=(end-start)*decoded.duration,at=context.currentTime;
+          if(prefs.smooth!==false){
+            const fade=Math.min(.007,duration/3);
+            gain.gain.setValueAtTime(0,at);gain.gain.linearRampToValueAtTime(volume,at+fade);
+            gain.gain.setValueAtTime(volume,at+duration-fade);gain.gain.linearRampToValueAtTime(0,at+duration);
+          }
+          source.onended=()=>{if(request===ticket)OrchardAudio.duck(false);};
+          source.start(at,start*decoded.duration,duration);
+          if(prefs.duck!==false&&volume)OrchardAudio.duck(true);return;
         }catch{}
         if(ticket!==request)return;
         url=URL.createObjectURL(blob);playing=new Audio(url);playing.volume=volume;
-        try{await playing.play();return;}catch{if(preview)notice('The clip cannot play. Try another recording.');}
+        playing.onended=playing.onerror=()=>{if(request===ticket)OrchardAudio.duck(false);};
+        try{await playing.play();if(request===ticket&&prefs.duck!==false&&volume)OrchardAudio.duck(true);return;}catch{if(preview)notice('The clip cannot play. Try another recording.');}
       }
       if(clip)return;
     }
@@ -327,21 +440,10 @@
   window.voice24=say;
   $('v-listen').onclick=()=>say(line(),true,true);
   $('v-preview').onclick=()=>{master(true);say(line(),true);};
-  $('v-delete').onclick=async()=>{
-    stop();const k=key();
-    try{
-      await recording(k);
-      await new Promise((resolve,reject)=>{
-        const tx=db.transaction('clips','readwrite'),q=tx.objectStore('clips');
-        tx.oncomplete=resolve;tx.onabort=tx.onerror=reject;
-        q.delete(k);q.delete(k+'-cut');
-      });
-      show();
-    }catch{notice('Could not delete this take.');}
-  };
+  $('v-delete').onclick=()=>edit('delete',key()).catch(()=>notice('Could not delete this take.'));
   function lockRec(on){
     for(const id of ['line','take','clean','balance','order','import','next','preview','delete','listen'])$('v-'+id).disabled=on;
-    for(const id of ['va-export','va-import','va-save'])$(id).disabled=on;
+    for(const id of ['v-protect','v-undo','v-compare','v-pin','va-export','va-import','va-save'])$(id).disabled=on;
     $('v-rec').textContent=on?'Stop and save':'Record';
   }
   async function keep(blob,k,index){
@@ -351,7 +453,7 @@
       const clip=await audio.decodeAudioData(await blob.arrayBuffer());
       if(clip.duration>6.6||clip.duration<.18)throw Error();
       const cut=prefs.trim==='auto'?va.ends(clip.getChannelData(0),clip.sampleRate):[0,1];
-      await recording(k);await transaction([{id:k.slice(slot.length+1),clip:blob,cut}],true);
+      await recording(k);if(!await transaction([{id:k.slice(slot.length+1),clip:blob,cut}],true)){notice('Unlock this take first.');return;}
       if(k===key()){prefs['mode'+index]='mine';save();master(true);await show();}
     }finally{audio.close();}
   }

@@ -18,7 +18,7 @@
     <div class="su-pair"><button id="wo-connect">Connect</button><button id="wo-share" disabled>Share result</button></div>
     <p id="wo-status" role="status">Offline · showing saved standings</p>
     <label>Standings<select id="wo-table"><option value="week">This week</option><option value="country">Countries</option><option value="team">Teams</option><option value="all">All-time best</option></select></label>
-    <ol id="wo-board"></ol><button id="wo-more" hidden>Show more</button>`;
+    <button id="wo-parade" class="su-row">Country parade ›</button><ol id="wo-board"></ol><button id="wo-more" hidden>Show more</button>`;
   const note=x=>$('wo-status').textContent=x;
   const nation=$('wo-nation'),team=$('wo-team'),divider=$('wo-division'),mode=$('wo-table');
   let labels;
@@ -114,6 +114,7 @@
   $('wo-more').onclick=()=>{limit+=20;render();};
   team.oninput=()=>{team.value=team.value.toUpperCase().replace(/[^A-Z0-9]/g,'');persist();render();};
   nation.onchange=divider.onchange=mode.onchange=()=>{limit=20;persist();render();};
+  $('wo-parade').onclick=()=>window.harvest27.parade(country,nation.value,api.table(pool.values(),week(),divider.value,'week'));
   $('wo-play').onclick=()=>{$('sun25').close();startWeekly(week(),divider.value);};
   const prize=document.createElement('section');
   prize.id='sun-nation';world.insertBefore(prize,$('wo-board'));

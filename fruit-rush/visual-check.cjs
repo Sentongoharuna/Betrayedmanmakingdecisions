@@ -226,6 +226,51 @@ async function verifyDashboard(browser,url) {
   } finally { await p.close(); }
 }
 
+async function verifyStudio(browser,url){
+  const p=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'});
+  const errors=[];
+  p.on('pageerror',e=>{errors.push(e.message);console.error(e.stack);});
+  const snap=name=>p.screenshot({path:path.join(target,'27-'+name+'.png')});
+  const click=id=>p.locator('#'+id).click({timeout:6000});
+  try{
+    await p.goto(url);
+    await p.waitForFunction(()=>window.harvest27&&window.prizeShow?.mint.ready,null,{timeout:8000});
+    await click('h27-open');
+    assert.equal(await p.locator('#h27-picker button').count(),15);
+    await snap('mango');
+    for(const i of [7,8,13,14])await click('h27-pick-'+i);
+    await snap('orange');
+    await p.locator('#h27-detail').selectOption({index:1});
+    await click('h27-fx');
+    await p.locator('#h27-pulse').selectOption({index:3});
+    await snap('showtime');await click('h27-close');
+    await p.reload();
+    assert.deepEqual(await p.evaluate(()=>[journal.album27.detail[14],journal.album27.pulse]),[1,3]);
+    await click('home-play');
+    await p.evaluate(async()=>{for(const pair of level.solution){if(finished)break;await trySwap(...pair);}document.getElementById('keep-review').click();});
+    assert.equal(await p.locator('#h27-quiet canvas').count(),1);
+    const score=await p.evaluate(()=>state.score);
+    await click('h27-review');
+    await snap('replay');
+    await click('h27-prev');
+    assert.equal(await p.locator('#h27-next').isDisabled(),false);
+    await click('h27-next');await click('h27-card');await snap('poster');
+    await click('h27-return');await snap('trophies');
+    await click('h27-chapter-0');
+    assert.equal(await p.locator('#h27-replay').count(),1);
+    await click('h27-close');
+    await p.reload();await click('h27-open');await click('h27-cup');await click('h27-recent');
+    assert.equal(await p.evaluate(()=>expedition.replay(journal.album27.last.run).state.score),score);
+    await p.evaluate(()=>window.harvest27.parade(c=>c==='UG'?'Uganda':c,'UG',[1,2,3,4,5].map(i=>({country:'UG',tag:'Test '+i,score:1000-i*100}))));
+    assert.ok((await p.locator('#h27-body').innerText()).includes('Thank you to all 5 players'));
+    await snap('parade');
+    await p.evaluate(()=>{for(let n=1;n<=30;n++)window.harvest27.sample(1000+n*45);});
+    assert.ok(await p.evaluate(()=>window.harvest27.budget()<1));
+    assert.deepEqual(errors,[]);
+    console.log('Studio browser checks passed for fruit, victory, trophy replay, poster, parade, settings and frame budget.');
+  }finally{await p.close();}
+}
+
 async function verifyPrizes(browser,url){
   const p=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'no-preference'});
   const errors=[];
@@ -319,6 +364,8 @@ async function verifyPrizes(browser,url){
     assert.equal(await p.evaluate(()=>document.getElementById('result').open &&
       !document.getElementById('prize-receipt').hidden && document.getElementById('prize-stage').dataset.played==='10'),true);
     await p.waitForTimeout(650);await capture('receipt');
+    assert.equal(await p.locator('#result .sb-film[data-replay="yes"]').count(),1);
+    await p.waitForTimeout(3070);await capture('chapter-stars');
     await p.waitForFunction(()=>!finished && level.number===2 && !document.querySelector('dialog[open]'),null,{timeout:10000});
     assert.equal(await p.evaluate(()=>state.swaps===0 && state.moves===27 && activeRun.deadline>Date.now() &&
       Array.from(document.getElementById('prize-strip').children).every(el=>el.dataset.value==='0')),true);
@@ -373,6 +420,7 @@ async function run() {
     browser = await chromium.launch({ executablePath: process.env.CHROME_BIN ?? '/usr/bin/chromium',
       headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
     const url = 'http://127.0.0.1:' + server.address().port;
+    await verifyStudio(browser,url);
     await verifyPrizes(browser,url);
     await verifyDashboard(browser,url);
     await verifyRoundLimits(browser,url);
@@ -779,6 +827,22 @@ async function run() {
         await page.locator('#v-clean').selectOption('strong');
         await page.locator('#v-take').selectOption('0');
         await page.waitForFunction(()=>document.getElementById('v-takes').textContent.includes('Take 1 ✓'));
+        await page.locator('#v-upload').setInputFiles({name:'retake.wav',mimeType:'audio/wav',buffer:tone});
+        await page.waitForFunction(()=>!document.getElementById('v-undo').disabled,null,{timeout:6000});
+        await page.locator('#v-compare').click();
+        await page.locator('#v-undo').click();
+        await page.waitForFunction(()=>document.getElementById('v-undo').disabled,null,{timeout:6000});
+        await page.locator('#v-pin').click();
+        await page.waitForFunction(()=>document.getElementById('v-date').textContent.includes('Final film'),null,{timeout:6000});
+        await page.locator('#v-protect').click();
+        await page.waitForFunction(()=>document.getElementById('v-date').textContent.includes('Protected'),null,{timeout:6000});
+        for(const id of ['v-rec','v-import','v-delete','v-undo'])assert.equal(await page.locator('#'+id).isDisabled(),true);
+        await page.locator('#v-care').evaluate(el=>el.scrollIntoView({block:'center'}));
+        await page.screenshot({path:path.join(target,'27-protected.png')});
+        await page.locator('#v-protect').click();
+        await page.waitForFunction(()=>document.getElementById('v-status').textContent.includes('again within'),null,{timeout:6000});
+        await page.locator('#v-protect').click();
+        await page.waitForFunction(()=>!document.getElementById('v-delete').disabled,null,{timeout:6000});
         await page.screenshot({path:path.join(target,'voice-takes.png')});
         await page.locator('#va-edit summary').click();
         await page.waitForFunction(()=>!document.getElementById('va-save').disabled,null,{timeout:5000});

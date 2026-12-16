@@ -321,6 +321,7 @@ function renderBoard(values = state.board, crates = state.crates, hits = [], mov
     const matchesGoal = nutritionGoal?.group === info.group;
     cell.dataset.color = c;
     cell.firstChild.dataset.color = c;
+    window.harvest27?.skin(cell,c);
     cell.lastChild.textContent = info.grade;
     cell.lastChild.hidden = !matchesGoal;
     cell.setAttribute('aria-pressed', String(selected === index));
@@ -512,7 +513,7 @@ function start(id, isPractice = false, day = null, withSeed = false, giant = nul
   window.summitRound?.();
   window.groveStart?.();window.sunStart?.();
   window.playDashboard?.start();
-  window.prizeShow?.start();
+  window.prizeShow?.start();window.harvest27?.start();
   window.jubileeRound?.();
   window.forgeWeeklyStart?.();
   window.orchardClock?.sync(!restored && !mode.run);
@@ -656,7 +657,7 @@ async function trySwap(a, b) {
     review.moves++;
     FruitRewards.earn(journal,activeRun,state.swaps,result);
     window.playDashboard?.move(playedAt);
-    window.sunMove?.(result,a,b);
+    window.sunMove?.(result,a,b);window.harvest27?.swap(result,a,b);
     logMove(choice == null ? ['swap', a, b] : ['swap', a, b, choice]);
     persistSupplies();
     window.pearlProgress?.();
@@ -1365,6 +1366,7 @@ function finish(won) {
   const treasure=freshGold?(level.route?.prize||0):0;
   if(treasure)expeditionNotes.push('Hidden treasure · +'+treasure+' gold');
   const gold = freshGold ? 10 + treasure + stars * 5 + moveGold : 0;
+  window.harvest27?.settle(won,stars,gold+(payment?.gold||0));
   const firstWin = won && !practice && !level.route && weeklyWeek === null && dailyDay === null &&
     !progress[level.number] && activeRun.firstAttempt;
   if (firstWin && !journal.firstWins.includes(level.number)) journal.firstWins.push(level.number);
@@ -1547,7 +1549,7 @@ function finish(won) {
   window.pearlReview?.(won,stars);
   window.studioReview?.(won,stars);
   window.summitReview?.(won,stars,campaignWin);
-  window.groveReview?.(won,payment);window.sunReview?.(won,payment,stars);
+  window.groveReview?.(won,payment);window.sunReview?.(won,payment,stars);window.harvest27?.review(won);
   if(activeRun.deadline && typeof timeText==='function') {
     const elapsed=Math.max(0,Math.ceil((Math.min(activeRun.endedAt,activeRun.deadline)-activeRun.startedAt)/1000));
     $('review-time').textContent=(activeRun.expired?'Time up':'Level closed')+' · '+timeText(elapsed)+' played · '+timeText(Math.max(0,Math.ceil((activeRun.deadline-activeRun.endedAt)/1000)))+' left';

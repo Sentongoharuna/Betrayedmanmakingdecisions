@@ -197,6 +197,7 @@ const OrchardExpedition = (() => {
     }
     const own = journalApi.read(current.supplies.journal);
     const other = journalApi.read(incoming.supplies.journal);
+    (typeof module==='undefined'?Collection27:require('./collection-core.js')).merge(own.album27,other.album27);
     for (const key of ['trials', 'masteryTrials', 'talentWins', 'talentDrills', 'fruitBadges', 'cleanLevels', 'skillClaimed', 'claimed', 'coinClaims', 'firstWins', 'attempts']) {
       own[key] = [...new Set([...own[key], ...other[key]])];
     }

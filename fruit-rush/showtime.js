@@ -74,6 +74,7 @@
     const p=el.getContext('2d');p.scale(scale,scale);
     const from=performance.now();
     function frame(now){
+      window.harvest27?.sample(now);
       const t=Math.min(1,Math.max(0,(now-from)/ms));
       if(t>=1||!el.isConnected||document.hidden||!host.open||motionOff()||innerWidth!==w||innerHeight!==h){
         const active=el.isConnected;el.remove();if(active)done?.();return;
@@ -172,8 +173,10 @@
     const big=c.film!=='off',soft=supplies.options.winFx==='soft',wide=milestone&&!soft;
     if(!big&&c.fire==='off')return;
     host.querySelectorAll('.sb-film,.sb-skip').forEach(el=>el.remove());
-    const ms=soft?940:wide&&big?3500:c.film==='short'?980:1720;
-    if(big&&!preview)offset=ms*.56;
+    const duration=soft?940:wide&&big?3500:c.film==='short'?980:1720;
+    const lead=big&&!preview&&!soft&&c.film!=='short'&&window.harvest27?.canReplay()?3000:0;
+    const ms=duration+lead;
+    if(big&&!preview)offset=lead+duration*.56;
     const ids=[...new Set([id,...arr])].slice(0,3);
     const art=ids.map(n=>FruitArt.sprite(n,window.sunDensity()<.5?260:512));
     const glints=art.map(highlight);
@@ -183,7 +186,10 @@
     const skip=document.createElement('button');
     skip.className='sb-skip';skip.textContent=preview?'Close preview':'Skip celebration';
     skip.onclick=()=>{if(preview){host.querySelectorAll('.sb-film,.sb-skip').forEach(el=>el.remove());}else stopFinale();};
+    let sounded=0;
     const film=layer(host,ms,(p,t,w,h)=>{
+      if(lead&&t*ms<lead){window.harvest27.paintReplay(p,t*ms/lead,w,h);return;}
+      t=(t*ms-lead)/duration;
       const x=w/2,y=h*.43,size=Math.min(260,w*.51,h*.266),fade=Math.min(1,t*8,(1-t)*4.5);
       const s=Math.min(1,t*3.4),exit=Math.max(0,(t-.67)/.33)**2;
       p.globalAlpha=fade*(soft?.64:1);
@@ -216,8 +222,9 @@
       }
       for(let j=0;j<stars;j++){
         const i=j-(stars-1)/2;
-        const u=Math.min(1,Math.max(0,(t-.047*j-.04)*6));
+        const u=Math.min(1,Math.max(0,(t-.135*j-.04)*6));
         if(!u)continue;
+        if(!preview&&j>=sounded&&u>=.62){sounded=j+1;window.harvest27?.star(j,stars,num);}
         const sizeStar=z*(i===0?.148:.112)*(1-(1-u)**3+.19*Math.sin(u*Math.PI));
         star(p,x+i*z*.29,y-z*(.675-.086*Math.abs(i))-(1-u)*z*.34,sizeStar,i*.21+(u-1)*.9);
       }
@@ -245,6 +252,7 @@
         }
       }
     },()=>skip.remove());
+    if(lead)film.dataset.replay='yes';
     film.classList.add('sb-film');
     if(big){
       host.append(skip);

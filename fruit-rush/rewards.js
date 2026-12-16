@@ -113,6 +113,7 @@
     screen.getContext('2d').scale(screen.dpr,screen.dpr);host.append(screen);
   }
   function fly(t){
+    window.harvest27?.sample(t);
     if(!screen||!screen.isConnected||document.hidden||quiet()||
       (screen.parentNode!==document.body&&!screen.parentNode.open)){clearFlight();return;}
     const ctx=screen.getContext('2d');ctx.clearRect(0,0,innerWidth,innerHeight);
@@ -153,7 +154,7 @@
     if(quiet()||document.hidden)return;
     flightLayer(host);
     const targets=Array.from($(strip).children,el=>el.firstChild.getBoundingClientRect());
-    const soft=light(),n=soft?8:finish?38:Math.min(34,18+Math.floor(power)*3),t=performance.now();
+    const soft=light(),n=soft?8:Math.round((finish?38:Math.min(34,18+Math.floor(power)*3))*(window.harvest27?.budget()??1)),t=performance.now();
     const sequence=[0,1,2,3,0,2,4,5,1,0,5,2,3,1,0,5];
     const range=Math.min(w*.41,192);
     for(let i=0;i<n;i++){
