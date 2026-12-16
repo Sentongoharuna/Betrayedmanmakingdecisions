@@ -51,3 +51,9 @@ Every successful swap outside practice, coaching and duels banks four rewards. A
 Each win adds 12 silver, four bars, three diamonds and four smiles. Every remaining move adds four silver, a bar and a smile. Every pair adds a diamond. During a full campaign celebration, a copy of the winning fruit plays those swaps before Review. The timer stops first. Skipping never costs the player any reward. The original score, stars and replay stay unchanged. Practice, coaching and duels pay nothing. Expired attempts keep the regular match rewards and advance as before.
 
 Home → Reward vault offers a demonstration, shower density, playback speed and four booster exchanges. A Replant costs 650 silver, a Harvest costs 65 bars, a Giant Fruit costs 60 diamonds and a +3 moves booster costs 65 smiles. Reduced motion and Instant Review show totals directly. Full backups preserve the wallet and settings. Merging achievements keeps the local balances.
+
+## Sentongo Haruna rewards · 1.26.4
+
+Open Home → Reward vault to switch between Pearl of Uganda, Royal Mint and Fruit Jewels. Tap the large silver coin or gold card for a closer view of all five pieces. New profiles and older saves start with Pearl of Uganda. The selection is saved with the profile. All artwork loads offline.
+
+The coin, card and stacked bars carry SENTONGO HARUNA. The same inscription appears beside the points earned in a match. Score effects and reduced motion settings still apply. Flying cards and bars share the same gold bar counter. Switching designs, opening the close-up and watching a demonstration never spend or award currency. The shop continues to use its existing separate gold balance.

@@ -51,6 +51,7 @@
   <script defer src="crown.js"></script>
   <script defer src="showtime.js"></script>
   <script defer src="dashboard.js"></script>
+  <script defer src="reward-art.js"></script>
   <script defer src="rewards.js"></script>
 </head>
 <body>
@@ -58,7 +59,7 @@
   <main class="shell">
     <header class="top">
       <div class="brand"><span class="brand-mark" aria-hidden="true"><span class="fruit" data-color="0"></span></span><div><h1>Fruit Rush</h1><p>Sunburst</p></div></div>
-      <div class="navigation"><button class="coin-total" id="coin-total" aria-label="Gold shop">◉ <b id="gold-total">0</b></button><button id="sound" aria-pressed="false">Sound off</button><button class="map-button" id="map-open">▦ <span>Adventure map</span></button></div>
+      <div class="navigation"><button class="coin-total" id="coin-total" aria-label="Gold shop"><canvas width="97" height="66" data-mint-icon="6" aria-hidden="true"></canvas><b id="gold-total">0</b></button><button id="sound" aria-pressed="false">Sound off</button><button class="map-button" id="map-open">▦ <span>Adventure map</span></button></div>
     </header>
     <nav class="journey" aria-label="Play sequence">
       <button id="step-home" type="button">Home</button>
@@ -170,6 +171,19 @@
 
   <dialog id="prize-vault" aria-labelledby="prize-heading">
     <div class="dialog-head"><h2 id="prize-heading">Reward vault</h2><button id="prize-close" aria-label="Close">×</button></div>
+    <div id="mint-panel">
+      <button id="mint-zoom" type="button" aria-label="Enlarge the silver coin and gold card" aria-haspopup="dialog">
+        <canvas width="466" height="489" data-mint-icon="0"></canvas>
+        <canvas width="554" height="379" data-mint-icon="6"></canvas>
+        <span>SENTONGO HARUNA</span>
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l7 7M10 6v8M6 10h8"/></svg>
+      </button>
+      <div id="mint-choices" role="group" aria-label="Reward design">
+        <button id="mint-royal" type="button" data-edition="royal">Royal Mint</button>
+        <button id="mint-fruit" type="button" data-edition="fruit">Fruit Jewels</button>
+        <button id="mint-pearl" type="button" data-edition="pearl">Pearl of Uganda</button>
+      </div>
+    </div>
     <p id="prize-explain"></p>
     <div id="prize-trades"></div>
     <p id="prize-note" role="status"></p>
@@ -179,6 +193,18 @@
       <select id="prize-speed"><option value="normal">Normal</option><option value="fast">Fast</option><option value="instant">Instant tally</option></select></label>
     <button id="prize-demo" type="button">Preview bonus moves</button>
     <p id="prize-help"></p>
+  </dialog>
+  <dialog id="mint-large" aria-labelledby="mint-edition">
+    <div class="dialog-head"><h2 id="mint-edition"></h2><button id="mint-close" type="button" aria-label="Close">×</button></div>
+    <div class="mint-pair">
+      <canvas width="466" height="489" data-mint-icon="0" role="img" aria-label="Silver coin engraved SENTONGO HARUNA"></canvas>
+      <canvas width="554" height="379" data-mint-icon="6" role="img" aria-label="Gold card engraved SENTONGO HARUNA"></canvas>
+    </div>
+    <div class="mint-set">
+      <canvas width="422" height="365" data-mint-icon="1" role="img" aria-label="Gold bars engraved SENTONGO HARUNA"></canvas>
+      <canvas width="420" height="365" data-mint-icon="2" role="img" aria-label="Diamond"></canvas>
+      <canvas width="390" height="440" data-mint-icon="3" role="img" aria-label="Smile"></canvas>
+    </div>
   </dialog>
   <dialog id="prize-stage" aria-labelledby="prize-stage-title">
     <div id="prize-ribbon"></div><h2 id="prize-stage-title"></h2>
@@ -535,7 +561,7 @@
 
   <dialog id="result" aria-labelledby="result-title">
 
-    <div class="review-gold" id="review-gold" hidden>◉ <strong id="review-gold-value"></strong><span id="review-gold-added"></span></div>
+    <div class="review-gold" id="review-gold" hidden><canvas width="255" height="174" data-mint-icon="6" aria-label="SENTONGO HARUNA gold card"></canvas><strong id="review-gold-value"></strong><span id="review-gold-added"></span></div>
     <div id="result-sparks" aria-hidden="true"></div>
     <div class="result-mark" id="result-mark" aria-hidden="true"></div>
     <h2 id="result-title"></h2>

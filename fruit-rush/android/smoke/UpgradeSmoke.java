@@ -33,7 +33,7 @@ public final class UpgradeSmoke extends Instrumentation {
             verifyMontage(512,512,12);
             android.util.Log.i("FruitRushTest","Testing Full HD video");
             verifyMontage(1920,1080,6);
-            result.putString("stream", "Fruit Rush smoke passed: v1.14 save restore, profile isolation, dashboard trials, hint arrow, playable lesson, reward vault, automatic demo, four rewards, timed clear, next briefing, timeout and move exhaustion with automatic advance, voice track, compact and 1920x1080 H.264 + AAC montage.\n");
+            result.putString("stream", "Fruit Rush smoke passed: v1.14 save restore, profile isolation, dashboard trials, hint arrow, playable lesson, reward vault, personalised art and all three editions, automatic demo, four rewards, timed clear, next briefing, timeout and move exhaustion with automatic advance, voice track, compact and 1920x1080 H.264 + AAC montage.\n");
             finish(Activity.RESULT_OK, result);
         } catch (Exception | AssertionError error) {
             result.putString("stream", "Fruit Rush smoke failed: " + error + "\n");
@@ -73,6 +73,16 @@ public final class UpgradeSmoke extends Instrumentation {
         click("prize-open");
         await("empty reward vault", "document.getElementById('prize-vault').open && " +
                 "document.getElementById('prize-trades').children.length===4 && Object.values(journal.treasure).every(n=>n===0)");
+        await("offline personalised art", "window.prizeShow?.mint.ready && journal.mint==='pearl'");
+        click("mint-royal");
+        await("royal coin", "journal.mint==='royal'");
+        click("mint-fruit");
+        await("fruit coin", "journal.mint==='fruit'");
+        click("mint-pearl");
+        click("mint-zoom");
+        await("pearl close-up", "document.getElementById('mint-large').open && journal.mint==='pearl' && " +
+                "document.querySelector('#mint-large canvas').getContext('2d').getImageData(230,245,1,1).data[3]>200");
+        click("mint-close");
         click("prize-demo");
         await("bonus demonstration", "document.getElementById('prize-stage').open && document.getElementById('prize-stage').dataset.total==='6'");
         click("prize-skip");

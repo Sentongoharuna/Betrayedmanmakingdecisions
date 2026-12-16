@@ -233,14 +233,44 @@ async function verifyPrizes(browser,url){
   const capture=name=>p.screenshot({path:path.join(target,'prize-'+name+'.png')});
   try{
     await p.goto(url);
+    await p.waitForFunction(()=>window.prizeShow?.mint.ready);
+    assert.equal(await p.evaluate(()=>journal.mint),'pearl');
+    await p.locator('#prize-open').click();
+    const pieces=new Set();
+    for(const choice of ['pearl','royal','fruit']){
+      await p.locator('#mint-'+choice).click();
+      assert.equal(await p.locator('#mint-'+choice).getAttribute('aria-pressed'),'true');
+      await p.locator('#mint-zoom').click();
+      await p.locator('#mint-large[open]').waitFor();
+      const art=await p.evaluate(()=>Array.from(document.querySelectorAll('#mint-large canvas'),c=>{
+        const pixel=c.getContext('2d').getImageData(c.width/2,c.height/2,1,1).data;
+        return pixel[3]>190?c.toDataURL():'';
+      }));
+      for(const thumb of art){assert.ok(thumb);pieces.add(thumb);}
+      await capture(choice);
+      await p.locator('#mint-close').click();
+    }
+    assert.equal(pieces.size,15);
+    await p.reload();await p.waitForFunction(()=>window.prizeShow?.mint.ready);
+    assert.equal(await p.evaluate(()=>journal.mint),'fruit');
+    assert.equal(await p.evaluate(()=>Object.values(journal.treasure).every(n=>n===0)),true);
+    await p.locator('#prize-open').click();await p.locator('#mint-pearl').click();
+    await p.locator('#prize-close').click();
     await p.locator('#home-play').click();
     await p.evaluate(()=>{
+      window.sawSignedScore=false;
+      new MutationObserver(records=>{
+        for(const event of records)for(const node of event.addedNodes)
+          if(node.matches?.('.mint-points')&&node.querySelector('small')?.textContent==='SENTONGO HARUNA'
+            && node.querySelector('b').textContent.startsWith('+'))window.sawSignedScore=true;
+      }).observe(document.getElementById('effects'),{childList:true});
       window.prizeMove=trySwap(...level.solution[0]);return true;
     });
     await p.waitForFunction(()=>document.querySelector('.prize-air') && document.getElementById('prize-strip').children.length===4);
     await p.waitForTimeout(340);
     await capture('flight');
     await p.evaluate(()=>window.prizeMove);
+    assert.ok(await p.evaluate(()=>window.sawSignedScore));
     assert.equal(await p.evaluate(()=>Object.values(journal.treasure).every(v=>v>0)
       && FruitRewards.keys.every((k,i)=>+document.getElementById('prize-strip').children[i].dataset.value===journal.treasure[k])),true);
     const earned=await p.evaluate(()=>journal.treasure);
@@ -298,7 +328,7 @@ async function verifyPrizes(browser,url){
     await p.reload();await p.locator('#home[open]').waitFor();
     assert.equal(await p.evaluate(()=>journal.treasure.smiles===0&&journal.bonusSpeed==='fast'&&journal.shower==='soft'),true);
     assert.deepEqual(errors,[]);
-    console.log('Rewards browser passed: bulk flight, reload, 10 auto moves, original score and replay, skip, next level, preview, trade and options.');
+    console.log('Rewards browser passed: 15 personalised pieces, persisted editions, signed points, bulk flight, reload, 10 auto moves, original score and replay, skip, next level, preview, trade and options.');
   }finally{await p.close();}
 }
 
@@ -306,7 +336,7 @@ async function run() {
   fs.mkdirSync(target, { recursive: true });
   const html = fs.readFileSync(file);
   const server = http.createServer((req, response) => {
-    if (/^[/]fruit-(260|560|864)-([0-9]|1[0-4])(-lit|-ripe)?[.]webp$/.test(req.url)) {
+    if (['/mint-coins.webp','/mint-prizes.webp'].includes(req.url) || /^[/]fruit-(260|560|864)-([0-9]|1[0-4])(-lit|-ripe)?[.]webp$/.test(req.url)) {
       response.setHeader('content-type','image/webp');
       response.end(fs.readFileSync(path.join(path.dirname(file),req.url.slice(1))));
     } else {

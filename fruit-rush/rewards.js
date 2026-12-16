@@ -82,10 +82,7 @@
     return tile;
   }
   const dies=Array.from({length:6},(_,i)=>die(i));
-  function icon(n){
-    const el=document.createElement('canvas');el.width=el.height=80;el.setAttribute('aria-hidden','true');
-    el.getContext('2d').drawImage(dies[n],0,0,80,80);return el;
-  }
+  const mint=FruitMint.install(dies),icon=mint.icon;
   function line(id,wallet,animate=false){
     const host=$(id),names=label();
     if(!host.children.length)keys.forEach((_,i)=>{
@@ -139,7 +136,9 @@
       p.lastX=x;p.lastY=y;
       ctx.rotate(p.turn*Math.sin(u*Math.PI)*.65+(p.type===5?u*4:0));
       if(p.type<2)ctx.scale(.29+.71*Math.abs(Math.cos(u*tau*1.48+p.turn*.65)),1);
-      ctx.drawImage(dies[p.type],-size/2,-size/2,size,size);
+      // Cards fly to the same gold counter as bars. They never generate a second payout.
+      const width=p.card?size*1.38:size;
+      ctx.drawImage(dies[p.card?6:p.type],-width/2,-width/2,width,width);
       if(p.type<3 && Math.sin(u*tau*2+p.angle)>.62)star(ctx,size*.23,-size*.27,size*.22,'white');
       ctx.restore();
     }
@@ -160,7 +159,7 @@
       const target=targets[type<4?type:3],rad=range*(.37+((j*37)%61)/100);
       const dx=Math.min(innerWidth-22-x,Math.max(22-x,Math.cos(a)*rad));
       const dy=Math.min(innerHeight-y-68,Math.max(-y+24,Math.sin(a)*rad-77));
-      flying.push({type,angle:a,x,y,dx,dy,bend:Math.sin(a)*27,turn:Math.cos(j*9.4),
+      flying.push({type,card:type===1 && (i+serial)%2===1,angle:a,x,y,dx,dy,bend:Math.sin(a)*27,turn:Math.cos(j*9.4),
         tx:target.left+target.width/2,ty:target.top+target.height/2,
         born:t+(i%8)*(soft?8:19),ms:(soft?610:finish?1020:835)+(j%7)*24,size:tw*(.76+(j*31%43)/100)});
     }
@@ -357,6 +356,6 @@
   };
   document.addEventListener('visibilitychange',()=>{if(document.hidden){abortLap?.();clearFlight();}});
   window.addEventListener('resize',clearFlight);
-  window.prizeShow={start,burst,receipt,finale};
+  window.prizeShow={start,burst,receipt,finale,mint};
   start();
 })();

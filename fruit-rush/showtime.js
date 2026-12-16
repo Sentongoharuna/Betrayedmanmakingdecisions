@@ -89,6 +89,11 @@
   function gold(p,x,y,r,t){
     p.save();p.translate(x,y);p.rotate(.31*Math.sin(5*t));
     const b=Math.abs(Math.cos(t*13.6)),q=r*Math.max(.09,b),d=r*.28*Math.sqrt(1-b*b);
+    const card=window.prizeShow?.mint.card;
+    if(card){
+      const width=3.1*Math.max(q,r*.22);
+      p.drawImage(card,-width/2,-1.55*r,width,3.1*r);p.restore();return;
+    }
     for(let i=5;i>0;i--)oval(p,i/5*d,0,q,r,0,i%2?'#ffbd25':'#9e4800');
     const shade=p.createLinearGradient(-q,-r,q,r);
     ['#fff782','#fb9a11','#fff184','#dc660a','#ffda45'].forEach((col,j)=>shade.addColorStop(j/4,col));

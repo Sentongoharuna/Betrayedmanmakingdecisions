@@ -2,6 +2,13 @@
 const assert=require('node:assert/strict'),e=require('./engine'),j=require('./journal'),r=require('./rewards-core'),x=require('./expedition');
 const empty=r.read();
 assert.deepEqual(j.read().treasure,empty);
+assert.equal(j.read().mint,'pearl');
+assert.equal(j.read({mint:'???'}).mint,'pearl');
+for(const mint of ['royal','fruit','pearl']){
+  const save=x.parseBackup(JSON.stringify({format:'Fruit Rush',version:1,progress:{},supplies:{journal:{mint,coins:19,treasure:{bars:8}}},run:null}));
+  const restored=j.read(save.supplies.journal);
+  assert.equal(restored.mint,mint);assert.equal(restored.coins,19);assert.equal(restored.treasure.bars,8);
+}
 assert.deepEqual(j.read({treasure:{silver:-4,bars:.3,diamonds:42,smiles:Infinity}}).treasure,{...empty,diamonds:42});
 const wallet=j.read({coins:109}), run={id:1,actions:[],full:true,practice:false,week:null,day:null};
 const l=e.campaign(1), s=e.createState(l);

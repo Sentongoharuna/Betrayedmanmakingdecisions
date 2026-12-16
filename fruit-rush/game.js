@@ -774,7 +774,8 @@ function showBoardEffect(className, label = '') {
   if (motionOff()) return null;
   const effect = document.createElement('span');
   effect.className = className;
-  effect.textContent = label;
+  if (className === 'score-pop' && window.prizeShow?.mint) window.prizeShow.mint.points(effect, label);
+  else effect.textContent = label;
   const layer = $('effects');
   if (label) layer.querySelector('.' + className)?.remove();
   layer.append(effect);

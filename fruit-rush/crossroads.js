@@ -387,7 +387,9 @@ window.orchardCelebration = (gold, previous) => {
     coin.style.setProperty('--target-x', top.left + top.width / 2 - mark.left - mark.width / 2 + 'px');
     coin.style.setProperty('--target-y', top.top + top.height / 2 - mark.top - mark.height / 2 + 'px');
     coin.style.animationDelay = Math.round(i * 29) + 'ms';
-    coin.textContent = '✦';
+    if(window.prizeShow?.mint.card){
+      coin.classList.add('mint-flying');coin.append(window.prizeShow.mint.icon(6));
+    }else coin.textContent = '✦';
     panel.append(coin);
     coin.addEventListener('animationend', () => {
       coin.remove();
