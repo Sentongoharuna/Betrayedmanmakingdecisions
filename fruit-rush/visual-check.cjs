@@ -236,6 +236,21 @@ async function verifyPrizes(browser,url){
     await p.waitForFunction(()=>window.prizeShow?.mint.ready);
     assert.equal(await p.evaluate(()=>journal.mint),'pearl');
     await p.locator('#prize-open').click();
+    assert.equal(await p.locator('#mint-glow').inputValue(),'bright');
+    const glowEnergy=()=>p.evaluate(()=>{
+      const pad=document.createElement('canvas');pad.width=pad.height=100;
+      const c=pad.getContext('2d');c.translate(50,50);
+      window.prizeShow.mint.halo(c,1,38,1);
+      return c.getImageData(74,50,1,1).data[3];
+    });
+    const bright=await glowEnergy();
+    await p.locator('#mint-glow').selectOption('off');assert.equal(await glowEnergy(),0);
+    await p.locator('#mint-glow').selectOption('soft');
+    const soft=await glowEnergy();assert.ok(bright>soft&&soft>0);
+    await p.reload();await p.waitForFunction(()=>window.prizeShow?.mint.ready);
+    await p.locator('#prize-open').click();
+    assert.equal(await p.locator('#mint-glow').inputValue(),'soft');
+    await p.locator('#mint-glow').selectOption('bright');
     const pieces=new Set();
     for(const choice of ['pearl','royal','fruit']){
       await p.locator('#mint-'+choice).click();
@@ -336,7 +351,7 @@ async function verifyPrizes(browser,url){
     await p.reload();await p.locator('#home[open]').waitFor();
     assert.equal(await p.evaluate(()=>journal.treasure.smiles===0&&journal.bonusSpeed==='fast'&&journal.shower==='soft'),true);
     assert.deepEqual(errors,[]);
-    console.log('Rewards browser passed: 15 personalised pieces, persisted editions, signed points, bulk flight, reload, 10 auto moves, original score and replay, skip, next level, preview, trade and options.');
+    console.log('Rewards browser passed: three glow levels, 15 personalised pieces, persisted editions, signed points, bulk flight, reload, 10 auto moves, original score and replay, skip, next level, preview, trade and options.');
   }finally{await p.close();}
 }
 

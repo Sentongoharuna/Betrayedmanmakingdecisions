@@ -54,6 +54,7 @@ const FruitJournal = (() => {
       coins: valid(raw.coins) ? raw.coins : 0,
       treasure: Object.fromEntries(['silver','bars','diamonds','smiles'].map(k =>
         [k, valid(raw.treasure?.[k]) ? Math.min(999999999,raw.treasure[k]) : 0])),
+      mintGlow: ['soft','off'].includes(raw.mintGlow) ? raw.mintGlow : 'bright',
       mint: ['royal','fruit','pearl'].includes(raw.mint) ? raw.mint : 'pearl',
       shower: ['soft','off'].includes(raw.shower) ? raw.shower : 'full',
       bonusSpeed: ['fast','instant'].includes(raw.bonusSpeed) ? raw.bonusSpeed : 'normal',

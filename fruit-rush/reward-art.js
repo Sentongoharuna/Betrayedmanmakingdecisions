@@ -30,6 +30,48 @@ const FruitMint=(()=>{
     const previous=dies.slice();
     previous[6]=previous[1];
     dies[6]=dies[1];
+    // Cache light falloff once. Up to 112 rewards can be in the air together.
+    const glow=$('mint-glow');
+    function lighting(){
+      glow.value=journal.mintGlow;
+      document.body.dataset.mintGlow=journal.mintGlow;
+    }
+    glow.onchange=()=>{journal.mintGlow=glow.value;lighting();persistSupplies();};
+    lighting();
+    const lights=['#a1dfff','#ffb219','#48caff','#ff9c33'].map(colour=>{
+      const tile=document.createElement('canvas');tile.width=tile.height=96;
+      const c=tile.getContext('2d'),g=c.createRadialGradient(48,48,0,48,48,48);
+      g.addColorStop(0,'#fffdec');g.addColorStop(.32,colour+'ea');
+      g.addColorStop(.52,colour+'9a');g.addColorStop(.76,colour+'35');g.addColorStop(1,colour+'00');
+      c.fillStyle=g;c.fillRect(0,0,96,96);return tile;
+    });
+    const flare=document.createElement('canvas');flare.width=flare.height=96;
+    const pen=flare.getContext('2d');pen.translate(48,48);
+    const shine=pen.createRadialGradient(0,0,0,0,0,45);
+    shine.addColorStop(0,'white');shine.addColorStop(.13,'#fffce5');shine.addColorStop(.52,'#fff8cd99');shine.addColorStop(1,'#fff8db00');
+    for(let i=0;i<4;i++){
+      pen.fillStyle=shine;pen.beginPath();pen.moveTo(-8,0);pen.quadraticCurveTo(-2,-4,0,-46);
+      pen.quadraticCurveTo(2,-4,8,0);pen.fill();pen.rotate(Math.PI/2);
+    }
+    function halo(c,type,size,phase,front=false){
+      if(type>3||journal.mintGlow==='off')return;
+      const bright=journal.mintGlow==='bright'&&!document.body.classList.contains('valley-lowflash');
+      const pulse=.5+.5*Math.sin(phase);
+      if(front&&(!bright||pulse<.52))return;
+      c.save();c.globalCompositeOperation='screen';
+      if(!front){
+        const w=size*(type===1?2.42:2.08);
+        c.globalAlpha*=(bright ? .87 : .36)*(type===3 ? .6 : 1);
+        c.drawImage(lights[type],-w/2,-size,w,size*2);
+      }else{
+        c.globalAlpha*=Math.min(1,(pulse-.52)*2.5);
+        const x=size*(.37*Math.cos(phase)),y=-size*(type===1 ? .31 : .35);
+        c.translate(x,y);c.rotate(phase*.18);
+        c.drawImage(lights[type],-.37*size,-.37*size,.74*size,.74*size);
+        c.drawImage(flare,-.54*size,-.54*size,1.08*size,1.08*size);
+      }
+      c.restore();
+    }
     let sheets;
     function draw(el){
       const key=Number(el.dataset.mintIcon);
@@ -110,7 +152,7 @@ const FruitMint=(()=>{
     Promise.all([load('mint-coins.webp',1024,1536),load('mint-prizes.webp',1254,1254)]).then(images=>{
       sheets=images;refresh();panel.dataset.loaded='yes';
     }).catch(e=>{panel.dataset.loaded='error';console.warn('Reward art unavailable',e);});
-    return {icon,points,spin,get ready(){return !!sheets;},get card(){return sheets?dies[6]:null;}};
+    return {icon,points,spin,halo,get ready(){return !!sheets;},get card(){return sheets?dies[6]:null;}};
   }
   return {install};
 })();

@@ -33,7 +33,7 @@ public final class UpgradeSmoke extends Instrumentation {
             verifyMontage(512,512,12);
             android.util.Log.i("FruitRushTest","Testing Full HD video");
             verifyMontage(1920,1080,6);
-            result.putString("stream", "Fruit Rush smoke passed: v1.14 save restore, profile isolation, dashboard trials, hint arrow, playable lesson, reward vault, personalised art and all three editions, automatic demo, four rewards, timed clear, next briefing, timeout and move exhaustion with automatic advance, voice track, compact and 1920x1080 H.264 + AAC montage.\n");
+            result.putString("stream", "Fruit Rush smoke passed: v1.14 save restore, profile isolation, dashboard trials, hint arrow, playable lesson, reward vault, offline personalised art, money glow and all three editions, automatic demo, four rewards, timed clear, next briefing, timeout and move exhaustion with automatic advance, voice track, compact and 1920x1080 H.264 + AAC montage.\n");
             finish(Activity.RESULT_OK, result);
         } catch (Exception | AssertionError error) {
             result.putString("stream", "Fruit Rush smoke failed: " + error + "\n");
@@ -74,6 +74,8 @@ public final class UpgradeSmoke extends Instrumentation {
         await("empty reward vault", "document.getElementById('prize-vault').open && " +
                 "document.getElementById('prize-trades').children.length===4 && Object.values(journal.treasure).every(n=>n===0)");
         await("offline personalised art", "window.prizeShow?.mint.ready && journal.mint==='pearl'");
+        await("bright money glow", "journal.mintGlow==='bright' && document.body.dataset.mintGlow==='bright' && " +
+                "getComputedStyle(document.querySelector('#mint-zoom canvas')).filter.includes('drop-shadow')");
         click("mint-royal");
         await("royal coin", "journal.mint==='royal'");
         click("mint-fruit");

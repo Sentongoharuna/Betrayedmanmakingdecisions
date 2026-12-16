@@ -91,7 +91,11 @@
     const b=Math.abs(Math.cos(t*13.6)),q=r*Math.max(.09,b),d=r*.28*Math.sqrt(1-b*b);
     const card=window.prizeShow?.mint.card;
     if(card){
-      window.prizeShow.mint.spin(p,true,r*2.32,t*9.3);p.restore();return;
+      const mint=window.prizeShow.mint;
+      mint.halo(p,1,r*2.32,t*8);
+      mint.spin(p,true,r*2.32,t*9.3);
+      mint.halo(p,1,r*2.32,t*8,true);
+      p.restore();return;
     }
     for(let i=5;i>0;i--)oval(p,i/5*d,0,q,r,0,i%2?'#ffbd25':'#9e4800');
     const shade=p.createLinearGradient(-q,-r,q,r);

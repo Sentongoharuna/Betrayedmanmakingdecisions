@@ -135,12 +135,14 @@
       }
       p.lastX=x;p.lastY=y;
       ctx.rotate(p.turn*Math.sin(u*Math.PI)*.65+(p.type===5?u*4:0));
+      const phase=u*tau*1.4+p.angle;
+      if(p.type<4)mint.halo(ctx,p.type,size,phase);
       // Cards and bars fly to the same counter and share a single payout.
       if(p.type===0||p.card){
         const angle=p.turn*.53+tau*u*(p.card ? .91 : 1.19)*(1+.13*p.turn);
         mint.spin(ctx,p.card,size,angle);
       }else ctx.drawImage(dies[p.type],-size/2,-size/2,size,size);
-      if(p.type<3 && Math.sin(u*tau*2+p.angle)>.79)star(ctx,size*.22,-size*.21,size*.13,'white');
+      if(p.type<4)mint.halo(ctx,p.type,size,phase,true);
       ctx.restore();
     }
     flying=active;
@@ -336,6 +338,7 @@
   speed.onchange=()=>{journal.bonusSpeed=speed.value;persistSupplies();};
   $('prize-open').onclick=()=>{
     trades();density.value=journal.shower;speed.value=journal.bonusSpeed;
+    $('mint-glow-title').textContent=tr('Money glow','Okumasamasa kwa ssente');
     $('prize-heading').textContent=tr('Reward vault','Ebirabo');
     $('prize-explain').textContent=tr('Each match earns four rewards. Cascades pay again. Trade your saved rewards for boosters below. Your gold shop stays separate.',
       'Gatta ebibala ofune ebirabo bina. Kozesa ebirabo byo wano.');

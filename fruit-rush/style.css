@@ -2489,3 +2489,43 @@ body:is([data-score-fx="soft"],.valley-lowflash) #effects .mint-points{animation
 /* The inscription must stay in front of particle canvases during a match. */
 #effects:has(.mint-points){z-index:10000}
 #effects .mint-points small{font-size:.7rem;letter-spacing:.045em}
+
+/* Cool silver, warm bullion and the reflected light of cut stones. */
+canvas[data-mint-icon]{--rim:#fff59e;--aura:#ffac0c;--bloom:#ff8b05a8}
+canvas[data-mint-icon="0"]{--rim:#f8ffff;--aura:#9edfff;--bloom:#53b6ffab}
+canvas[data-mint-icon="2"]{--rim:#d8ffff;--aura:#5ce1ff;--bloom:#1683ffaf}
+canvas[data-mint-icon="3"]{--rim:#ffe5a3;--aura:#ffae43;--bloom:#ff783e8c}
+body[data-mint-glow="bright"] canvas[data-mint-icon]{filter:brightness(1.10) saturate(1.12) drop-shadow(0 0 1px var(--rim)) drop-shadow(0 0 3px var(--aura))}
+body[data-mint-glow="bright"] :is(#mint-panel,#mint-large) canvas[data-mint-icon]{
+  filter:brightness(1.09) contrast(1.04) saturate(1.14) drop-shadow(0 0 2px var(--rim)) drop-shadow(0 0 6px var(--aura)) drop-shadow(0 0 14px var(--bloom))}
+body[data-mint-glow="soft"] :is(#mint-panel,#mint-large,.prize-line,#prize-trades,#review-gold,.mint-points) canvas[data-mint-icon]{filter:brightness(1.04) drop-shadow(0 0 3px var(--aura))}
+body[data-mint-glow="bright"] #effects .mint-points{box-shadow:0 0 4px #fff4b9,0 0 14px #ffc13799}
+body[data-mint-glow="bright"] #mint-zoom span{text-shadow:0 0 8px #ffa62480}
+#prize-vault #mint-setting{padding:.25rem .6rem;border-radius:.78rem;border:1px solid #e7ba5d65;background:#11282c}
+#mint-glow-title{font-weight:800;color:#ffe4a2}
+#prize-vault #mint-glow{color:#ffe6a9;min-width:7rem;font-weight:bold}
+.mint-pair{position:relative}
+body[data-mint-glow="bright"] :is(.mint-pair,#mint-zoom)::before,
+body[data-mint-glow="bright"] :is(.mint-pair,#mint-zoom)::after{
+  content:'';pointer-events:none;position:absolute;z-index:1;
+  width:clamp(2.8rem,18vw,5rem);aspect-ratio:1;translate:-50% -50%;opacity:.94;
+  background:radial-gradient(circle,#fff 1%,#ffffe7 4%,#fffadcb0 8%,transparent 46%),
+    radial-gradient(ellipse 48% 2.6%,white 5%,#ffffdaae 31%,transparent 100%),
+    radial-gradient(ellipse 2.6% 47%,white 6%,#fff9c1aa 33%,transparent 100%);
+  transform:rotate(12deg)}
+body[data-mint-glow="bright"] .mint-pair::before{top:12%;left:15%}
+body[data-mint-glow="bright"] .mint-pair::after{top:61%;left:93%}
+body[data-mint-glow="bright"] #mint-zoom::before{top:21%;left:11%;width:2.6rem}
+body[data-mint-glow="bright"] #mint-zoom::after{top:18%;left:87%;width:3rem}
+@media(orientation:landscape) and (max-height:620px){
+  body[data-mint-glow="bright"] .mint-pair::before{top:21%;left:10%}
+  body[data-mint-glow="bright"] .mint-pair::after{top:16%;left:90%}
+}
+@media(prefers-reduced-motion:no-preference){
+  body[data-mint-glow="bright"]:not(.effects-off,.valley-lowflash) :is(.mint-pair,#mint-zoom)::before{animation:metal-glint 3.6s ease-in-out infinite}
+  body[data-mint-glow="bright"]:not(.effects-off,.valley-lowflash) :is(.mint-pair,#mint-zoom)::after{animation:metal-glint 4.3s -.84s ease-in-out infinite}
+}
+@keyframes metal-glint{
+  0%,100%{opacity:.98;transform:rotate(8deg) scale(1.12)}
+  50%{opacity:.48;transform:rotate(34deg) scale(.6)}
+}

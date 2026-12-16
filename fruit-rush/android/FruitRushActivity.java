@@ -177,11 +177,13 @@ public final class FruitRushActivity extends Activity {
                 if ("GET".equals(request.getMethod()) && "https://raw.githubusercontent.com/Sentongoharuna/Betrayedmanmakingdecisions/fruit-rush-records/standings.json".equals(url.toString())) return null;
                 String file = url.getPath();
                 if ("https".equals(url.getScheme()) && HOST.equals(url.getHost()) && file!=null &&
-                        file.matches("/assets/fruit-(260|560|864)-([0-9]|1[0-4])(-lit|-ripe)?[.]webp")) {
+                        (file.matches("/assets/fruit-(260|560|864)-([0-9]|1[0-4])(-lit|-ripe)?[.]webp")
+                         || file.equals("/assets/mint-coins.webp")
+                         || file.equals("/assets/mint-prizes.webp"))) {
                     try {
                         return new WebResourceResponse("image/webp", null, getAssets().open(file.substring("/assets/".length())));
                     } catch (IOException ignored) {
-                        return error(404, "Missing fruit texture");
+                        return error(404, "Missing game texture");
                     }
                 }
                 return error(404, "Not Found");
