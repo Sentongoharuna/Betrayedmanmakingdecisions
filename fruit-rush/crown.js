@@ -21,6 +21,8 @@
     </section>
     <section hidden><h3>Victory celebrations</h3>
       <div id="sb-settings"></div>
+      <label>Preview fruit<select id="sb-hero"></select></label>
+      <label>Milestone<select id="sb-milestone"></select></label>
       <button id="sb-watch">Preview a milestone</button>
       <button id="sb-fruit">Fruit cuts and splashes ›</button>
       <button id="sb-voices">My voice and backup ›</button>
@@ -99,7 +101,11 @@
   };
   for(const [name,id] of [['world',4],['fruit',3],['coach',2]])$('sb-'+name).onclick=()=>{ui.close();openGrove25(id);};
   $('sb-voices').onclick=()=>{ui.close();$('v-open').click();};
-  $('sb-watch').onclick=()=>window.sunFilm?.(ui,g.tagged,Math.ceil(unlocked/1000)*1000,true,true);
+  const hero=$('sb-hero'),stage=$('sb-milestone');
+  hero.replaceChildren(...names.map((name,id)=>new Option(name,id)));hero.value=g.tagged;
+  stage.replaceChildren(...Array.from({length:10},(_,j)=>new Option(number((j+1)*1000),(j+1)*1000)));
+  stage.value=Math.min(10000,1000*Math.ceil(unlocked/1000));
+  $('sb-watch').onclick=()=>window.sunFilm?.(ui,+hero.value,+stage.value,true,true);
   let density=1,temp=0,forecast=-1;
   function heat(refresh=false){
     if(!refresh&&!document.hidden){
@@ -147,6 +153,6 @@
       const msg=document.createElement('p');msg.textContent=k.spare(c,routeList()).length+' guardian shards ready · Find Legends in Sunburst';
       $('su-recap').append(msg);$('su-recap').hidden=false;
     }
-    window.sunFilm?.($('result'),id,level.number,milestone,false,winning);
+    window.sunFilm?.($('result'),id,level.number,milestone,false,winning,stars);
   };
 })();

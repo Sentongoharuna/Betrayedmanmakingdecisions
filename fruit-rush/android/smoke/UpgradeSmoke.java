@@ -42,7 +42,7 @@ public final class UpgradeSmoke extends Instrumentation {
     }
 
     private void testUpgrade() throws Exception {
-        Intent launch = new Intent().setClassName("com.haruna.fruitrush", "com.haruna.fruitrush.FruitRushActivity")
+        Intent launch = new Intent().setClassName(getTargetContext().getPackageName(), "com.haruna.fruitrush.FruitRushActivity")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         Activity activity = startActivitySync(launch);
         runOnMainSync(() -> game = locateWebView(activity.getWindow().getDecorView()));

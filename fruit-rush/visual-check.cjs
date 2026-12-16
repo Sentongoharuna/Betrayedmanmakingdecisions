@@ -470,6 +470,15 @@ async function run() {
         assert.equal(encrypted.subarray(0,4).toString(),'FRV1');
         await page.locator('#v-delete').click();
         await page.waitForFunction(()=>document.getElementById('v-listen').disabled,null,{timeout:4000});
+        // Confirm that checking a backup decrypts and decodes both takes without restoring the missing one.
+        await page.locator('#va-conflict').selectOption('check');
+        await page.locator('#va-pass').fill(testKey);
+        await page.locator('#va-file').setInputFiles({name:'verify.frv',mimeType:'application/octet-stream',buffer:encrypted});
+        await page.waitForFunction(()=>document.getElementById('va-msg').textContent.includes('Backup verified · 2 English')&&
+          !document.getElementById('va-import').disabled,null,{timeout:10000});
+        assert.ok(await page.locator('#v-listen').isDisabled());
+        await page.screenshot({path:path.join(target,'backup-verified.png')});
+        await page.locator('#va-conflict').selectOption('keep');
         await page.locator('#va-pass').fill(testKey);
         await page.locator('#va-file').setInputFiles({name:'pack.frv',mimeType:'application/octet-stream',buffer:encrypted});
         await page.waitForFunction(()=>document.getElementById('va-msg').textContent.includes('1 take restored')&&
@@ -531,12 +540,18 @@ async function run() {
         await trial.locator('#sb-tabs button').nth(2).click();
         await trial.screenshot({path:path.join(target,'showtime.png')});
         await trial.emulateMedia({reducedMotion:'no-preference'});
+        assert.equal(await trial.locator('#sb-hero option').count(),15);
+        assert.equal(await trial.locator('#sb-milestone option').count(),10);
+        await trial.locator('#sb-hero').selectOption('8');
+        await trial.locator('#sb-milestone').selectOption('10000');
+        const previewState=await trial.evaluate(()=>JSON.stringify([supplies.grove.crown,journal.coins,progress]));
         await trial.locator('#sb-watch').click();
         await trial.locator('#sunburst .sb-film').waitFor({timeout:4000});
         await trial.waitForTimeout(1220);
         await trial.screenshot({path:path.join(target,'milestone-preview.png')});
         await trial.locator('#sunburst .sb-skip').click({timeout:3500});
         assert.equal(await trial.locator('#sunburst .sb-film').count(),0);
+        assert.equal(await trial.evaluate(()=>JSON.stringify([supplies.grove.crown,journal.coins,progress])),previewState);
         await trial.locator('#sb-back').click();
         await trial.emulateMedia({reducedMotion:'reduce'});
         await trial.evaluate(()=>{document.getElementById('home').close();start(1000);});

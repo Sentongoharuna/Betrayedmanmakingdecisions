@@ -61,8 +61,9 @@
       <p>Export this profile’s original recordings and trim ranges. Keep the file outside the app and remember your passphrase. There is no password recovery.</p>
       <label>Export<select id="va-scope"><option value="all">Both languages</option><option value="language">This language</option><option value="phrase">This phrase</option></select></label>
       <input type="password" autocomplete="new-password" id="va-pass" maxlength="160" aria-label="Voice backup passphrase" placeholder="Passphrase · 10 or more characters">
-      <label>Restore<select id="va-conflict"><option value="keep">Fill empty takes</option><option value="replace">Replace matching takes</option></select></label>
+      <label>Restore<select id="va-conflict"><option value="keep">Fill empty takes</option><option value="check">Check file only</option><option value="replace">Replace matching takes</option></select></label>
       <div class="s-duo"><button id="va-export">Export voices</button><button id="va-import">Restore voices</button></div>
+      <small>Check file only tests every recording without changing your saved takes.</small>
       <input hidden type="file" accept="application/octet-stream" id="va-file">
       <p role="status" id="va-msg">Private · audio stays out of game saves and leaderboards.</p>
     </details>`);
@@ -180,9 +181,11 @@
     }catch(e){info(e.message||'Export failed.');}
     finally{$('va-pass').value='';lockVault(false);}
   };
+  const restoreMode=$('va-conflict');
+  restoreMode.onchange=()=>{$('va-import').textContent=restoreMode.value==='check'?'Check backup':'Restore voices';};
   $('va-import').onclick=()=>{if(!locked&&!rec&&password())$('va-file').click();};
   $('va-file').onchange=async e=>{
-    const file=e.target.files[0],pass=password(),replace=$('va-conflict').value==='replace';e.target.value='';
+    const file=e.target.files[0],pass=password(),mode=restoreMode.value;e.target.value='';
     if(!file||!pass||rec||locked)return;
     lockVault(true);info('Checking passphrase and file…');
     try{
@@ -191,9 +194,14 @@
         const decoded=await ctx.decodeAudioData(await row.clip.arrayBuffer());
         if(decoded.duration>6.6||decoded.duration<.18)throw Error();
       }
-      await recording(key());const n=await transaction(rows,replace);
+      if(mode==='check'){
+        const en=rows.filter(row=>row.id.startsWith('en-')).length;
+        info('Backup verified · '+en+' English · '+(rows.length-en)+' Luganda. All takes playable. Saved recordings unchanged.');
+        return;
+      }
+      await recording(key());const n=await transaction(rows,mode==='replace');
       info(n+(n===1?' take restored · ':' takes restored · ')+(rows.length-n)+' kept. Choose My recordings to use them.');
-    }catch{info('Restore failed. Check your passphrase, file and available space. Existing takes unchanged.');}
+    }catch{info('Could not open this backup. Check your passphrase, file and available space. Existing takes unchanged.');}
     finally{$('va-pass').value='';lockVault(false);}
   };
   dialog.addEventListener('close',()=>{$('va-pass').value='';});
@@ -319,7 +327,18 @@
   window.voice24=say;
   $('v-listen').onclick=()=>say(line(),true,true);
   $('v-preview').onclick=()=>{master(true);say(line(),true);};
-  $('v-delete').onclick=async()=>{stop();await recording(key(),'delete');show();};
+  $('v-delete').onclick=async()=>{
+    stop();const k=key();
+    try{
+      await recording(k);
+      await new Promise((resolve,reject)=>{
+        const tx=db.transaction('clips','readwrite'),q=tx.objectStore('clips');
+        tx.oncomplete=resolve;tx.onabort=tx.onerror=reject;
+        q.delete(k);q.delete(k+'-cut');
+      });
+      show();
+    }catch{notice('Could not delete this take.');}
+  };
   function lockRec(on){
     for(const id of ['line','take','clean','balance','order','import','next','preview','delete','listen'])$('v-'+id).disabled=on;
     for(const id of ['va-export','va-import','va-save'])$(id).disabled=on;

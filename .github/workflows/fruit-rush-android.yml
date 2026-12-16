@@ -86,9 +86,28 @@ jobs:
           android=fruit-rush/android
           mkdir -p build/classes build/dex build/generated dist
           "$tools/aapt2" compile --dir "$android/res" -o build/resources.zip
-          "$tools/aapt2" link -I "$platform" --manifest "$android/AndroidManifest.xml" \
+          # Ephemeral CI signatures cannot upgrade an existing installation.
+          # Give test APKs a separate application ID without changing release builds.
+          manifest="$android/AndroidManifest.xml"
+          test_manifest="$android/smoke/AndroidManifest.xml"
+          app_id=com.haruna.fruitrush
+          if [[ -z "$FRUIT_RUSH_KEYSTORE_B64" ]]; then
+            app_id="com.haruna.fruitrush.preview.b${GITHUB_RUN_NUMBER}r${GITHUB_RUN_ATTEMPT}"
+            mkdir -p build/preview build/preview/test
+            sed -e "s/package=\"com.haruna.fruitrush\"/package=\"$app_id\"/" \
+                -e 's/android:name="\.FruitRushActivity/android:name="com.haruna.fruitrush.FruitRushActivity/g' \
+                -e "s/android:label=\"Fruit Rush/android:label=\"Fruit Rush $FRUIT_RUSH_VERSION_NAME/" \
+                "$manifest" > build/preview/AndroidManifest.xml
+            sed "s/android:targetPackage=\"com.haruna.fruitrush\"/android:targetPackage=\"$app_id\"/" \
+                "$test_manifest" > build/preview/test/AndroidManifest.xml
+            manifest=build/preview/AndroidManifest.xml
+            test_manifest=build/preview/test/AndroidManifest.xml
+          fi
+          "$tools/aapt2" link -I "$platform" --manifest "$manifest" --custom-package com.haruna.fruitrush \
             --version-code "$GITHUB_RUN_NUMBER" --version-name "$FRUIT_RUSH_VERSION_NAME" \
             --java build/generated -A build/assets -o build/resources.apk build/resources.zip
+          badging=$("$tools/aapt" dump badging build/resources.apk)
+          grep -F "package: name='$app_id'" <<< "$badging"
           javac --release 8 -cp "$platform" -d build/classes "$android"/*.java build/generated/com/haruna/fruitrush/R.java
           javac --release 8 -cp build/classes -d build/race "$android/smoke/RaceCheck.java"
           java -cp build/classes:build/race com.haruna.fruitrush.RaceCheck
@@ -132,7 +151,7 @@ jobs:
           unzip -tq "dist/Fruit-Rush-$FRUIT_RUSH_VERSION_NAME.apk"
           unzip -p "dist/Fruit-Rush-$FRUIT_RUSH_VERSION_NAME.apk" assets/index.html | cmp - build/assets/index.html
           mkdir -p build/smoke/classes build/smoke/dex
-          "$tools/aapt2" link -I "$platform" --manifest "$android/smoke/AndroidManifest.xml" -o build/smoke/resources.apk
+          "$tools/aapt2" link -I "$platform" --manifest "$test_manifest" -o build/smoke/resources.apk
           javac --release 8 -cp "$platform" -d build/smoke/classes "$android/smoke/UpgradeSmoke.java"
           jar cf build/smoke/classes.jar -C build/smoke/classes .
           "$tools/d8" --min-api 23 --lib "$platform" --output build/smoke/dex build/smoke/classes.jar
