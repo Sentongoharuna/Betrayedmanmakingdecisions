@@ -1,12 +1,14 @@
 # Fruit Rush — Orchard Odyssey
 
-Fruit Rush is a mobile-friendly match-three game with 10,000 seeded levels grouped into 100 orchards. The 100 orchards span ten illustrated chapters, from Sunrise Grove to Starlight Orchard. Score points, collect fruit, break crates, or clear frost to meet each level’s goals within its move limit. Every tenth level gives you two fewer spare moves.
+Fruit Rush is a mobile-friendly match-three game with 10,000 seeded levels grouped into 100 orchards. The 100 orchards span ten illustrated chapters, from Sunrise Grove to Starlight Orchard. Score points, collect fruit, break crates, or clear frost to meet each level’s goals before either the countdown or the moves run out.
 
 ## Play
 
 Open `index.html` in a current browser. The game also works from any static web server. Touch players can swipe a fruit or tap two neighbors in turn. Keyboard players can use arrow keys to move around the board and Enter or Space to select and swap.
 
-Clearing a campaign level unlocks the next one and records up to three stars in browser storage. The level map also lets you practice any level. Practice runs leave campaign progress unchanged.
+Every campaign board has a countdown and a move budget. A valid swap spends one move, including all its cascades. Completing the goals on the last legal swap wins. Otherwise the first limit reached closes the board. The next level opens after a short Review. Tap Stay on Review to hold, or use Retry or the map to tackle an unfinished level. Level 10,000 ends at Review.
+
+A profile saves the highest level reached separately from stars and clears. Only wins count towards completion. Standard campaign boards start with 20–28 moves and 2–3 minutes before bonuses. Time per level offers Standard, Relaxed and Sprint for new attempts. Practice stays untimed. The level map also lets you practice any level. Practice runs leave campaign progress unchanged.
 
 Match four in a line to create a Crossbeam, make a T or L for a Sunburst, or match five in a line for a Prism. Swapping a powered fruit activates it. Blasts can trigger other powered fruit. Prism clears the color of the fruit it swaps with. Harvest removes a tile and Replant refreshes the fruit layout. Both preserve your move count, and the daily basket replenishes supplies. Practice allows booster use without spending supplies.
 
@@ -24,7 +26,7 @@ The verifier checks that each starting board is distinct, has a legal swap, and 
 
 Golden Nectar tiles unlock at Level 14 and return every seventh level. Collect them by clearing fruit on or beside the golden tile. Daily Orchard offers a separate deterministic Nectar puzzle each day with the same layout on every retry. Daily puzzles use no boosters. The first win each day earns one +3 moves booster, and consecutive wins build a local streak.
 
-The Harvest Journal tracks campaign stars, daily wins, best streaks, and one-time milestone rewards. The +3 moves booster is usable once per campaign or practice attempt, including after running out of moves. Practice does not spend boosters. Scores, stars, rewards, and streaks are stored in the browser.
+The Harvest Journal tracks campaign stars, daily wins, best streaks, and one-time milestone rewards. The +3 moves booster is usable once per campaign or practice attempt, before the campaign clock or moves reach zero. Practice does not spend boosters. Scores, stars, rewards, and streaks are stored in the browser.
 
 Watermelon slices first appear in Level 16 and return every fourth campaign level and on grape boards. They match and make powers just like other fruit.
 

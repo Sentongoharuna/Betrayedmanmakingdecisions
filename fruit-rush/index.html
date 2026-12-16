@@ -77,8 +77,8 @@
     <section class="game-layout">
       <div class="play-area">
         <header class="level-header">
-          <div><p id="region">SUNRISE GROVE</p><h2 id="level-title">Level 1</h2></div>
-          <div class="level-tags"><span id="difficulty"></span><span id="practice-badge" hidden>Practice</span></div>
+          <div class="round-title"><p id="region">SUNRISE GROVE</p><h2 id="level-title">Level 1</h2>
+          <div class="level-tags"><span id="difficulty"></span><span id="practice-badge" hidden>Practice</span></div></div>
           <div class="level-clock" id="level-clock" role="timer" hidden><span id="time-caption">Time</span> <strong id="time-left"></strong></div><span class="sr-status" id="clock-alert" aria-live="polite"></span>
           <div class="moves"><span id="moves-caption">Moves</span><strong id="moves">--</strong></div>
         </header>
@@ -160,8 +160,9 @@
       <button type="button" data-setting="music" aria-pressed="false">Orchard music <b>Off</b></button>
       <button type="button" data-setting="symbols" aria-pressed="false">Fruit symbols <b>Off</b></button>
       <button type="button" data-setting="aim" aria-pressed="true">Talent aim preview <b>On</b></button>
-      <button type="button" data-setting="timed" aria-pressed="true">Level timer <b>On</b></button>
-      <button type="button" data-setting="autoNext" aria-pressed="false">Quick next preview <b>Off</b></button>
+      <p class="round-rule">Campaign levels end when time or moves run out. The next level opens automatically. Win to earn stars.</p>
+      <button type="button" data-setting="timed" aria-pressed="true">Side and daily timers <b>On</b></button>
+      <button type="button" data-setting="autoNext" aria-pressed="false">Faster level changes <b>Off</b></button>
       <button type="button" data-setting="praise" aria-pressed="false">Spoken praise <b>Off</b></button>
       <button type="button" data-setting="trials" aria-pressed="true">Live field trial tracker <b>On</b></button>
       <button type="button" data-setting="haptics" aria-pressed="false">Vibration <b>Off</b></button>
@@ -178,7 +179,7 @@
       <label>Language <select data-option="language"><option value="en">English</option><option value="lg">Luganda</option></select></label>
       <label>Handedness <select data-option="handedness"><option value="both">Standard</option><option value="left">Left hand</option><option value="right">Right hand</option></select></label>
       <label>Wide layout <select data-option="layout"><option value="auto">Adaptive</option><option value="stack">Stacked</option></select></label>
-      <label>Time allowance <select data-option="clock"><option value="standard">Standard</option><option value="relaxed">Relaxed</option><option value="sprint">Sprint</option></select></label>
+      <label>Time per level <select data-option="clock"><option value="standard">Standard</option><option value="relaxed">Relaxed</option><option value="sprint">Sprint</option></select></label>
       <label>Android graphics preference <select data-option="gameMode"><option value="system">Follow Android Game Mode</option><option value="manual">Use my graphics preset</option></select></label>
       <label>Coin flights <select data-option="coinsFx"><option value="off">Off</option><option value="soft">Soft</option><option value="full">Full</option></select></label>
       <label>Victory confetti <select data-option="winFx"><option value="off">Off</option><option value="soft">Soft</option><option value="full">Full</option></select></label>
@@ -448,12 +449,16 @@
   </dialog>
 
   <dialog id="result" aria-labelledby="result-title">
-    <button id="keep-review" type="button" hidden>Stay on Review</button>
+
     <div class="review-gold" id="review-gold" hidden>◉ <strong id="review-gold-value"></strong><span id="review-gold-added"></span></div>
     <div id="result-sparks" aria-hidden="true"></div>
     <div class="result-mark" id="result-mark" aria-hidden="true"></div>
     <h2 id="result-title"></h2>
     <p id="result-detail"></p>
+    <div id="round-next" hidden>
+      <button type="button" id="next-now"></button>
+      <button type="button" id="keep-review" hidden>Stay on Review</button>
+    </div>
     <button id="result-rescue" hidden>Use +3 moves</button>
     <div class="result-actions">
       <button id="result-home">Home</button>

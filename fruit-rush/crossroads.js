@@ -191,7 +191,7 @@ window.updateOrchardLanguage = () => {
   for (const [id, translation] of Object.entries(labels)) $(id).textContent = language === 'lg' ? translation : $(id).dataset.english;
   const settings = { briefings: 'Enteekateeka y’omutendera', hints: 'Obuyambi', effects: 'Entambula', particles: 'Emikolo',
     sound: 'Amaloboozi', music: 'Ennyimba', symbols: 'Obubonero bw’ebibala', aim: 'Laba aw’okutunuulira',
-    timed: 'Ekibala obudde', praise: 'Ebigambo eby’okusiima', trials: 'Londoola ebigendererwa', haptics: 'Okukankana', autoNext: 'Omutendera oguddako' };
+    timed: 'Obudde bw’emizannyo emirala', praise: 'Ebigambo eby’okusiima', trials: 'Londoola ebigendererwa', haptics: 'Okukankana', autoNext: 'Yanguya okudda ku mutendera oguddako' };
   for (const button of document.querySelectorAll('[data-setting]')) {
     const node = button.firstChild;
     button.dataset.english ||= node.textContent.trim();
@@ -212,7 +212,7 @@ window.orchardLocalizeRound = () => {
     const mission = pendingMission.mission;
     $('brief-title').textContent = pendingMission.day !== null ? 'Omuzannyo gwa leero' : 'Omutendera ' + number(mission.number);
     $('brief-info').textContent = 'Enzannya ' + number(mission.moves);
-    $('brief-time').textContent = pendingMission.isPractice || !supplies.settings.timed ? 'Tewali kkomo lya budde' :
+    $('brief-time').textContent = pendingMission.isPractice || (pendingMission.day !== null && !supplies.settings.timed) ? 'Tewali kkomo lya budde' :
       'Obudde ' + timeText(timeLimit(mission, false));
   }
   if ($('result').open) $('result-title').textContent = activeRun.expired ? 'Obudde buwedde' :
@@ -235,33 +235,45 @@ function stopClock() {
   clearInterval(clockPoll);
   clockPoll = null;
 }
+function paintTime(remaining, total) {
+  const clock = $('level-clock');
+  const label = timeText(remaining);
+  if ($('time-left').textContent !== label) $('time-left').textContent = label;
+  clock.classList.toggle('urgent', remaining <= 15);
+  clock.style.setProperty('--left', Math.min(100, 100 * remaining / Math.max(1, total)) + '%');
+}
 function tickClock() {
   if (!activeRun?.deadline || finished || practice) return;
-  const remaining = Math.max(0, Math.ceil((activeRun.deadline - Date.now()) / 1000));
-  $('time-left').textContent = timeText(remaining);
-  $('level-clock').classList.toggle('urgent', remaining <= 15);
-  if (remaining === 30 || remaining === 10 || remaining === 0) window.journeyCue?.(remaining ? remaining + ' seconds remaining' : 'Countdown ended');
-  if ([30, 10].includes(remaining) && !announced.has(remaining) && supplies.options.alerts !== 'off') {
+  const remaining = Math.max(0, Math.ceil((activeRun.deadline - (activeRun.endedAt ?? Date.now())) / 1000));
+  paintTime(remaining, (activeRun.deadline - activeRun.startedAt) / 1000);
+  if ([30, 10, 0].includes(remaining) && !announced.has(remaining)) {
     announced.add(remaining);
-    $('clock-alert').textContent = supplies.options.language === 'lg' ? 'Sekonda ' + remaining + ' zisigadde.' :
-      remaining + ' seconds remaining.';
-    if (supplies.options.alerts === 'both') {
-      OrchardAudio.play('miss');
-      buzz(remaining === 10 ? [18, 25, 18] : 12);
+    window.journeyCue?.(remaining ? remaining + ' seconds remaining' : 'Countdown ended');
+    if (remaining && supplies.options.alerts !== 'off') {
+      $('clock-alert').textContent = supplies.options.language === 'lg' ? 'Sekonda ' + remaining + ' zisigadde.' :
+        remaining + ' seconds remaining.';
+      if (supplies.options.alerts === 'both') {
+        OrchardAudio.play('miss');
+        buzz(remaining === 10 ? [18, 25, 18] : 12);
+      }
     }
   }
-  if (remaining || busy || engine.complete(state)) return;
-  activeRun.expired = true;
+  if (busy || engine.complete(state) || (remaining && state.moves > 0)) return;
+  if (!remaining && state.moves > 0) {
+    activeRun.expired = true;
+    activeRun.endedAt = activeRun.deadline;
+  }
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
   finish(false);
 }
 function syncClock(begin) {
   stopClock();
-  const running = (supplies.settings.timed || activeRun.challengeClock) && !practice && !finished;
+  const running = (campaignRound() || supplies.settings.timed || activeRun.challengeClock) && !practice && !finished;
   $('level-clock').hidden = !running;
   if (!running) return;
   if (begin && !activeRun.deadline) {
     announced = new Set();
+    $('clock-alert').textContent = '';
     activeRun.startedAt = Date.now();
     activeRun.clockMode = activeRun.challengeClock ?? supplies.options.clock;
     activeRun.deadline = activeRun.startedAt + timeLimit(level, weeklyWeek !== null, activeRun.clockMode) * 1000;
@@ -271,18 +283,31 @@ function syncClock(begin) {
   if (activeRun.deadline) {
     tickClock();
     if (!finished) clockPoll = setInterval(tickClock, 250);
-  } else $('time-left').textContent = timeText(timeLimit(level, weeklyWeek !== null, activeRun.challengeClock ?? supplies.options.clock));
+  } else {
+    const allowance = timeLimit(level, weeklyWeek !== null, activeRun.challengeClock ?? supplies.options.clock);
+    paintTime(allowance, allowance);
+  }
 }
 window.orchardClock = {
   sync: syncClock, stop: stopClock,
   allowance: (mission, ranked) => timeText(timeLimit(mission, ranked)),
-  beforeMove() { if (!activeRun.deadline) syncClock(true); else tickClock(); return !finished; },
+  check: tickClock,
+  beforeMove() {
+    if (busy || finished) return false;
+    if (!activeRun.deadline) syncClock(true);
+    else tickClock();
+    return !finished && state.moves > 0;
+  },
   change() {
-    if (!supplies.settings.timed && !activeRun.challengeClock) { delete activeRun.deadline; delete activeRun.startedAt; }
+    if (!campaignRound() && !supplies.settings.timed && !activeRun.challengeClock) { delete activeRun.deadline; delete activeRun.startedAt; }
     syncClock(false);
   }
 };
 syncClock(false);
+// Closing Home via Back or returning from a menu can reveal a board without pressing Continue.
+document.addEventListener('close', () => {
+  if (!finished && !practice && !activeRun.deadline && !document.querySelector('dialog[open]')) syncClock(true);
+}, true);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) tickClock(); });
 
 let praisedAt = 0;
@@ -357,32 +382,61 @@ window.orchardCelebration = (gold, previous) => {
 };
 
 let quickTimer;
+let reviewRun;
+function nextLabel() {
+  return (supplies.options.language === 'lg' ? 'Zannya omutendera ' : 'Play level ') + number(level.number + 1);
+}
 function cancelQuickNext() {
   clearInterval(quickTimer);
   quickTimer = null;
   $('keep-review').hidden = true;
-  $('result-play').classList.remove('quick-next');
-  if (finished && engine.complete(state) && weeklyWeek === null && dailyDay === null && !level.route && level.number < engine.TOTAL)
-    $('result-play').textContent = supplies.options.language === 'lg' ? 'Omutendera oguddako' : 'Preview level '+number(level.number+1);
+  if (reviewRun && reviewRun === activeRun) $('next-now').textContent = nextLabel();
 }
+function enterNextLevel() {
+  if (!finished || !$('result').open || !campaignRound() || level.number >= engine.TOTAL ||
+      reviewRun !== activeRun || document.querySelector('dialog[open]:not(#result)')) return;
+  const next = level.number + 1;
+  cancelQuickNext();
+  $('result').close();
+  start(next);
+  const header = $('level-title').closest('header');
+  if (header.getBoundingClientRect().top < 0 || board.getBoundingClientRect().bottom > innerHeight)
+    header.scrollIntoView({block:'start',behavior:'instant'});
+  if (!motionOff()) {
+    board.animate?.([{opacity:.25,transform:'translateY(16px) scale(.96)'},{opacity:1,transform:'none'}],
+      {duration:330,easing:'cubic-bezier(.18,.73,.24,1)'});
+  }
+  $('clock-alert').textContent = [$('level-title').textContent, $('moves').textContent + ' ' +
+    $('moves-caption').textContent, $('time-left').textContent].join(' · ');
+}
+$('next-now').addEventListener('click', enterNextLevel);
 $('keep-review').addEventListener('click', cancelQuickNext);
-$('result').addEventListener('close', cancelQuickNext);
+$('result').addEventListener('close', () => { if (!$('result').open) cancelQuickNext(); });
+// Editing a highlight or opening another review tool is an explicit request to stay.
+$('result').addEventListener('click', event => {
+  if (event.target.closest('button,input,select,textarea,summary,a') &&
+      !event.target.closest('#next-now,#review-skip-finale,.sb-skip')) cancelQuickNext();
+}, true);
 window.orchardQuickNext = eligible => {
   cancelQuickNext();
-  if (!eligible || !supplies.settings.autoNext) return;
-  let remaining = 5;
+  $('round-next').hidden = !eligible;
+  reviewRun = eligible ? activeRun : null;
+  if (!eligible) return;
+  const won = engine.complete(state);
+  const milestone = won && level.number % 1000 === 0 && !motionOff();
+  let remaining = (supplies.settings.autoNext ? 3 : 5) + (milestone ? 2 : 0);
   $('keep-review').hidden = false;
-  $('result-play').classList.add('quick-next');
-  const tick = () => {
-    if (document.querySelector('dialog[open]:not(#result)')) { cancelQuickNext(); return; }
-    $('result-play').textContent = (supplies.options.language === 'lg' ? 'Omutendera oguddako' : 'Preview next level') + ' · ' + remaining;
-    if (remaining-- === 0) {
+  const paint = () => { $('next-now').textContent = nextLabel() + ' · ' + remaining + 's'; };
+  paint();
+  quickTimer = setInterval(() => {
+    if (!$('result').open || !finished || activeRun !== reviewRun || document.querySelector('dialog[open]:not(#result)')) {
       cancelQuickNext();
-      $('result-play').click();
+      return;
     }
-  };
-  tick();
-  quickTimer = setInterval(tick, 1000);
+    if (document.hidden) return;
+    if (--remaining === 0) enterNextLevel();
+    else paint();
+  }, 1000);
 };
 
 window.orchardShortcut = action => {

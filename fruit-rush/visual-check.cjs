@@ -46,6 +46,100 @@ async function capture(page, key) {
   assert.ok(average <= 2.7, key + ' differs from the visual reference by ' + average.toFixed(2));
 }
 
+async function verifyRoundLimits(browser,url) {
+  const p=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'});
+  const errors=[];
+  p.on('pageerror',e=>{errors.push(e.message);console.error(e.stack);});
+  const shot=name=>p.screenshot({path:path.join(target,'limits-'+name+'.png')});
+  const fresh=async id=>{
+    await p.waitForFunction(n=>level.number===n && !finished && !busy && !document.querySelector('dialog[open]'),
+      id,{timeout:10000});
+    assert.equal(await p.evaluate(()=>activeRun.deadline>Date.now() && state.swaps===0 &&
+      state.moves===level.moves && !activeRun.expired && !document.getElementById('level-clock').hidden),true);
+  };
+  try {
+    await p.goto(url);
+    await p.locator('[data-setting="autoNext"]').click();
+    await p.locator('#home-play').click();
+    await fresh(1);
+    await p.evaluate(async()=>{
+      for (const pair of level.solution) {if(finished)break;await trySwap(...pair);}
+    });
+    assert.equal(await p.evaluate(()=>finished && progress[1]>0),true);
+    await fresh(2);
+    // A legal pair and an invalid pair cost exactly one move altogether.
+    assert.equal(await p.evaluate(async()=>{
+      const initial=state.moves;
+      const a=state.board.findIndex((v,i)=>i%8<7 && !engine.play(engine.cloneState(state),i,i+1));
+      if(a<0)return false;
+      await trySwap(a,a+1);
+      if(state.moves!==initial)return false;
+      await trySwap(...level.solution[0]);
+      return state.moves===initial-1 && state.swaps===1;
+    }),true);
+    await p.evaluate(()=>{activeRun.deadline=Date.now()+2100;window.orchardClock.check();});
+    await p.waitForFunction(()=>document.getElementById('time-left').textContent==='0:02');
+    await shot('warning');
+    await p.waitForFunction(()=>finished && activeRun.expired && document.getElementById('result').open);
+    assert.equal(await p.evaluate(()=>!progress[2] && state.moves>0 && unlocked===3 &&
+      document.getElementById('time-left').textContent==='0:00' && !journal.coinClaims.includes('campaign:2')),true);
+    await shot('timeout');
+    await fresh(3);
+    // Real legal swaps that deliberately leave every crate standing.
+    await p.evaluate(async()=>{
+      for(let i=0;i<level.moves && !finished;i++){
+        const move=engine.legalMoves(state.board).find(pair=>{
+          const test=engine.cloneState(state);
+          return engine.play(test,...pair) && test.broken===0;
+        });
+        if(!move)throw Error('Missing crate-preserving move');
+        await trySwap(...move);
+      }
+    });
+    assert.equal(await p.evaluate(()=>finished && !activeRun.expired && state.moves===0 && state.swaps===25 &&
+      !progress[3] && unlocked===4 && !canExtend() && document.getElementById('result-rescue').hidden),true);
+    await shot('moves');
+    await fresh(4);
+    await shot('fresh');
+    const win=[[23,31],[20,21],[12,13],[51,52],[28,29],[6,7],[27,28],[35,43],[33,41],[28,36],[13,21],[41,42],[37,45],[22,23],[30,31],[49,57],[37,38],[17,25],[17,25],[37,45],[35,36],[37,45],[31,39]];
+    await p.evaluate(async pairs=>{
+      for(const pair of pairs)await trySwap(...pair);
+    },win.slice(0,-1));
+    assert.equal(await p.evaluate(()=>!finished && state.moves===1),true);
+    await shot('last-move');
+    await p.evaluate(async pair=>{
+      const pending=trySwap(...pair);
+      // Mimic the deadline passing during the final cascade.
+      activeRun.deadline=activeRun.endedAt+1;
+      await pending;
+    },win.at(-1));
+    assert.equal(await p.evaluate(()=>finished && !activeRun.expired && progress[4]===1 && state.moves===0 &&
+      document.getElementById('result').dataset.victory==='true'),true);
+    await shot('last-win');
+    await p.locator('#keep-review').click();
+    await p.waitForTimeout(3400);
+    assert.equal(await p.evaluate(()=>finished && level.number===4 && unlocked===5),true);
+    await p.reload();
+    await p.locator('#home-play').click();
+    await fresh(5);
+    assert.equal(await p.evaluate(()=>!progress[2] && !progress[3] && progress[4]===1),true);
+    assert.equal(await p.evaluate(async()=>{
+      const water=supplies.water;
+      activeRun.deadline=Date.now()-1;
+      await trySwap(...level.solution[0]);
+      useExtension();
+      return state.swaps===0 && finished && activeRun.expired && !progress[5] && supplies.water===water;
+    }),true);
+    await p.locator('#next-now').click();
+    await fresh(6);
+    await p.evaluate(()=>{start(10000);activeRun.deadline=Date.now()-1;window.orchardClock.check();});
+    assert.equal(await p.evaluate(()=>level.number===10000 && finished && document.getElementById('round-next').hidden &&
+      !progress[10000] && unlocked<=10000),true);
+    assert.deepEqual(errors,[]);
+    console.log('Round limits passed: automatic win, timeout, 25 real missed moves, final-swap win, review hold, restore, late input and level 10000.');
+  } finally {await p.close();}
+}
+
 async function run() {
   fs.mkdirSync(target, { recursive: true });
   const html = fs.readFileSync(file);
@@ -64,17 +158,21 @@ async function run() {
     browser = await chromium.launch({ executablePath: process.env.CHROME_BIN ?? '/usr/bin/chromium',
       headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
     const url = 'http://127.0.0.1:' + server.address().port;
+    await verifyRoundLimits(browser,url);
     for (const { name, width, height } of layout) {
       const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' });
       const errors = [];
       page.on('pageerror', error => {errors.push(error.message);console.error(name, error.stack);});
       await page.goto(url);
       await page.locator('#home[open]').waitFor();
+      // Old profiles may have disabled optional timers. Campaign limits still apply.
       await page.locator('[data-setting="timed"]').click();
       await page.locator('#home-play').click();
       await page.locator('#board .cell').first().waitFor();
       const bounds = await page.locator('#board').boundingBox();
       assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width + 1, name + ' board fits viewport');
+      assert.ok(await page.evaluate(() => !document.getElementById('level-clock').hidden &&
+        activeRun.deadline - activeRun.startedAt === 120000 && state.moves === 20));
       await capture(page, name + '-board');
       if(name==='phone'){
         for(const w of [320,344,360,390]){
@@ -82,6 +180,11 @@ async function run() {
           const clipped=await page.evaluate(()=>Array.from(document.querySelectorAll('.journey button,.events button,.events strong,.events small'))
             .filter(el=>el.scrollWidth>el.clientWidth+1).map(el=>el.textContent));
           assert.deepEqual(clipped,[],w+'px phone menus fit');
+          assert.ok(await page.evaluate(() => {
+            const boxes = ['.round-title','#level-clock','.moves'].map(q=>document.querySelector(q).getBoundingClientRect());
+            return boxes.every((r,i)=>r.width>0 && r.left>=0 && r.right<=innerWidth && (!i||r.left>=boxes[i-1].right))
+              && ['time-caption','moves-caption'].every(id=>document.getElementById(id).offsetWidth>0);
+          }), w+'px dual counters fit');
           if(w===344)await page.screenshot({path:path.join(target,'narrow-board.png')});
         }
       }
@@ -102,6 +205,7 @@ async function run() {
       await page.locator('#result[open]').waitFor();
       assert.match(await page.locator('#result-title').textContent(), /cleared/i);
       await capture(page, name + '-review');
+      await page.locator('#keep-review').click();
 
       if (name === 'phone') {
         await page.locator('#garden-frame').selectOption('portrait');

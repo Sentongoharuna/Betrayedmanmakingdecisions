@@ -33,7 +33,7 @@ public final class UpgradeSmoke extends Instrumentation {
             verifyMontage(512,512,12);
             android.util.Log.i("FruitRushTest","Testing Full HD video");
             verifyMontage(1920,1080,6);
-            result.putString("stream", "Fruit Rush smoke passed: v1.14 save restore, profile isolation, timed clear, next briefing, timeout closure, voice track, compact and 1920x1080 H.264 + AAC montage.\n");
+            result.putString("stream", "Fruit Rush smoke passed: v1.14 save restore, profile isolation, timed clear, next briefing, timeout and move exhaustion with automatic advance, voice track, compact and 1920x1080 H.264 + AAC montage.\n");
             finish(Activity.RESULT_OK, result);
         } catch (Exception | AssertionError error) {
             result.putString("stream", "Fruit Rush smoke failed: " + error + "\n");
@@ -56,7 +56,7 @@ public final class UpgradeSmoke extends Instrumentation {
         testVoiceArchive(activity);
         click("home-backup");
         String fixture = "{\"format\":\"Fruit Rush\",\"version\":1,\"savedAt\":\"2026-12-14T12:00:00.000Z\"," +
-                "\"progress\":{\"1\":3},\"supplies\":{\"water\":2,\"settings\":{\"timed\":true,\"effects\":false}," +
+                "\"progress\":{\"1\":3},\"supplies\":{\"water\":2,\"settings\":{\"timed\":false,\"effects\":false}," +
                 "\"journal\":{\"coins\":29,\"scores\":{\"1\":310},\"coinClaims\":[\"campaign:1\"]}},\"run\":null}";
         evaluate("window.fruitBackupReceived(" + JSONObject.quote(fixture) + ")");
         await("save comparison", "!document.getElementById('backup-comparison').hidden");
@@ -88,6 +88,16 @@ public final class UpgradeSmoke extends Instrumentation {
         await("fresh timed board", "level.number===3 && state.swaps===0 && activeRun.deadline>Date.now() && !finished");
         evaluate("activeRun.deadline = Date.now()-1");
         await("expired attempt closed", "finished && activeRun.expired && document.getElementById('result').open && !progress[3]");
+        await("automatic next after timeout", "level.number===4 && unlocked===4 && !finished && state.swaps===0 && " +
+                "activeRun.deadline>Date.now() && state.moves===23 && !document.querySelector('dialog[open]')");
+        evaluate("window.crateMiss=(async()=>{for(let i=0;i<23 && !finished;i++){" +
+                "const move=engine.legalMoves(state.board).find(pair=>{const t=engine.cloneState(state);" +
+                "return engine.play(t,...pair)&&t.broken===0;});if(!move)return;await trySwap(...move);}})();true");
+        await("zero moves closes board", "finished && !activeRun.expired && !progress[4] && state.moves===0 && " +
+                "state.swaps===23 && !canExtend() && document.getElementById('result').open");
+        await("automatic next after zero moves", "level.number===5 && unlocked===5 && !finished && state.swaps===0 && " +
+                "activeRun.deadline>Date.now() && state.moves===21 && !progress[3] && !progress[4] && " +
+                "!document.querySelector('dialog[open]')");
     }
 
     private void verifyMontage(int width,int height,int count) throws Exception {

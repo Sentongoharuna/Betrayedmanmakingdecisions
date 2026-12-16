@@ -59,7 +59,7 @@ try {
   // Storage may be unavailable in a restricted browser session.
 }
 const supplies = {
-  grove: Grove25.read(), harvest: 3, replant: 2, water: 1, giants: 0, last: '', sound: false, journal: FruitJournal.read(),
+  reached: 1, grove: Grove25.read(), harvest: 3, replant: 2, water: 1, giants: 0, last: '', sound: false, journal: FruitJournal.read(),
   settings: { briefings: true, hints: true, effects: true, particles: true, music: false, haptics: false, symbols: false, trials: true, aim: true, timed: true, praise: false, autoNext: false }, lessons: [],
   options: { input: 'both', pace: 'normal', trialView: 'both', effectsVolume: 100, musicVolume: 100,
     readability: 'standard', graphics: 'balanced', talentSound: 'signature', haptic: 'normal', language: 'en', handedness: 'both', layout: 'auto', clock: 'standard', gameMode: 'system', coinsFx: 'full', winFx: 'full', scoreFx: 'full', voiceFx: 'soft', alerts: 'both', ceremony: 'full', mascot: 'adaptive', audioFocus: 'duck' },
@@ -74,6 +74,7 @@ try {
     if (Number.isSafeInteger(saved[key]) && saved[key] >= 0) supplies[key] = saved[key];
   }
   if (typeof saved.last === 'string') supplies.last = saved.last;
+  if (Number.isInteger(saved.reached) && saved.reached >= 1 && saved.reached <= engine.TOTAL) supplies.reached = saved.reached;
   supplies.grove=Grove25.read(saved.grove);
   supplies.sound = saved.sound === true;
   supplies.journal = FruitJournal.read(saved.journal);
@@ -151,7 +152,7 @@ function readExpedition(raw = {}) {
 const journal = supplies.journal;
 supplies.expedition = readExpedition(supplies.expedition);
 let tool = '';
-let unlocked = firstUncleared();
+let unlocked = campaignPosition();
 let level;
 let state;
 let practice = false;
@@ -168,10 +169,23 @@ let pendingMission;
 let review;
 let lastJubilee;
 
-function firstUncleared() {
-  let next = 1;
+function campaignPosition() {
+  // Reaching a board and clearing its goals are separate achievements.
+  let next = supplies.reached;
   while (progress[next] && next < engine.TOTAL) next++;
   return next;
+}
+
+function campaignRound() {
+  return !practice && dailyDay === null && weeklyWeek === null && !level.route &&
+    !activeRun.duel && !activeRun.rules && !activeRun.challengeClock;
+}
+
+function renderMoves() {
+  const counter = $('moves');
+  counter.textContent = state.moves;
+  counter.parentElement.classList.toggle('low', state.moves <= 4);
+  counter.parentElement.style.setProperty('--left', Math.min(100, 100 * state.moves / Math.max(1, activeRun.moveBudget)) + '%');
 }
 
 function fruit(c) {
@@ -404,8 +418,7 @@ function renderStats() {
       : dailyDay === null ? 'Level ' + number(level.number) : 'Daily Orchard';
   $('practice-badge').hidden = !practice;
   window.orchardLocalizeRound?.();
-  $('moves').textContent = state.moves;
-  $('moves').parentElement.classList.toggle('low', state.moves <= 4);
+  renderMoves();
   updateProgress();
   renderLiveTrial();
 }
@@ -461,6 +474,8 @@ function start(id, isPractice = false, day = null, withSeed = false, giant = nul
     const chosen=Crown26.equip(supplies.grove.crown,supplies.expedition.routes,state);
     if(chosen!==null){activeRun.legend=chosen;review.boosted=true;}
   }
+  if (restored && state.moves > 0 && !engine.complete(state)) delete activeRun.endedAt;
+  activeRun.moveBudget = Math.max(1, state.moves + (state.swaps || 0));
   $('step-review').disabled = true;
   $('step-review').removeAttribute('aria-current');
   practice = isPractice;
@@ -483,7 +498,7 @@ function start(id, isPractice = false, day = null, withSeed = false, giant = nul
   tool = '';
   renderTools();
   renderEvents();
-  window.orchardClock?.sync(!restored && !mode.run);
+
   window.journeyPractice?.();
   OrchardAudio.setLandscape?.(Math.floor((level.orchard - 1) / 10));
   window.valleyRound?.();
@@ -496,6 +511,8 @@ function start(id, isPractice = false, day = null, withSeed = false, giant = nul
   window.groveStart?.();window.sunStart?.();
   window.jubileeRound?.();
   window.forgeWeeklyStart?.();
+  window.orchardClock?.sync(!restored && !mode.run);
+  if (finished) return;
   if (!restored || mode.run) persistSupplies();
   if (restored && !finished && (engine.complete(state) || state.moves === 0)) {
     finish(engine.complete(state));
@@ -555,8 +572,11 @@ function activate(index) {
   window.jubileeAttempt?.();
   if (tool === 'harvest' && weeklyWeek === null) {
     const choice = window.gardenChoice?.();
+    const playedAt = Date.now();
+    if (activeRun.deadline && playedAt >= activeRun.deadline && !practice) { window.orchardClock?.check(); return; }
     const result = engine.tap(state, index, true);
     if (result) {
+      if (engine.complete(state)) activeRun.endedAt = playedAt;
       logMove(choice == null ? ['harvest', index] : ['harvest', index, null, choice]);
       spend('harvest');
       void showMove(result);
@@ -615,15 +635,19 @@ async function slide(a, b, failed = false) {
 }
 
 async function trySwap(a, b) {
-  if (window.orchardClock?.beforeMove() === false) return;
+  if (busy || finished || window.orchardClock?.beforeMove() === false) return;
   window.jubileeAttempt?.();
-  if (busy || finished) return;
   clearSelection();
   const choice = window.gardenChoice?.();
   window.groveCompare?.(a,b);
+  const playedAt = Date.now();
+  if (activeRun.deadline && playedAt >= activeRun.deadline && !practice) { window.orchardClock?.check(); return; }
   const result = engine.play(state, a, b, true);
   lock(true);
   if (result) {
+    // Settle the swap at input time. Its cascade can finish after the deadline.
+    if (!state.moves || engine.complete(state)) activeRun.endedAt = playedAt;
+    renderMoves();
     review.moves++;
     window.sunMove?.(result,a,b);
     logMove(choice == null ? ['swap', a, b] : ['swap', a, b, choice]);
@@ -637,6 +661,7 @@ async function trySwap(a, b) {
       'Sticky honey · clear beside this tile first.' : 'That swap needs a match.');
     OrchardAudio.play('miss');
     lock(false);
+    window.orchardClock?.check();
     return;
   }
   await showMove(result);
@@ -649,7 +674,7 @@ async function showMove(result) {
   review.cascade = Math.max(review.cascade, result.combo);
   if (result.fusion) review.fusions++;
   review.impact = Math.max(review.impact, ...result.frames.map(frame => frame.hits.length));
-  $('moves').textContent = state.moves;
+  renderMoves();
   const message = result.fusion || (result.shuffled ? 'Fresh board' : result.combo > 1 ? result.combo + '× cascade!' : 'Good match!');
   setMessage(message);
   board.style.setProperty('--cell-step', Math.abs(cells[engine.WIDTH].offsetTop - cells[0].offsetTop) + 'px');
@@ -733,6 +758,7 @@ async function showMove(result) {
   lock(false);
   if (engine.complete(state)) finish(true);
   else if (!state.moves) finish(false);
+  else window.orchardClock?.check();
 }
 
 function showBoardEffect(className, label = '') {
@@ -842,7 +868,7 @@ function persistSupplies() {
   try {
     localStorage.setItem(slotKey, JSON.stringify(saveEnvelope()));
     if (window.OrchardDevice?.widgetStatus) window.OrchardDevice.widgetStatus(JSON.stringify({
-      level: firstUncleared(), resume: Boolean(!finished && activeRun?.actions.length),
+      level: campaignPosition(), resume: Boolean(!finished && activeRun?.actions.length),
       today: journal.lastDay === FruitJournal.dayNumber()
     }));
   } catch {
@@ -867,11 +893,14 @@ function renderTools() {
 }
 
 function canExtend() {
+  if (campaignRound() && (finished || state.moves <= 0 || activeRun.deadline <= Date.now())) return false;
   return activeRun?.routeModifier !== 'clean' && !activeRun?.expired && weeklyWeek === null && dailyDay === null && !state.extended && (practice || supplies.water > 0);
 }
 
 function useExtension() {
-  if (!canExtend() || !engine.extend(state)) return;
+  if (busy || (!finished && window.orchardClock?.beforeMove() === false) || !canExtend() || !engine.extend(state)) return;
+  delete activeRun.endedAt;
+  activeRun.moveBudget += 3;
   if ($('result').open) $('result').close();
   $('step-review').disabled = true;
   finished = false;
@@ -908,7 +937,7 @@ $('harvest').addEventListener('click', () => {
   setMessage(tool ? 'Choose one fruit to clear without using a move.' : 'Harvest cancelled.');
 });
 $('replant').addEventListener('click', () => {
-  if (weeklyWeek !== null || !engine.replant(state)) return;
+  if (busy || finished || weeklyWeek !== null || window.orchardClock?.beforeMove() === false || !engine.replant(state)) return;
   logMove(['replant']);
   spend('replant');
   clearSelection();
@@ -1285,7 +1314,11 @@ function recordGold(label, change, details = null) {
 }
 
 function finish(won) {
+  if (finished) return;
   finished = true;
+  activeRun.endedAt ??= Date.now();
+  const nextBoard = campaignRound() && level.number < engine.TOTAL;
+  if (nextBoard) supplies.reached = Math.max(supplies.reached, level.number + 1);
   window.orchardClock?.stop();
   $('hint').disabled = true;
   renderTools();
@@ -1325,7 +1358,7 @@ function finish(won) {
   if (won && !practice && activeRun.startedAt && weeklyWeek === null) {
     const mode = activeRun.clockMode ?? 'standard';
     const key = (level.route?.kind ?? 'campaign') + ':' + level.number + ':' + mode;
-    const elapsed = Math.min(1800, Math.max(1, Math.ceil((Date.now() - activeRun.startedAt) / 1000)));
+    const elapsed = Math.min(1800, Math.max(1, Math.ceil((activeRun.endedAt - activeRun.startedAt) / 1000)));
     supplies.timeRecords[key] = Math.min(supplies.timeRecords[key] ?? elapsed, elapsed);
   }
   if (gold) {
@@ -1394,9 +1427,8 @@ function finish(won) {
       supplies.expedition.medalOrchards[key] = [...new Set([...earnedHere, ...talentRewards])];
     }
     persistSupplies();
-    unlocked = firstUncleared();
-
   }
+  unlocked = campaignPosition();
   persistSupplies();
   renderStats();
   renderEvents();
@@ -1415,7 +1447,7 @@ function finish(won) {
   }
   const last = level.number === engine.TOTAL;
   $('result-title').textContent = won && weeklyWeek !== null ? 'Weekly board cleared!' : won ?
-    (dailyDay !== null ? 'Daily puzzle cleared!' : last && !practice ? 'Campaign complete!' : 'Level '+number(level.number)+' cleared!') : activeRun.expired ? 'Time is up' : 'Out of moves';
+    (dailyDay !== null ? 'Daily puzzle cleared!' : last && campaignRound() && Object.keys(progress).length === engine.TOTAL ? 'Campaign complete!' : 'Level '+number(level.number)+' cleared!') : activeRun.expired ? 'Time is up' : 'Out of moves';
   const summary = number(state.score) + ' points' + (won ? ' · ' + '★'.repeat(stars) : '');
   $('result-detail').textContent = summary + (won && practice ? ' · Practice' : '') + (dailyReward ? ' · +3 moves earned' : '') + (mysteryReward ? ' · Harvest booster found' : '');
   const campaignWin = won && !practice && dailyDay === null && weeklyWeek === null && !level.route;
@@ -1474,7 +1506,7 @@ function finish(won) {
     $('result-play').textContent = 'Preview level '+number(level.number+1);
     resultAction = () => previewMission(level.number + 1, practice, null, true);
   } else {
-    $('result-play').textContent = 'Play again';
+    $('result-play').textContent = campaignRound() ? 'Retry level ' + number(level.number) : 'Play again';
     resultAction = () => previewMission(level.number, practice, dailyDay);
   }
   $('review-moves').textContent = number(review.moves);
@@ -1502,8 +1534,8 @@ function finish(won) {
   window.summitReview?.(won,stars,campaignWin);
   window.groveReview?.(won,payment);window.sunReview?.(won,payment,stars);
   if(activeRun.deadline && typeof timeText==='function') {
-    const elapsed=Math.max(0,Math.ceil((Math.min(Date.now(),activeRun.deadline)-activeRun.startedAt)/1000));
-    $('review-time').textContent=(activeRun.expired?'Time up':'Level closed')+' · '+timeText(elapsed)+' played · '+timeText(Math.max(0,Math.ceil((activeRun.deadline-Date.now())/1000)))+' left';
+    const elapsed=Math.max(0,Math.ceil((Math.min(activeRun.endedAt,activeRun.deadline)-activeRun.startedAt)/1000));
+    $('review-time').textContent=(activeRun.expired?'Time up':'Level closed')+' · '+timeText(elapsed)+' played · '+timeText(Math.max(0,Math.ceil((activeRun.deadline-activeRun.endedAt)/1000)))+' left';
   }
   window.orchardLocalizeRound?.();
   if (won) {
@@ -1512,7 +1544,7 @@ function finish(won) {
     $('review-gold-added').textContent = allGold ? '+' + number(allGold) + ' gold' : 'Gold balance';
     window.orchardCelebration?.(gold+(payment?.gold||0), previousGold);
   }
-  window.orchardQuickNext?.(campaignWin && !last && level.number%50!==0);
+  window.orchardQuickNext?.(nextBoard);
   if (won && particlesOn() && supplies.options.ceremony === 'full' && supplies.options.winFx !== 'off') addSparks($('result-sparks'),
     supplies.options.winFx === 'soft' ? 10 : 32, '50%', '33%', null, 137);
 }
@@ -1741,8 +1773,9 @@ function previewMission(id, isPractice = false, day = null, force = false) {
     const f=supplies.grove.crown.fruit;
     $('brief-info').textContent+=' · Legendary '+nutrition.fruits[f].name+' · both talents and +2 moves';
   }
-  $('brief-time').textContent = isPractice || !supplies.settings.timed ? 'Untimed' :
-    (window.orchardClock?.allowance(mission, false) ?? 'Standard') + ' per attempt';
+  $('brief-time').textContent = isPractice || (day !== null && !supplies.settings.timed) ? 'Untimed' :
+    (window.orchardClock?.allowance(mission, false) ?? 'Standard') +
+    (day === null ? ' · First limit reached ends the level.' : ' per attempt');
   const prior = supplies.expedition.best[mission.number];
   $('brief-best-run').textContent = prior ? 'Your best · ' + number(prior.score) + ' points · ' + prior.moves +
     ' moves left · ' + prior.cascade + '× cascade' : '';
@@ -2160,4 +2193,6 @@ if (FruitJournal.awardSkill(supplies, progress).length) persistSupplies();
 refreshSettings();
 document.addEventListener('DOMContentLoaded', () => {
   if (!$('result').open && !window.orchardRouteLaunched) openHome();
+  else if (restored && finished && $('result').open && campaignRound() && level.number < engine.TOTAL)
+    window.orchardQuickNext?.(true);
 }, { once: true });

@@ -189,6 +189,8 @@ const OrchardExpedition = (() => {
 
   function mergeSave(current, incoming) {
     const merged = JSON.parse(JSON.stringify(current));
+    const reached = save => validInt(save.supplies.reached, 1, engine.TOTAL) ? save.supplies.reached : 1;
+    merged.supplies.reached = Math.max(reached(current), reached(incoming));
     for (const [key, stars] of Object.entries(incoming.progress)) {
       if (!/^[1-9]\d*$/.test(key) || Number(key) > engine.TOTAL || !validInt(stars, 1, 3)) continue;
       merged.progress[key] = Math.max(merged.progress[key] || 0, stars);
